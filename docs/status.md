@@ -39,7 +39,7 @@
   `core/infra/io/model_definition_reader.py`・`model_definition_writer.py`。1ファイルでも分割した複数のファイル(シーンごとのプロット・台詞・原稿も別のファイル)でも読み書きでき、
   識別子を保って往復できる(2026-09-30。形は2026-10-01承認。[model_design.md](model_design.md))。テストは`tests/core/test_model_definition_io.py`。
   公開API・制作の流れからはまだ使っていない。
-- `apps/sample_data/`: 作品ごとのディレクトリに分けた(2026-10-01ユーザー)。`令和但馬道中膝栗毛/`はサンプルの人物・プロット・配役を分割方式のモデル定義YAMLにしたもの(旧来のサンプル`apps/sample_project`から変換。元は2026-10-01に削除)。`ハチ北スキー場ガイド/`は企画書(`proposal`)だけを持つ作品(2026-10-01、ユーザー提供の企画書のテキストから)。同じディレクトリの`ハチ北スキー場.kml`は場所の雛形の形に整理した地図(2026-10-02。ユーザー提供のKMLとリフト施設概要表から。2026-10-02にユーザーがGoogle マイマップでLocation 2つとSiteFlow 7本を描き足した。Location 11・SiteFlow 7(`direction`は空)・補助情報)
+- `apps/sample_data/`: 作品ごとのディレクトリに分けた(2026-10-01ユーザー)。`令和但馬道中膝栗毛/`はサンプルの人物・プロット・配役を分割方式のモデル定義YAMLにしたもの(旧来のサンプル`apps/sample_project`から変換。元は2026-10-01に削除)。`ハチ北スキー場ガイド/`は企画書(`proposal`)だけを持つ作品(2026-10-01、ユーザー提供の企画書のテキストから)。同じディレクトリの`ハチ北スキー場.kml`は場所の雛形の形に整理した地図(2026-10-02。ユーザー提供のKMLとリフト施設概要表から。2026-10-02にユーザーがGoogle マイマップでLocation 2つとSiteFlow 7本を描き足した。Location 11・SiteFlow 7(`direction`は空)・補助情報)。同じディレクトリの`location_hatchikita.gpkg`は、そのKMLを場所の雛形のGeoPackage(`location_template.gpkg`と同じ表)に流し込んだもの(2026-11-25。表は変えず、補助情報は形で`reference_point`・`reference_line`・`reference_polygon`に分け、KMLのフォルダ名と全属性(空の値も)を`description`に「分類: <フォルダ名>」に続けて「属性名: 値」の行で書いた)
   (2026-09-30、10-01。作品は`drama/`、エージェント(演者)は`agent/`。直下の`project.yaml`はプロジェクトの見本(モデル定義ではない)。場所・台詞・原稿は空の骨組み。変換で見つかった構造上の問題は
   [model_design.md](model_design.md)「サンプルデータ」)。
 - 人物・人物関係は作品の外(持ち主はProject。今は読み込み結果`ModelDefinition`の`characters`・`relationships`に仮置き)。作品は参照で持つ(2026-10-01)。
@@ -164,6 +164,11 @@
   実験で特定して直した。CastsタブにVoices by Language(配役ごと・言語ごとの声。`Actor.voices`、DBは`agent_voice`)を足し、Recordingは読む言語の
   声を使う(無ければ既定の声で読むことを知らせる)。音声合成への指示は、利用者の書いた設定を渡さず、英語の演出と「TRANSCRIPTだけを読む」に
   した。配役のLanguageもプルダウンにした。本物の音声合成と文字起こしで、英語(日本語の声・英語の声)・日本語とも台本どおりに読むことを確かめた。
+- Castsタブの言語ごとの声を足せない不具合の修正(2026-11-26): 配役の詳細のSaveを1つにまとめ(配役・既定の声・言語ごとの声)、足した言語を
+  描き直しても残すようにした。Build with AIのCastingが配役の言語に複数の言語(`ja, en, zh`)を書いた場合は外して注意する
+  (`tests/api/test_ai_build_casting.py`)。Castsタブは一覧に無い配役の言語を警告し、作品の言語として扱う。
+  Recordingの言語に、演者に言語ごとの声のある言語も並べるようにした(訳文がまだ無ければ、シーンに訳文が無いことをまとめて示す。
+  `tests/api/test_recording.py`)。
 - 文章生成の既定をGemma(Gemini APIの`gemma-4-31b-it`)にした(2026-10-02): `apps/sample_data/project.yaml`の`creative_llm`・`assistive_llm`と、
   `main.py`の既定(project.yamlに設定が無いとき)。GUIで作った新しいプロジェクトには既定が無い(Generative AIタブで設定する)。
 - 文章生成の設定の分離(2026-10-02): Generative AIタブで、作品作り(Creative LLM)と作業補助(Assistive LLM)を別々に設定する

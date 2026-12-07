@@ -178,3 +178,20 @@ def test_voices_are_listed_by_language(client, ctx):
 def test_voices_need_tts_setting(client, project):
     resp = client.get(f"/projects/{project.project_id}/voices")
     assert resp.status_code == 400 and "音声合成" in resp.text
+
+
+def test_casting_drops_language_that_is_not_one_code(client, ctx, fake):
+    # 声の言語は既定の声の言語のコード1つ。並べた言語・一覧に無いコードは外して注意(ほかの言語の声はVoices by Language)
+    fake["generator"] = _FakeGenerator(
+        _reply(CastingReply, casts=[_cast("西谷", language="ja, en, zh"), _cast("父", language="en")])
+    )
+    resp = _send(client, ctx, "one_shot", step="casting")
+    assert resp.status_code == 200, resp.text
+    message = parse_yaml(resp)
+    warnings = " ".join(message["warnings"])
+    assert "「ja, en, zh」" in warnings and "Voices by Language" in warnings
+    assert _action(client, ctx, message["id"], "apply").status_code == 200
+    names = _names(client, ctx)
+    casts = {names[c["character"]["ref"]]: c for c in _dramaturgy(client, ctx)["casts"]}
+    assert "language" not in casts["西谷"]
+    assert casts["父"]["language"] == "en"

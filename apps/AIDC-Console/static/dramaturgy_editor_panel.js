@@ -96,6 +96,8 @@ customElements.define(
       this.selectedCastId = null;
       this.embedded = false; // 他のパネルに埋め込んで、決まったタブだけを出す
       this.voiceLists = {}; // 言語→声の一覧の取得結果(VoiceListResult。失敗なら{error})
+      this.addedVoiceLanguages = {}; // 配役のid→Voices by Languageで足した言語(声を選んで保存するまで、描き直しても残す)
+      this.castVoiceForm = null; // 開いている配役の声の欄の状態({castId, voice: {result}, languages: {languages, lists}})
       this.sceneDetailTab = "plot"; // Scenesタブの詳細のタブ(plot・script・translation)
       this.translationLanguage = ""; // ScenesタブのTranslationで選んだ言語
       this.languages = []; // 作品の言語の一覧(LanguageInfo[])
@@ -1303,9 +1305,15 @@ customElements.define(
       return actors.find((a) => a.cast && a.cast.ref === cast.key) || null;
     }
 
-    // 配役の声を選ぶ言語(配役の言語、無ければ作品の言語)
+    // 配役の言語が言語の一覧にあるか(空は「作品の言語」なので正しい)
+    isKnownLanguage(code) {
+      return !code || this.languages.some((l) => l.code === code);
+    }
+
+    // 配役の声を選ぶ言語(配役の言語、無いか一覧に無いコードなら作品の言語)
     castLanguage(cast) {
-      return cast.language || this.dramaturgy.output_language || this.dramaturgy.input_language || "";
+      const own = this.isKnownLanguage(cast.language) ? cast.language : "";
+      return own || this.dramaturgy.output_language || this.dramaturgy.input_language || "";
     }
 
     // 言語の声の一覧(一度取ったものは覚えておく。失敗なら{error})
@@ -1391,20 +1399,23 @@ customElements.define(
             <div class="field">
               <label for="dc_language">Language</label>
               <select id="dc_language">${this.languageOptions(cast.language || "", { empty: "(作品の言語)" })}</select>
-              <div class="field-hint">既定の声の言語(空なら作品のOutput Language)</div>
+              <div class="field-hint">既定の声の言語(1つ。空なら作品のOutput Language)。ほかの言語の声は下のVoices by Languageで選びます</div>
+              ${this.isKnownLanguage(cast.language) ? "" : `<div class="field-hint field-warning">「${escapeHtml(cast.language)}」は言語のコードではありません。言語を1つ選び直してSaveしてください(それまでは作品の言語として扱います)。</div>`}
             </div>
             ${textField("dc_accent", "Accent", cast.accent || "", "訛り・話しぶり")}
-          </div>
-          <div class="panel-actions">
-            <button type="button" class="btn btn-primary" id="dc_save">Save</button>
-            <button type="button" class="btn btn-danger" id="dc_delete">Delete Cast</button>
           </div>
           <div class="panel-section-title">Actor(演者の声)</div>
           <div id="dc_voice"><p class="field-hint">声の一覧を読み込んでいます…</p></div>
           <div class="panel-section-title">Voices by Language(言語ごとの声)</div>
           <div id="dc_language_voices"><p class="field-hint">声の一覧を読み込んでいます…</p></div>
+          <div class="panel-actions">
+            <button type="button" class="btn btn-primary" id="dc_save">Save</button>
+            <button type="button" class="btn btn-danger" id="dc_delete">Delete Cast</button>
+          </div>
+          <div class="field-hint">Saveで、配役・演者の声・言語ごとの声をまとめて下書きに保存します。</div>
         </div>
       `;
+      this.castVoiceForm = { castId: cast.id, voice: null, languages: null };
       detail.querySelector("#dc_save").addEventListener("click", (ev) =>
         this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveCast(cast))
       );
@@ -1428,18 +1439,24 @@ customElements.define(
 
     // 言語ごとの声: 演者がその言語を読むときに、既定の声の代わりに使う声(Recording)。既定の声の言語(配役の言語)以外の、作品の言語と
     // 設定済みの言語を並べる。「(既定の声を使う)」はその言語の声を持たない
-    async renderLanguageVoices(box, cast, extra = []) {
+    // 足した言語(声をまだ保存していないもの)は、描き直しても消えないよう配役ごとに覚えておく
+    async renderLanguageVoices(box, cast) {
       const actor = this.actorOf(cast);
       const current = new Map(((actor && actor.voices) || []).map((v) => [v.language, v]));
       const defaultLanguage = this.castLanguage(cast);
+      const extra = this.addedVoiceLanguages[cast.id] || [];
       const languages = [...new Set([...this.workLanguages(), ...current.keys(), ...extra])].filter((code) => code !== defaultLanguage);
+      // 描き直す前の選択(保存前に言語を足したとき、選んだ声を失わない)
+      const picked = new Map(
+        [...box.querySelectorAll("[data-lang-voice]")].map((input) => [input.dataset.langVoice, input.value.trim()])
+      );
       const lists = await Promise.all(languages.map((code) => this.voiceList(code)));
       if (!box.isConnected) return;
       const voiceLabel = (v) => `${v.voice_id}(${[v.gender, v.pitch, v.accent].filter(Boolean).join(" · ")})`;
       const rows = languages
         .map((code, i) => {
           const result = lists[i];
-          const selected = current.has(code) ? current.get(code).voice_name : "";
+          const selected = picked.has(code) ? picked.get(code) : current.has(code) ? current.get(code).voice_name : "";
           const voices = result.voices || [];
           const unknown = selected && !voices.some((v) => v.voice_id === selected);
           const control = result.error
@@ -1462,18 +1479,22 @@ customElements.define(
           <select id="dc_add_voice_language"><option value="">(言語を足す)</option>${addable
             .map((l) => `<option value="${escapeAttr(l.code)}">${escapeHtml(this.languageLabel(l.code))}</option>`)
             .join("")}</select>
-          <button type="button" class="btn btn-primary" id="dc_save_language_voices">Save Voices</button>
         </div>`;
+      if (this.castVoiceForm && this.castVoiceForm.castId === cast.id) this.castVoiceForm.languages = { box, languages, lists };
       box.querySelector("#dc_add_voice_language").addEventListener("change", (ev) => {
-        if (ev.target.value) this.renderLanguageVoices(box, cast, [...extra, ev.target.value]);
+        if (!ev.target.value) return;
+        this.addedVoiceLanguages[cast.id] = [...extra, ev.target.value];
+        ev.target.disabled = true; // 声の一覧を取るまで、続けて足しても取りこぼさない
+        this.renderLanguageVoices(box, cast);
       });
-      box.querySelector("#dc_save_language_voices").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveLanguageVoices(box, cast, languages, lists))
-      );
     }
 
-    // 言語ごとの声を保存する(一覧を丸ごと置き換える。演者がいなければ作る)。提供元・モデルは、声の一覧を取った音声合成の設定
-    async saveLanguageVoices(box, cast, languages, lists) {
+    // 言語ごとの声の欄の値(一覧を丸ごと置き換える値)。欄がまだ読み込み中ならnull(声を変えない)。
+    // 提供元・モデルは、声の一覧を取った音声合成の設定
+    languageVoicesValue(cast) {
+      const form = this.castVoiceForm && this.castVoiceForm.castId === cast.id ? this.castVoiceForm.languages : null;
+      if (!form || !form.box.isConnected) return null;
+      const { box, languages, lists } = form;
       const actor = this.actorOf(cast);
       const kept = new Map(((actor && actor.voices) || []).map((v) => [v.language, v]));
       const voices = [];
@@ -1488,15 +1509,7 @@ customElements.define(
         else if (before && before.voice_name === voiceName) Object.assign(voice, { tts_provider: before.tts_provider, tts_model: before.tts_model });
         voices.push(voice);
       });
-      const patch = actor
-        ? { id: actor.id, voices }
-        : { name: `${this.characterName(cast.character.ref)}役の演者`, cast: { ref: cast.key }, voices };
-      try {
-        await this.editDramaturgy({ agents: { actors: [patch] } }); // 声の一覧は丸ごと置き換える
-        showToast("言語ごとの声を下書きに保存しました(Save Versionで確定)", "ok");
-      } catch (e) {
-        showApiError(e);
-      }
+      return voices;
     }
 
     // 演者の声: 音声合成の提供元の声の一覧(配役の言語)から選ぶ。一覧が取れなければ、声の識別子を直接入れる
@@ -1520,9 +1533,9 @@ customElements.define(
           <div class="field-hint" id="dc_voice_description"></div>`;
       box.innerHTML = `
         ${selector}
-        <div class="panel-readonly-id">${actor ? `演者: ${escapeHtml(actor.name)}${actor.tts_provider ? ` · ${escapeHtml(actor.tts_provider)} · ${escapeHtml(actor.tts_model || "")}` : ""}` : "演者はまだいません(声を保存すると作ります)"}</div>
-        <div class="panel-actions"><button type="button" class="btn" id="dc_save_voice">Save Voice</button></div>
+        <div class="panel-readonly-id">${actor ? `演者: ${escapeHtml(actor.name)}${actor.tts_provider ? ` · ${escapeHtml(actor.tts_provider)} · ${escapeHtml(actor.tts_model || "")}` : ""}` : "演者はまだいません(声を選んでSaveすると作ります)"}</div>
       `;
+      if (this.castVoiceForm && this.castVoiceForm.castId === cast.id) this.castVoiceForm.voice = { box, result };
       const input = box.querySelector("#dc_voice_name");
       const describe = () => {
         const target = box.querySelector("#dc_voice_description");
@@ -1531,11 +1544,6 @@ customElements.define(
       };
       input.addEventListener("change", describe);
       describe();
-      box.querySelector("#dc_save_voice").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () =>
-          this.saveVoice(cast, input.value.trim(), result.error ? null : result)
-        )
-      );
     }
 
     async addCast(characterKey) {
@@ -1551,44 +1559,56 @@ customElements.define(
       }
     }
 
+    // 演者の既定の声の欄の値({voice_name, tts_provider?, tts_model?})。欄がまだ読み込み中ならnull(声を変えない)。
+    // 提供元・モデルは、声の一覧を取った音声合成の設定
+    actorVoiceValue(cast) {
+      const form = this.castVoiceForm && this.castVoiceForm.castId === cast.id ? this.castVoiceForm.voice : null;
+      if (!form || !form.box.isConnected) return null;
+      const input = form.box.querySelector("#dc_voice_name");
+      const voiceName = input ? input.value.trim() : "";
+      return {
+        voice_name: voiceName || null,
+        ...(voiceName && !form.result.error ? { tts_provider: form.result.provider, tts_model: form.result.model } : {}),
+      };
+    }
+
+    // 配役・演者の既定の声・言語ごとの声を、まとめて下書きに保存する(演者がいなければ、声を選んだときだけ作る)
     async saveCast(cast) {
       const detail = this.querySelector("#de-cast-detail");
       const value = (id) => detail.querySelector(`#${id}`).value.trim() || null; // nullはその属性を消す
-      try {
-        await this.editDramaturgy({
-          casts: [
-            {
-              id: cast.id,
-              billing: value("dc_billing"),
-              voice_gender: value("dc_voice_gender"),
-              performance: {
-                title: value("dc_performance_title"),
-                description: value("dc_performance_description"),
-                pace: value("dc_pace"),
-              },
-              language: value("dc_language"),
-              accent: value("dc_accent"),
+      const patch = {
+        casts: [
+          {
+            id: cast.id,
+            billing: value("dc_billing"),
+            voice_gender: value("dc_voice_gender"),
+            performance: {
+              title: value("dc_performance_title"),
+              description: value("dc_performance_description"),
+              pace: value("dc_pace"),
             },
-          ],
-        });
-        showToast("下書きに保存しました(Save Versionで確定)", "ok");
-      } catch (e) {
-        showApiError(e);
-      }
-    }
-
-    // 演者の声を保存する(演者がいなければ作る)。提供元・モデルは、声の一覧を取った音声合成の設定
-    async saveVoice(cast, voiceName, list) {
-      const actor = this.actorOf(cast);
-      const fields = {
-        voice_name: voiceName || null,
-        ...(list ? { tts_provider: list.provider, tts_model: list.model } : {}),
+            language: value("dc_language"),
+            accent: value("dc_accent"),
+          },
+        ],
       };
-      const patch = actor
-        ? { id: actor.id, ...fields }
-        : { name: `${this.characterName(cast.character.ref)}役の演者`, cast: { ref: cast.key }, ...fields };
+      const actor = this.actorOf(cast);
+      const fields = { ...(this.actorVoiceValue(cast) || {}) };
+      const voices = this.languageVoicesValue(cast);
+      if (voices !== null) fields.voices = voices; // 声の一覧は丸ごと置き換える
+      if (actor) {
+        if (Object.keys(fields).length) patch.agents = { actors: [{ id: actor.id, ...fields }] };
+      } else if (fields.voice_name || (fields.voices && fields.voices.length)) {
+        if (!fields.voice_name) delete fields.voice_name;
+        patch.agents = { actors: [{ name: `${this.characterName(cast.character.ref)}役の演者`, cast: { ref: cast.key }, ...fields }] };
+      }
       try {
-        await this.editDramaturgy({ agents: { actors: [patch] } });
+        await this.editDramaturgy(patch);
+        // 声を保存した言語は演者の声として出るので、足した言語の覚えから外す(声を選ばなかった言語は残す)
+        const saved = new Set((voices || []).map((v) => v.language));
+        const rest = (this.addedVoiceLanguages[cast.id] || []).filter((code) => !saved.has(code));
+        if (rest.length) this.addedVoiceLanguages[cast.id] = rest;
+        else delete this.addedVoiceLanguages[cast.id];
         showToast("下書きに保存しました(Save Versionで確定)", "ok");
       } catch (e) {
         showApiError(e);

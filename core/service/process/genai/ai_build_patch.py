@@ -25,6 +25,7 @@ Build with AIの生成AIの提案を、編集用の下書きへ重ねる部分YA
 from typing import Any, Optional
 
 from core.genai import VoiceInfo
+from core.infra.io.language_list_reader import read_languages
 from core.model.drama import CastBilling, Dramaturgy, VoiceGender
 from core.prompt.ai_build.casting import BILLING_LABELS, CastDraft, VoiceChoice
 from core.prompt.ai_build.characters import CharacterDraft, GroupDraft, RelationshipDraft
@@ -593,6 +594,7 @@ def cast_patch(content: dict[str, Any], dramaturgy_id: str, drafts: list[CastDra
     warnings: list[str] = []
     character_refs = [r["ref"] for r in dramaturgy.get("characters", [])]
     added_refs: list[str] = []
+    language_codes = {entry.code for entry in read_languages()}
     for index, draft in enumerate(drafts):
         name = (draft.character or "").strip()
         if not name:
@@ -601,9 +603,16 @@ def cast_patch(content: dict[str, Any], dramaturgy_id: str, drafts: list[CastDra
         if character is None:
             warnings.append(f"配役の人物「{name}」がいないので、外しました(先にCharactersの工程で人物を作ってください)。")
             continue
-        fields: dict[str, Any] = _compact(
-            {"language": _text(draft.language), "accent": _text(draft.accent)}
-        )
+        fields: dict[str, Any] = _compact({"accent": _text(draft.accent)})
+        language = _text(draft.language)
+        if language is not None:
+            if language in language_codes:
+                fields["language"] = language
+            else:
+                warnings.append(
+                    f"「{name}」の声の言語「{language}」は言語のコード1つではないので、外しました"
+                    "(ほかの言語の声は、Dramaturgy EditorのCastsタブのVoices by Languageで選びます)。"
+                )
         billing = _text(draft.billing)
         if billing is not None:
             if billing in {b.value for b in CastBilling}:

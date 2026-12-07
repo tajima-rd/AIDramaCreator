@@ -39,7 +39,9 @@ class CastDraft(BaseModel):
     performance_description: str = Field(description="演じ方の説明(声の印象・話しぶり・感情の出し方)。無ければ空文字")
     pace: str = Field(description="話す速さ(例: 比較的ゆっくり)。無ければ空文字")
     voice_gender: str = Field(description="声を当てるときの性別。male・female・neutralのどれか。決めないなら空文字")
-    language: str = Field(description="話す言語のコード(例: ja)。決めないなら空文字")
+    language: str = Field(
+        description="既定の声の言語のコード1つ(例: ja・en・zh-CN)。複数の言語を並べない。決めないなら空文字"
+    )
     accent: str = Field(description="訛り・話しぶり(例: 関西弁・標準語)。無ければ空文字")
 
 
@@ -70,6 +72,7 @@ GUIDE = {
         "配役は、作品の中で台詞を話す人物ごとに1つ。台詞の無い人物には配役を作らない。",
         "役の重さ(billing)は、物語の中心の人物をlead(主役)、それを支える人物をsupporting(脇役)、少しだけ話す人物(通行人等)をminor(端役)にする。",
         "演じ方(見出し・説明・話す速さ)と声の条件(性別・言語・訛り)は、次の工程(Audition)で声を選ぶ条件になる。人物の年齢・性別・人物像・話し方から決める。",
+        "声の言語(language)は、既定の声の言語のコードを1つだけ書く(例: ja)。ほかの言語を読むときの声は、利用者がDramaturgy EditorのCastsタブ(Voices by Language)で言語ごとに選ぶので、languageに並べない。利用者が別の言語も話させたいと言ったら、そのことを返事で伝える。",
         "既存の配役は人物の名前で指す。提案には、追加する配役と変える配役だけを入れる。",
     ],
     AUDITION_TASK: [

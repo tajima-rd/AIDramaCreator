@@ -272,6 +272,7 @@ body {
 }
 .field textarea { resize: vertical; min-height: 80px; font-family: "SFMono-Regular", Consolas, monospace; }
 .field-hint { font-size: var(--fs-xs); color: var(--text-muted); }
+.field-hint.field-warning { color: var(--warn-text); }
 .field-error { color: var(--danger); font-size: var(--fs-sm); min-height: 1em; }
 .field-file-row { display: flex; align-items: center; gap: 8px; }
 

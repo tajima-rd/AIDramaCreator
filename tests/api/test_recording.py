@@ -2,7 +2,7 @@
 """
 音声の生成(Dramaturgy EditorのRecordingタブ。/projects/{id}/recordings)の結合テスト。音声合成は偽物に差し替える(提供元を呼ばない)。
 
-- 作品で作れる言語は、制作の言語(音声にする文)・既定の音声の言語・訳文のある言語(その言語の訳文。言語の一覧の順)
+- 作品で作れる言語は、制作の言語(音声にする文)・既定の音声の言語・訳文のある言語と演者に言語ごとの声のある言語(その言語の訳文。言語の一覧の順)
 - シーンごとに足りないもの(演出付きの原稿の無い台詞・その言語の文の無い台詞・声の無い配役・台詞の無いシーン)を示し、あれば断る(音声合成を呼ばない)
 - 台詞の順に演者の声(読む言語の声があればそれ、無ければ既定の声)で読み、台詞の後の間を挟んでmp3にする。音声合成への指示は
   演出(英語)・ト書き・声の性別から作り、「TRANSCRIPTだけを読む」と明記する。利用者の書いた設定(名前・演じ方・訛り・場所等)は渡さない
@@ -149,7 +149,7 @@ def test_list_shows_languages_and_problems(client, ctx):
     assert "台詞がありません" in third["problems"][0]
     # 訳文の無い台詞は、音声の言語では足りない
     zh = _list(client, ctx, "zh-CN")["scenes"][0]
-    assert zh["problems"] == ["台詞2にzh-CNの訳文がありません。"]
+    assert zh["problems"] == ["台詞2にzh-CNの訳文がありません(ScenesタブのTranslationで作れます)。"]
     assert client.get(ctx["url"], params={"draft_id": ctx["draft_id"], "dramaturgy_id": ctx["dramaturgy_id"], "language": "de"}).status_code == 400
 
 
@@ -191,7 +191,7 @@ def test_record_translation_reads_that_language(client, ctx, speech):
     patch = {"dramaturgies": [{"id": ctx["dramaturgy_id"], "acts": [{"id": dramaturgy["acts"][0]["id"], "scenes": [
         {"id": ctx["scene_ids"][0], "elements": [{"id": second["id"], "translations": [{"language": "en", "text": "Hi."}]}]}]}]}]}
     assert client.post(f"{draft}/edit", content=yaml.safe_dump(patch)).status_code == 200
-    assert _list(client, ctx, "fr")["scenes"][0]["problems"] == ["台詞2にfrの訳文がありません。"]
+    assert _list(client, ctx, "fr")["scenes"][0]["problems"] == ["台詞2にfrの訳文がありません(ScenesタブのTranslationで作れます)。"]
     # 英語の声の無い演者は既定の声で読むことを知らせる(音声は作れる)
     notices = _list(client, ctx, "en")["scenes"][0]["notices"]
     assert notices == ["「西谷」にはenの声が無いので、既定の声(ja-jp-advisor-1)で読みます(CastsタブのVoices by Languageで選べます)。"]
@@ -256,3 +256,17 @@ def test_language_voices_survive_save_version(client, ctx):
     model = parse_yaml(client.get(f"/projects/{ctx['pid']}/drama-model"))
     saved = next(a for a in model["dramaturgies"][0]["agents"]["actors"] if a["id"] == nishitani["id"])
     assert saved["voices"] == voices and saved["voice_name"] == "ja-jp-advisor-1"
+
+
+def test_language_with_only_actor_voice_is_listed(client, ctx):
+    # 演者に言語ごとの声があり、訳文がまだ無い言語(ko)も並べ、訳文が無いことをシーンにまとめて知らせる
+    draft = f"/projects/{ctx['pid']}/drama-drafts/{ctx['draft_id']}"
+    dramaturgy = parse_yaml(client.get(f"{draft}/content"))["dramaturgies"][0]
+    actor = next(a for a in dramaturgy["agents"]["actors"] if a["name"] == "西谷役の演者")
+    patch = {"dramaturgies": [{"id": ctx["dramaturgy_id"], "agents": {"actors": [
+        {"id": actor["id"], "voices": [{"language": "ko", "voice_name": "ko-kr-guide-1"}]}]}}]}
+    assert client.post(f"{draft}/edit", content=yaml.safe_dump(patch)).status_code == 200
+    result = _list(client, ctx, "ko")
+    assert ("ko", "translation") in [(lang["code"], lang["source"]) for lang in result["languages"]]
+    assert result["language"] == "ko"
+    assert result["scenes"][0]["problems"] == ["すべての台詞にkoの訳文がありません(ScenesタブのTranslationで作れます)。"]

@@ -55,8 +55,9 @@ def language_name(code: str) -> str:
 
 
 def recording_languages(dramaturgy: Dramaturgy) -> list[RecordingLanguage]:
-    """作品で生成できる言語: 制作の言語・既定の音声の言語・訳文のある言語。訳文のある言語は言語の一覧の順に並べ、
-    一覧に無いものは後ろ。どれも無ければ空。制作の言語が無ければ、音声にする文を既定の音声の言語の文とする。"""
+    """作品で生成できる言語: 制作の言語・既定の音声の言語と、訳文のある言語・演者に言語ごとの声のある言語。後の2つは
+    言語の一覧の順に並べ、一覧に無いものは後ろ。どれも無ければ空。制作の言語が無ければ、音声にする文を既定の音声の言語の文とする。
+    言語ごとの声だけがある(訳文がまだ無い)言語も並べ、足りないもの(訳文)をシーンごとに知らせる。"""
     languages = []
     seen = set()
 
@@ -75,6 +76,7 @@ def recording_languages(dramaturgy: Dramaturgy) -> list[RecordingLanguage]:
         if isinstance(e, Dialogue)
         for t in e.translations
     }
+    translated |= {v.language for a in dramaturgy.agents if isinstance(a, Actor) for v in a.voices}
     rank = {entry.code: i for i, entry in enumerate(read_languages())}
     for code in sorted(translated, key=lambda c: (rank.get(c, len(rank)), c)):
         add(code, TRANSLATION)
@@ -134,6 +136,7 @@ def _takes(dramaturgy: Dramaturgy, scene: Scene, language: RecordingLanguage) ->
     actors = {a.casting_id: a for a in dramaturgy.agents if isinstance(a, Actor)}
     takes: list[_Take] = []
     no_voice: list[str] = []
+    no_text: list[int] = []
     for number, line in enumerate(lines, start=1):
         dialogue = dialogues.get(line.id)
         if dialogue is None:
@@ -146,8 +149,7 @@ def _takes(dramaturgy: Dramaturgy, scene: Scene, language: RecordingLanguage) ->
             )
         text = (dialogue.text if language.source == TEXT else translation_text(dialogue, language.code)).strip()
         if not text:
-            what = "訳文" if language.source == TRANSLATION else "音声にする文"
-            problems.append(f"台詞{number}に{language.code}の{what}がありません。")
+            no_text.append(number)
         cast = casts.get(dialogue.cast_id) or line.cast
         actor = actors.get(cast.id)
         voice = voice_for(actor, language.code) if actor is not None else None
@@ -156,6 +158,12 @@ def _takes(dramaturgy: Dramaturgy, scene: Scene, language: RecordingLanguage) ->
                 no_voice.append(cast.character.name)
             continue
         takes.append(_Take(dialogue, cast, voice, text))
+    if no_text:
+        numbers = "すべての台詞" if len(no_text) == len(lines) else "台詞" + "・".join(str(n) for n in no_text)
+        if language.source == TRANSLATION:
+            problems.append(f"{numbers}に{language.code}の訳文がありません(ScenesタブのTranslationで作れます)。")
+        else:
+            problems.append(f"{numbers}に{language.code}の音声にする文がありません。")
     problems += [f"「{name}」の声が決まっていません(Build with AIのAudition・Castsタブで選べます)。" for name in no_voice]
     return takes, problems
 
