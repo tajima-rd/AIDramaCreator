@@ -2,8 +2,9 @@
 """
 Build with AIの配役の工程(docs/architecture.md 9節・10節)。相談相手はCastingDirector。
 
-- Casting(cast_character): この作品の人物に配役し、役の重さ(主役・脇役・端役)・演じ方・声の条件(性別・言語・訛り)を決める
-- Audition(assign_voice): 配役ごとに、条件に合う音声合成の声(話者)を、提供元の声の一覧から選ぶ
+この作品の人物に配役し、役の重さ(主役・脇役・端役)・演じ方・声の条件(性別・言語・訛り)を決め、条件に合う音声合成の声(話者)を
+提供元の声の一覧から選ぶ。1つの工程で2つのタスク(cast_character・assign_voice)を担う(2026-12-08に、声を選ぶ工程Auditionを統合した)。
+声の一覧が使えないとき(言語・音声合成の設定が無い等)は、声を選ばずに配役だけを決める。
 
 生成AIは識別子を決めず、配役を人物の名前で指す(同じ人物の配役があれば更新、無ければ追加)。配役は削除させない
 (削除は利用者がDramaturgy EditorのCastsタブで行う)。人物の設定は変えさせない。
@@ -15,7 +16,6 @@ from pydantic import BaseModel, Field
 
 from core.genai import VoiceInfo
 from core.genai.prompt import BulletInstruction, ForbiddenRule, MandatoryRule, Prompt, Section
-from core.infra.io.model_definition_reader import ModelDefinition
 from core.model.agent import Actor
 from core.model.agent.base_agent import BaseAgent
 from core.model.drama import Cast, Dramaturgy
@@ -25,7 +25,7 @@ from core.prompt.character_import import proposal_text
 from core.prompt.drama_production.dialogue import character_profile
 
 CASTING_TASK = "cast_character"
-AUDITION_TASK = "assign_voice"
+VOICE_TASK = "assign_voice"
 
 BILLING_LABELS = {"lead": "主役", "supporting": "脇役", "minor": "端役"}
 
@@ -43,53 +43,35 @@ class CastDraft(BaseModel):
         description="既定の声の言語のコード1つ(例: ja・en・zh-CN)。複数の言語を並べない。決めないなら空文字"
     )
     accent: str = Field(description="訛り・話しぶり(例: 関西弁・標準語)。無ければ空文字")
+    voice_id: str = Field(description="選んだ声の識別子(声の一覧のidをそのまま)。声を決めない・変えないなら空文字")
+    voice_reason: str = Field(description="その声を選んだ理由(条件のどこに合うか)。短く。声を選ばないなら空文字")
 
 
-class VoiceChoice(BaseModel):
-    character: str = Field(description="配役の人物の名前")
-    voice_id: str = Field(description="選んだ声の識別子(声の一覧のidをそのまま)")
-    reason: str = Field(description="その声を選んだ理由(条件のどこに合うか)。短く")
-
-
-class _Reply(BaseModel):
+class CastingReply(BaseModel):
     message: str = Field(description="利用者への返事")
     has_proposal: bool = Field(description="追加・変更の提案があればtrue")
     evidence: list[EvidenceItem] = Field(description="根拠。無ければ空")
     questions: list[str] = Field(description="利用者への質問。無ければ空")
     warnings: list[str] = Field(description="利用者が確かめるとよい注意。無ければ空")
+    casts: list[CastDraft] = Field(description="追加・更新する配役(声だけを変える配役も含む)。提案が無ければ空")
 
 
-class CastingReply(_Reply):
-    casts: list[CastDraft] = Field(description="追加・更新する配役。提案が無ければ空")
-
-
-class AuditionReply(_Reply):
-    auditions: list[VoiceChoice] = Field(description="配役ごとに選んだ声。提案が無ければ空")
-
-
-GUIDE = {
-    CASTING_TASK: [
-        "配役は、作品の中で台詞を話す人物ごとに1つ。台詞の無い人物には配役を作らない。",
-        "役の重さ(billing)は、物語の中心の人物をlead(主役)、それを支える人物をsupporting(脇役)、少しだけ話す人物(通行人等)をminor(端役)にする。",
-        "演じ方(見出し・説明・話す速さ)と声の条件(性別・言語・訛り)は、次の工程(Audition)で声を選ぶ条件になる。人物の年齢・性別・人物像・話し方から決める。",
-        "声の言語(language)は、既定の声の言語のコードを1つだけ書く(例: ja)。ほかの言語を読むときの声は、利用者がDramaturgy EditorのCastsタブ(Voices by Language)で言語ごとに選ぶので、languageに並べない。利用者が別の言語も話させたいと言ったら、そのことを返事で伝える。",
-        "既存の配役は人物の名前で指す。提案には、追加する配役と変える配役だけを入れる。",
-    ],
-    AUDITION_TASK: [
-        "配役ごとに、声の一覧から、役の重さ・演じ方・声の性別・言語・訛りの条件に最も合う声を1つ選ぶ。",
-        "声の識別子(voice_id)は、声の一覧のidをそのまま書く。一覧に無い声を作らない。",
-        "主役・脇役には、互いに聞き分けやすい、別の声を選ぶ。",
-        "選んだ理由(reason)に、条件のどこに合うかを短く書く。",
-    ],
-}
+GUIDE = [
+    "配役は、作品の中で台詞を話す人物ごとに1つ。台詞の無い人物には配役を作らない。",
+    "役の重さ(billing)は、物語の中心の人物をlead(主役)、それを支える人物をsupporting(脇役)、少しだけ話す人物(通行人等)をminor(端役)にする。",
+    "演じ方(見出し・説明・話す速さ)と声の条件(性別・言語・訛り)は、声を選ぶ条件になる。人物の年齢・性別・人物像・話し方から決める。",
+    "声の言語(language)は、既定の声の言語のコードを1つだけ書く(例: ja)。ほかの言語を読むときの声は、利用者が右側の配役の詳細(Voices by Language)で言語ごとに選ぶので、languageに並べない。利用者が別の言語も話させたいと言ったら、そのことを返事で伝える。",
+    "声(voice_id)は、声の一覧から、人物の設定と、役の重さ・演じ方・声の性別・言語・訛りの条件に最も合うものを1つ選ぶ。識別子は声の一覧のidをそのまま書き、一覧に無い声を作らない。",
+    "主役・脇役には、互いに聞き分けやすい、別の声を選ぶ。選んだ理由(voice_reason)に、条件のどこに合うかを短く書く。",
+    "まだ声の無い配役には声を選ぶ。選んである声は、利用者が求めたときか、条件に合わなくなったときだけ変える(変えないならvoice_idは空文字)。",
+    "既存の配役は人物の名前で指す。提案には、追加する配役と変える配役だけを入れる。声だけを変えるときは、人物の名前と声だけを書き、ほかは空文字にする。",
+]
 
 PROHIBITIONS = [
     "人物の設定(名前・年齢・人物像等)を書き換えない。",
     "配役を削除しない(削除は利用者が行う)。",
     "識別子(id・key)を書かない(声の識別子voice_idは除く)。",
 ]
-
-TITLES = {CASTING_TASK: "配役と演じ方を決める", AUDITION_TASK: "声を選ぶ(Audition)"}
 
 ONE_SHOT_RULES = [
     "利用者の要望・企画書・人物の設定・今の配役から、この工程の内容を1回で作り、has_proposalをtrueにする。",
@@ -102,18 +84,16 @@ DIALOGUE_RULES = [
     "利用者が求めていない配役を勝手に変えない。",
 ]
 
-REPLIES: dict[str, type[_Reply]] = {CASTING_TASK: CastingReply, AUDITION_TASK: AuditionReply}
 
-
-def casting_prompt(agent: Optional[BaseAgent], task_code: str, mode: BuildMode) -> Prompt:
+def casting_prompt(agent: Optional[BaseAgent], mode: BuildMode) -> Prompt:
     rules = COMMON_RULES + (ONE_SHOT_RULES if mode is BuildMode.ONE_SHOT else DIALOGUE_RULES)
     return Prompt(
         components=[
-            *agent_task_sections(agent, task_code),
+            *agent_task_sections(agent, CASTING_TASK, VOICE_TASK),
             Section(
-                title=TITLES[task_code],
+                title="配役と演じ方を決め、声を選ぶ",
                 children=[
-                    BulletInstruction(items=GUIDE[task_code]),
+                    BulletInstruction(items=GUIDE),
                     MandatoryRule(BulletInstruction(items=rules)),
                     ForbiddenRule(BulletInstruction(items=PROHIBITIONS)),
                 ],
@@ -142,28 +122,23 @@ def _actor_of(dramaturgy: Dramaturgy, cast: Cast) -> Optional[Actor]:
     return next((a for a in dramaturgy.agents if isinstance(a, Actor) and a.casting_id == cast.id), None)
 
 
-def casting_context(model: ModelDefinition, dramaturgy: Dramaturgy) -> str:
-    """Castingの工程に渡す今の内容(企画書・登場人物の設定・今の配役)。"""
+def casting_context(dramaturgy: Dramaturgy, voices: list[VoiceInfo], language: Optional[str], problem: Optional[str]) -> str:
+    """Castingの工程に渡す今の内容(企画書・登場人物の設定・今の配役と選んである声・選べる声の一覧)。
+    languageは声の一覧の言語、problemは声の一覧が使えない理由(使えればNone)。"""
     lines = [proposal_text(dramaturgy.proposal), "", "# この作品の登場人物"]
     lines += [
         ("##" + character_profile(c)).replace("\n## ", "\n#### ") for c in dramaturgy.characters
     ] or ["(まだいない。Build with AIのCharactersの工程で作る)"]
     lines += ["", "# 今の配役"]
-    lines += [cast_text(c) for c in dramaturgy.casts] or ["(まだ無い)"]
+    lines += [cast_text(c, _actor_of(dramaturgy, c)) for c in dramaturgy.casts] or ["(まだ無い)"]
+    if problem:
+        lines += ["", "# 選べる声の一覧", f"(使えない。声は選ばず、voice_idは空文字にする。理由: {problem})"]
+        return "\n".join(lines)
+    lines += ["", f"# 選べる声の一覧(言語: {language}。idが声の識別子)"]
+    lines += [voice_text(v) for v in voices] or ["(この言語の声はありません)"]
     return "\n".join(lines)
 
 
 def voice_text(voice: VoiceInfo) -> str:
     facts = [voice.gender, f"声の高さ{voice.pitch}" if voice.pitch else None, voice.accent, voice.persona, voice.description]
     return f"* {voice.voice_id}: " + " / ".join(f for f in facts if f)
-
-
-def audition_context(dramaturgy: Dramaturgy, voices: list[VoiceInfo], language: str) -> str:
-    """Auditionの工程に渡す今の内容(配役とその条件・選んである声と、選べる声の一覧)。"""
-    lines = ["# 配役(条件)"]
-    lines += [cast_text(c, _actor_of(dramaturgy, c)) for c in dramaturgy.casts] or [
-        "(まだ無い。Castingの工程で作る)"
-    ]
-    lines += ["", f"# 選べる声の一覧(言語: {language}。idが声の識別子)"]
-    lines += [voice_text(v) for v in voices] or ["(この言語の声はありません)"]
-    return "\n".join(lines)

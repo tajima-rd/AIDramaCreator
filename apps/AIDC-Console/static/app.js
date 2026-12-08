@@ -731,11 +731,16 @@ function mountDataViewerPanel(projectId, fileId, filename, fileFormat) {
   panel.run(projectId, fileId, filename, fileFormat);
 }
 
+// main-areaに開いているパネル(直下だけ。Build with AIの中に埋め込んだ同じ種類のパネルは含めない)。無ければnull
+function openedPanel(tagName) {
+  return document.querySelector(`#main-area > ${tagName}`);
+}
+
 // 既に同じ作品のDramaturgy Editorが開いていれば、そのまま(入力中のタブ等を保つ)。
 // 別の作品なら同じパネルでload()し直し、無ければ新しくmountする。
 async function mountOrUpdateDramaturgyEditor(projectId, dramaturgyId) {
   const mainArea = document.getElementById("main-area");
-  let panel = mainArea.querySelector("dramaturgy-editor-panel");
+  let panel = openedPanel("dramaturgy-editor-panel");
   if (panel && panel.projectId === projectId) {
     if (panel.dramaturgyId !== dramaturgyId) await panel.load(projectId, dramaturgyId);
     return;
@@ -755,7 +760,7 @@ async function mountOrUpdateDramaturgyEditor(projectId, dramaturgyId) {
 // 人物パネル(プロジェクト全体。作品を選ばなくても開ける)。既に開いていればそのまま(入力中のタブ等を保つ)。
 async function mountCharacterEditor(projectId) {
   const mainArea = document.getElementById("main-area");
-  let panel = mainArea.querySelector("character-editor-panel");
+  let panel = openedPanel("character-editor-panel");
   if (panel && panel.projectId === projectId) return;
   mainArea.innerHTML = "";
   panel = document.createElement("character-editor-panel");
@@ -853,14 +858,15 @@ async function actionNewDramaturgy() {
             closeModal();
             showToast(`作品「${title}」を作成しました`, "ok");
             await reloadGroupNode("dramaturgies");
-            // 開いているDramaturgy Editor・人物パネルは古い版の下書きを持っているので、新しい版から開き直す
-            const mainArea = document.getElementById("main-area");
-            const panel = mainArea.querySelector("dramaturgy-editor-panel");
+            // 開いているDramaturgy Editor・人物パネル・地図・Build with AIは古い版の下書きを持っているので、新しい版から開き直す
+            const panel = openedPanel("dramaturgy-editor-panel");
             if (panel) await panel.load(projectId, panel.dramaturgyId);
-            const characterPanel = mainArea.querySelector("character-editor-panel");
+            const characterPanel = openedPanel("character-editor-panel");
             if (characterPanel) await characterPanel.load(projectId);
-            const mapPanel = mainArea.querySelector("location-map-panel");
+            const mapPanel = openedPanel("location-map-panel");
             if (mapPanel) await mapPanel.load(projectId, mapPanel.dramaturgyId);
+            const aiBuildPanel = openedPanel("ai-build-panel");
+            if (aiBuildPanel) await aiBuildPanel.load(projectId, aiBuildPanel.dramaturgyId);
           } catch (e) {
             showApiError(e);
           }
@@ -926,7 +932,7 @@ async function actionOpenLocationMap() {
   }
   const projectId = state.project.project_id;
   const mainArea = document.getElementById("main-area");
-  const opened = mainArea.querySelector("location-map-panel");
+  const opened = openedPanel("location-map-panel");
   if (opened && opened.projectId === projectId && opened.dramaturgyId === state.selectedDramaturgyId) return;
   mainArea.innerHTML = "";
   const panel = document.createElement("location-map-panel");
@@ -1061,7 +1067,53 @@ function renderMenuBar() {
 // 初期化
 // ---------------------------------------------------------------------------
 
+// 左右の区画の境目(handle)を、ドラッグ・左右の矢印キーで動かせるようにする。左の区画の幅をCSSの変数(variable)に入れ、
+// ブラウザに覚える。ダブルクリックで既定の幅に戻す。toValueは、左の区画の幅(px)と全体の幅(px)から変数の値を作る
+function attachSplitter(handle, variable, toValue) {
+  const root = document.documentElement;
+  const key = `aidc.splitter.${variable}`;
+  const set = (value) => {
+    if (value === null) {
+      root.style.removeProperty(variable);
+      localStorage.removeItem(key);
+    } else {
+      root.style.setProperty(variable, value);
+      localStorage.setItem(key, value);
+    }
+  };
+  const saved = localStorage.getItem(key);
+  if (saved) root.style.setProperty(variable, saved);
+  handle.tabIndex = 0;
+  handle.setAttribute("role", "separator");
+  handle.setAttribute("aria-orientation", "vertical");
+  handle.title = "ドラッグで幅を変える(ダブルクリックで元に戻す)";
+  const moveTo = (x) => {
+    const box = handle.parentElement.getBoundingClientRect();
+    set(toValue(Math.max(0, x - box.left), box.width));
+  };
+  handle.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    handle.setPointerCapture(ev.pointerId);
+    handle.classList.add("dragging");
+  });
+  handle.addEventListener("pointermove", (ev) => {
+    if (handle.classList.contains("dragging")) moveTo(ev.clientX);
+  });
+  const end = () => handle.classList.remove("dragging");
+  handle.addEventListener("pointerup", end);
+  handle.addEventListener("pointercancel", end);
+  handle.addEventListener("dblclick", () => set(null));
+  handle.addEventListener("keydown", (ev) => {
+    const step = { ArrowLeft: -20, ArrowRight: 20 }[ev.key];
+    if (!step) return;
+    ev.preventDefault();
+    moveTo(handle.getBoundingClientRect().left + step);
+  });
+}
+
 function init() {
+  // Treeは細くしきると隠れる(境目は残るので、引き出せる)
+  attachSplitter(document.getElementById("tree-splitter"), "--tree-width", (left) => `${left < 80 ? 0 : Math.round(left)}px`);
   renderMenuBar();
   renderBadges();
   renderTreeRoot();

@@ -29,8 +29,8 @@ BUILD_STEPS: list[BuildStep] = [
     BuildStep("relationships", "Relationships", "scriptwriter", "create_relationship", True),
     BuildStep("synopsis", "Synopsis", "scriptwriter", "write_synopsis", True),
     BuildStep("scenes", "Scenes", "scriptwriter", "write_synopsis", True),
+    # 声を選ぶタスク(assign_voice)も、この工程で担う(core.prompt.ai_build.casting)
     BuildStep("casting", "Casting", "casting_director", "cast_character", True),
-    BuildStep("audition", "Audition", "casting_director", "assign_voice", True),
     BuildStep("script", "Script", "scriptwriter", "write_dialogue", True, per_scene=True),
     BuildStep("direction", "Direction", "director", "direct_scene", True, per_scene=True),
 ]

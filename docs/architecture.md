@@ -216,7 +216,7 @@
     言語の一覧(`core/default/languages.yaml`。BCP 47のコード・その言語での名前・日本語の名前。日本語・英語・中国語(簡体字・繁体字)・韓国語・
     フランス語・スペイン語等18)から選ぶ。API: `GET /languages`。一覧に無い今の値も選択肢に残す。
   - **訳文は言語ごとにいくつでも持つ**(2026-10-06ユーザー決定): 観光地向けに少なくとも日本語・英語・中国語・韓国語、多くはフランス語・
-    スペイン語も要る。Output Languageは**既定の音声の言語**(Auditionで声を選ぶ言語、ScenesタブのTranslationの最初の言語)で、作品の
+    スペイン語も要る。Output Languageは**既定の音声の言語**(Build with AIのCastingで声を選ぶ言語、ScenesタブのTranslationの最初の言語)で、作品の
     モデルは変えない(1つのまま)。原稿の台詞は`Dialogue.translations`(言語と訳文の組の一覧。同じ言語は1つ)を持つ(旧`translated_text`は廃止)。
   - Casts: 配役ごとの既定の声(Actor)に加え、**Voices by Language(言語ごとの声)**(2026-10-06ユーザー決定・実装): 既定の声の言語以外の作品の
     言語(制作の言語・既定の音声の言語・訳文のある言語と、設定済み・利用者が足した言語)ごとに、その言語の声の一覧から選ぶ(「既定の声を
@@ -266,6 +266,15 @@
       (ほかの言語の訳文は残す。空にするとその言語の訳文を消す)、原稿の無い行は訳文を書いたときだけ台詞のままの原稿を作る。Input Languageが要る。
       API: `POST /projects/{id}/drama-drafts/{draft_id}/scene-translation`(訳文を返すだけ)。処理は`core/service/process/genai/scene_translator.py`、
       プロンプトは`core/prompt/scene_translation.py`。
+  - **シーンと台詞のCSV**(2026-12-08ユーザー決定・実装): Download CSVで作品のすべてのシーン(題・あらすじ)と台詞を1つのCSVに書き出し、表計算ソフトで
+    直してUpload CSVで戻す。ボタンはScenesタブと、Build with AIのScenes・Script(`script_csv.js`)。
+    - 行の種類(`type`)はシーンの行`scene`と台詞の行`line`に分ける(1行にまとめると、最初の台詞の行を消したときに題・あらすじまで消えるため)。
+    - 取り込みは、**変わる内容を見せて確かめてから**下書きに入れる。誤りが1つでもあれば、行の番号を示して全体を断る。
+    - CSVにあるシーンだけを変え、シーンは増減しない。台詞の行はそのシーンの台詞の全体(並びが話す順、CSVに無い台詞は削除、`line_id`の無い行は追加)。
+      `scene_id`の無い行は番号か上の行のシーンに入る。消した台詞の原稿も消え、話者を変えた台詞は原稿の配役も変わる。規則の詳細は処理のdocstring。
+    - 書き出しはBOM付きUTF-8、読み込みはUTF-8とShift_JIS(CP932)。
+    - API: `GET|POST /projects/{id}/drama-drafts/{draft_id}/script-csv`(POSTは`apply: false`で確かめるだけ)。処理は
+      `core/service/process/edit/script_csv_editor.py`、CSVの形は`core/infra/io/script_csv_converter.py`。
   - エージェントは利用者が足さない(既定から読み込む。2026-10-02ユーザー決定)。New Dramaturgyはユーザー既定の6職能を必ず入れ、
     Agentsタブを開いたとき足りない職能はユーザー既定から自動で下書きに読み込む(未確定の変更になる)。追加・削除の操作は置かない。
   - Reset to Default=作品のエージェントをユーザー既定で置き換える。Save as User Default=今の入力をユーザー既定にする。
@@ -300,24 +309,36 @@
 - **`.field`と`.panel-form-row`を同じ要素に付けない**(`flex-direction`が中途半端に残る)。横並びは`.panel-form-row`の下に`.field`を並べる。
 - **表**: `.data-table-wrap`(`.data-table`と組)を使い、表がその区画の主な内容なら`.data-table-wrap--fill`で残りの領域を埋める
   (直後に常に見せたいボタンがある場合は付けない)。`.panel-body`直下の他の要素は`flex-shrink: 0`で潰れない。
+- **GUIのファイルは`Cache-Control: no-cache`で配信する**(`api/main.py`の`ConsoleFiles`。2026-12-08)。指定が無いと、ブラウザが更新後も古いJSを
+  使い続ける。Build with AIの工程のタブはサーバーから来るので、SynopsisとScenesのタブだけが増えて中身が「まだ用意していません」になった。
+- **開いているパネルはmain-areaの直下だけから探す**(`app.js`の`openedPanel`)。Build with AIは右側にDramaturgy Editor・人物パネルを埋め込むので、
+  子孫から探すと埋め込みを「既に開いている」と取り違え、メニューを選んでも切り替わらない(2026-12-08)。
+- **操作のボタンを表(`.data-table`)の中に置かない**(2026-12-08ユーザー)。`.data-table`は折り返さない(`white-space: nowrap`)ので、長い文があると
+  右端のボタンが見切れて押せない。文とボタンを持つ一覧は、縦に積むカード(人物パネルのImport from Proposalの`.ci-card`)にする。
+- **Build with AIの右側は狭い**: 埋め込むパネルは、幅が足りなければ折り返す(工程のタブは折り返し、700px以下では一覧を詳細の上に置く)。
+- **テキストエリアの大きさを個々に決め打ちしない**(2026-12-08ユーザー)。共通の規則(`app.css`)で、幅は使える幅いっぱい、高さは内容に合わせ
+  (`field-sizing: content`)、画面の半分を超えたら中でスクロールする(上限が無いと、低い画面で1つの欄が表示領域より大きくなる)。
+  画面を直したら、1366×768と1024×600でも確かめる。
+- **左右の区画の幅は境目をドラッグして変える**(`app.js`の`attachSplitter`。Treeの右と、Build with AIのチャットの右。幅はブラウザに覚え、
+  ダブルクリックで既定に戻る。Treeは細くしきると隠れる)。長いフォームの最後のボタンの行は、スクロールの下端に残す。
 - **複数ファイルの保存にフォルダ選択(`showDirectoryPicker`)を使わない**(Chromeがホーム等のフォルダを拒否する)。
   サーバー側でZIPにまとめ、`saveBlobToFile`(`showSaveFilePicker`)で1回で保存する。
 
 
-## 9. 人物パネルとCasting(2026-10-02ユーザー決定。人物パネル・企画書の取り込み・Castsタブ・Build with AIのCasting/Auditionは実装済み)
+## 9. 人物パネルとCasting(2026-10-02ユーザー決定。人物パネル・企画書の取り込み・Castsタブ・Build with AIのCastingは実装済み)
 
 前提は「世界観が先、作品は後」([overview.md](overview.md))。人物はプロジェクトに登録し、作品はそこから使う。
 
 - **人物パネル**(プロジェクト全体。Treeで作品を選んでいなくても開ける): Characters・Groups・Relationshipsのタブ。
   どの作品からも使われない人物・設定の少ない人物(通行人A等)を、不備として扱わない(警告・必須にしない)。
 - **Castsタブ**(当初の呼び名はCastingタブ)は Dramaturgy Editor(作品)に置く。流れは、①人物の設定(人物パネル)→②誰を主役・脇役にするか→③役に合う
-  配役の条件→④Audition(条件に最適な、音声合成のモデルと話者を生成AIに選ばせる)→演者(`Actor`)の決定。Actorの設定もここで行う。
-  - 主役・脇役・端役は`Cast.billing`(lead・supporting・minor。2026-10-02)。台詞の無い人物には配役が無い。`Cast`の演じ方・声の性別・言語・訛りがAuditionの条件になる。
+  配役の条件→④声の選択(条件に最適な、音声合成のモデルと話者を生成AIに選ばせる)→演者(`Actor`)の決定。Actorの設定もここで行う。
+  - 主役・脇役・端役は`Cast.billing`(lead・supporting・minor。2026-10-02)。台詞の無い人物には配役が無い。`Cast`の演じ方・声の性別・言語・訛りが声を選ぶ条件になる。
   - Castsタブ(2026-10-02実装): 配役の一覧(作品の登場人物から足す)・役の重さ・演じ方・声の条件の編集・削除(演者も消す。台詞が使う配役は参照切れで断られる)、
     演者の声の選択(声の一覧は配役の言語、無ければ作品の言語で絞る。保存すると演者が無ければ作り、提供元・モデルは一覧を取った音声合成の設定)。
-  - Auditionの対象は人物ではなく、音声合成の話者(演者)。担うのはCastingDirectorの`assign_voice`。
+  - 声の選択の対象は人物ではなく、音声合成の話者(演者)。担うのはCastingDirectorの`assign_voice`。
   - **`Actor`は音声合成の提供元・モデル・話者を持つ**(文章生成と音声合成は仕事が違うため、「どの生成AIで動かすかはモデルに持たない」
-    の例外。4節)。音声合成の設定は、Auditionの候補として複数持てる形にする(当面は1つでよい)。
+    の例外。4節)。音声合成の設定は、声の候補として複数持てる形にする(当面は1つでよい)。
   - 話者とその特徴の一覧は`core/genai`で提供元から取得する(`SpeechGenerator.list_voices`。Geminiは`GET /v1beta/voices`。性別・声の高さ・訛り・言語・persona・
     説明)。取得の手段が無い提供元では、利用者が自分で調べて入れる(当面は許容)。2026-10-02に確かめた: Geminiは約2,100声(日本語は115声。
     年齢・職業・訛り(大阪弁等)の説明付き)をページに分けて返す。提供元・モデルごとに1時間覚えておき、言語は手元で絞る
@@ -352,7 +373,8 @@
   (2026-10-05)。
   生成AIの呼び出しに失敗したら何も記録しない(送り直せる)。読めない資料は400で、生成AIの失敗(502)と区別する。
 - **資料**: 生成AIがその種類をそのまま読めれば添付し、読めなければテキストにして本文に入れる(QIDMと同じ)。
-- 右側のフォームは、チャットの更新では描き直さない(Saveしていない入力を消さない)。Apply・Undo・Save・工程の切り替えで描き直す。
+- 右側のフォームは、チャットの更新では描き直さない(Saveしていない入力を消さない)。Apply・Undo・Save・工程の切り替えで描き直す
+  (Script・Directionの入力は描き直しても残る。下のSave All)。
 - 企画書のフォームは、Dramaturgy EditorのProposalタブと共通の部品(`proposal_form.js`の`ProposalForm`)。
 - **人物の工程は3つのタブに分ける**(2026-10-02ユーザー決定): Characters(Scriptwriterの`create_character`。人物の一覧を作り、
   まとまりと人物関係も大まかに作る)・Groups(`create_character_group`。まとまりの詳細を固める)・Relationships(`create_relationship`。
@@ -365,12 +387,20 @@
   - 経歴と人物関係の時期は扱わない(時期の設定が要る。企画書の取り込みと同じ)。
   - 右側は人物パネル(Character Editor)の該当タブを埋め込む(`loadEmbedded`。ヘッダー・タブを隠し、編集用の下書きを共有する)。
   - 提案の部分YAMLは`core/service/process/genai/ai_build_patch.py`、プロンプトは`core/prompt/ai_build/characters.py`。
-- **配役の工程は2つのタブ**(2026-10-02ユーザー決定・実装): Casting(CastingDirectorの`cast_character`。配役・役の重さ・演じ方・声の条件)と
-  Audition(`assign_voice`。配役ごとに、条件に合う声を声の一覧から選ぶ)。右側はDramaturgy EditorのCastsタブを埋め込む(`loadEmbedded`)。
+- **配役の工程はCastingの1つのタブ**(2026-12-08ユーザー決定・実装。2026-10-02にCastingとAuditionの2つに分けたものを統合した): 配役・役の重さ・
+  演じ方・声の条件と、条件に合う声を、1回の提案で決める。「声だけ変えたい」という相談も同じタブでできる。
+  右側はDramaturgy EditorのCastsタブを埋め込む(`loadEmbedded`)。
+  - 統合した理由: 右側が同じ画面で、分けておくと、条件の無い配役でも人物の設定を見ずに声だけを選べてしまった。
+  - CastingDirectorの2つのタスク(`cast_character`・`assign_voice`)の文面をどちらも指示に入れる(Agentsタブの文面はそのまま効く)。
+    使う生成AIは`cast_character`の役割で決まる。
   - 生成AIは配役を人物の名前で指す(同じ人物の配役があれば更新、無ければ追加)。削除させない。空の値では既存の値を消さない。
-    いない人物の配役・決まりに無い値(役の重さ・声の性別)・一覧に無い声は外して注意を返す。配役した人物は作品の登場人物に加える。
-  - Auditionに渡す声は、作品の言語(Output Language、無ければInput Language)の声。作品の言語が無ければ断る。選んだ声は演者(`Actor`)の
-    話者・提供元・モデルにする(演者がいなければ「<人物>役の演者」を作る)。プロンプトは`core/prompt/ai_build/casting.py`。
+    いない人物の配役・決まりに無い値(役の重さ・声の性別)・一覧に無い声・配役の言語と違う言語の声は外して注意を返す。
+    配役した人物は作品の登場人物に加える。
+  - 生成AIには、企画書・登場人物の設定・今の配役と選んである声・声の一覧を渡す。声の一覧は、作品の言語(Output Language、無ければInput Language)の声。
+    **作品の言語・音声合成の設定が無ければ、断らずに配役だけを決めて注意を返す**(一覧の取得の失敗はエラー)。
+  - 選んだ声は演者(`Actor`)の話者・提供元・モデルにする(演者がいなければ「<人物>役の演者」を作る)。選んである声は、利用者が求めたときか
+    条件に合わなくなったときだけ変えさせる。プロンプトは`core/prompt/ai_build/casting.py`、部分YAMLは`ai_build_patch.cast_patch`。
+  - 統合前のAuditionの会話は、画面に出ない(DBには残る。選んだ声は作品に入っている)。
 - **あらすじの工程はSynopsisのタブ**(2026-10-05ユーザー決定・実装。Relationshipsの後、Castingの前): Scriptwriterの`write_synopsis`で、
   作品全体のあらすじ(メタメタストーリー)と、幕ごとの題・あらすじ(メタストーリー)を書く。シーンのあらすじ(プロット)は次のScenesの工程。
   - **更新だけ**: 生成AIは今ある幕を番号(1から。`order`の順)で指し、幕を増やしも減らしもさせない(幕数は利用者がActsタブで決める)。
@@ -386,7 +416,7 @@
     シーンの場所の「案内すること」は、そのシーンで人物が聞き手に案内する内容としてあらすじに入れさせ、「事実」と食い違う内容を書かせない。
   - 右側はDramaturgy Editorの埋め込み専用の`scene_synopsis`(すべてのシーンの題・あらすじを1つのSaveで直す)。
   - 提案の部分YAMLは`ai_build_patch.scene_synopsis_patch`、プロンプトは`core/prompt/ai_build/scene_synopsis.py`。
-- **読み上げ台本の工程はScriptのタブ**(2026-10-05ユーザー決定・実装。Auditionの後): Scriptwriterの`write_dialogue`で、**1シーンずつ**台詞
+- **読み上げ台本の工程はScriptのタブ**(2026-10-05ユーザー決定・実装。Castingの後): Scriptwriterの`write_dialogue`で、**1シーンずつ**台詞
   (`Scene.script`の話者と台詞の並び)を書く。演出付きの原稿(`Scene.elements`。Director)は扱わない(後で別の工程にする)。
   - 右側の上でシーンを選ぶ(既定は最初のシーン)。会話もシーンごとに分ける(上の「会話は作品ごとに1本」)。
   - **話者は配役済みの人物だけ**: 生成AIは人物の名前で指し、配役にいない人物の行・空の行は外して注意を返す(画面に出す提案も、反映する行だけ)。
@@ -398,6 +428,18 @@
     (`main.py`の台詞の生成の既定と同じ)。台詞にト書き・話者の名前・括弧書きの動作を書かせない。
   - 右側はDramaturgy Editorの埋め込み専用の`script`(選んだシーンの行を、話者(配役)・台詞・削除で並べ、行を足してSave)。
   - 提案の部分YAMLは`ai_build_patch.script_patch`、プロンプトは`core/prompt/ai_build/script.py`。
+  - **Draft All Scenes**(2026-12-08ユーザー決定・実装): 台詞の無いシーンを順に、1シーンに1回のワンショットで書かせる(画面側のループ。全シーンを
+    1回で書かせると応答の長さの上限に達するため)。左の入力欄の要望と選んだ資料を全シーンに使う。
+    - 対象は台詞も演出付きの原稿も無いシーンだけ(上書きしない)。**できるごとに下書きへ自動でApplyする**(次のシーンに前の台詞の終わり5行を渡すため)。
+    - 失敗(502)したシーンは飛ばして最後に示し、もう一度押せば残りだけを書く。設定の誤り等(400)・接続の失敗・3回続けての失敗では止める。
+      Stopは今のシーンが終わってから止める。別のパネルに移ったら止まる(書けた提案は会話に残る)。
+    - Directionにも同じものを置く(2026-12-08ユーザー決定・実装)。対象は、台詞があって演出付きの台詞が1つも無いシーン。工程ごとの違いは
+      `ai_build_panel.js`の`AI_BUILD_BATCH_STEPS`。
+  - **Save All**(2026-12-08ユーザー決定・実装。Script・DirectionとDramaturgy EditorのScenesタブ): Saveしていない台詞・原稿の入力を、すべてのシーン
+    まとめて下書きに保存する。**入力はシーン・タブ・パネルを切り替えても残す**(`scene_edits.js`の`SceneEdits`。ページを閉じるまで)。
+    - 未保存か保存済みかを常に示し、変わっていなければSaveを押せなくする(Draft All Scenesの後に、保存済みのシーンを1つずつSaveさせてしまったため)。
+    - 入力を始めた後に下書きの同じ所が別の操作で変わったら、古い入力は使わずに知らせる。未保存の入力があれば、Draft All Scenes・CSVは先に保存を求め、
+      Save Versionは保存してから確定するかを確かめる。Revertで、そのシーンの入力を捨てる。
 - **演出付きの原稿の工程はDirectionのタブ**(2026-10-05ユーザー決定・実装。Scriptの後。音声合成の直前の最後の工程): Directorの`direct_scene`で、
   **1シーンずつ**、台詞の1行ごとに演出付きの台詞(`Scene.elements`の`Dialogue`。台詞・配役と対応付ける)を作る。音声はこの原稿から作る。
   - 項目: 音声にする文(`text`)・ト書き(`action`)・演出(`direction`の話し方・速さ・強弱・感情・後の間)。

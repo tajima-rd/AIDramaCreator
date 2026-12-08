@@ -80,7 +80,7 @@
   テストは`tests/core/test_site_flow.py`。ハチ北のサンプルは`drama/locations.yaml`(Location 11・SiteFlow 7)を作品が参照する。
 - 配役と声(2026-10-02): `Cast.billing`(主役・脇役・端役)、`Actor`の`tts_provider`・`tts_model`、声の一覧(`core/genai`の
   `SpeechGenerator.list_voices`、`GET /projects/{id}/voices`)。Dramaturgy EditorのCastsタブ(配役・演じ方・声の条件・演者の声)と、
-  Build with AIのCasting(`cast_character`)・Audition(`assign_voice`)の工程。テストは`tests/api/test_ai_build_casting.py`・`tests/core/test_cast_actor.py`。
+  Build with AIのCastingの工程(`cast_character`・`assign_voice`。配役と声を1回の提案で決める。2026-12-08にAuditionの工程を統合)。テストは`tests/api/test_ai_build_casting.py`・`tests/core/test_cast_actor.py`。
 - 場所の地図の取り込み(2026-10-02): KML・KMZ・GeoPackageを作品ごとに取り込む(LocationsタブのImport KML / GeoPackage...、
   `POST .../drama-drafts/{draft_id}/import-geodata`)。補助情報は作品に割り当てたDataset(GeoPackage)になる。書き出しはまだ無い。
   テストは`tests/api/test_geodata_import.py`・`tests/core/test_geodata_reader.py`。
@@ -122,7 +122,7 @@
   headless Chromeで、手元のllama.cpp(Gemma 4 26B-A4B)による取り込み・矛盾の確認・キャンセル、名前だけの人物の追加、同名の拒否、まとまり・人物関係の表示、
   使われている人物関係の削除の拒否、Save Versionを確かめた(手元の生成AIでは1回に約3分かかった。[known_issues.md](known_issues.md))。
 - Build with AI(`ai_build_panel.js`、Edit > Build with AI...、2026-10-02): 生成AIと相談しながら作品を作るパネル([architecture.md](architecture.md) 10節)。
-  左に参照する資料・チャット(Dialogue/One-shot Draft)、右に工程のタブ(Proposal・Characters・Groups・Relationships・Synopsis・Scenes・Casting・Audition・Script・Direction)と
+  左に参照する資料・チャット(Dialogue/One-shot Draft)、右に工程のタブ(Proposal・Characters・Groups・Relationships・Synopsis・Scenes・Casting・Script・Direction)と
   その内容(企画書のフォーム、人物パネル・Dramaturgy Editorの該当タブを埋め込んだもの)。人物の工程(2026-10-02)は追加と更新だけで削除しない。
   Gemma(`gemma-4-31b-it`)で、企画書から人物4人・まとまり・向きのある関係6つを作れることを確かめた(約90秒)。
   提案は会話の中に変わる項目を出し、Apply・Undo。Clear・Save Version。会話は作品ごとに保存し、パネルを開き直すと続きから。
@@ -142,6 +142,14 @@
   Dramaturgy Editorの埋め込み専用の`script`(行の話者・台詞の編集、追加・削除)。[architecture.md](architecture.md) 10節。
   テストは`tests/api/test_ai_build_script.py`。headless Chromeで、シーンの切り替え(会話も切り替わる)・ワンショット・配役の無い人物の除外・Apply・
   行の追加と削除の保存を確かめた。本物の生成AIではまだ確かめていない。
+- DirectionのDraft All Scenesと、Save All(2026-12-08): [architecture.md](architecture.md) 10節。headless Chromeで、生成AIを決まった応答に差し替えた
+  サーバーにより確かめた(DirectionのDraft All Scenesは、本物の生成AIではまだ確かめていない)。
+- 画面の大きさへの対応(2026-12-08): テキストエリアの幅・高さの自動調整、Tree・チャットの境目のドラッグ([architecture.md](architecture.md) 8節の
+  「GUI実装上の落とし穴」)。headless Chromeで、1920×1080・1366×768・1024×600の画面で確かめた。
+- Draft All Scenesと、シーンと台詞のCSV(2026-12-08): ScriptのタブのDraft All Scenesで、台詞の無いシーンを順に書いて下書きに反映する。シーンの題・
+  あらすじと台詞をCSVで書き出し、直して取り込む([architecture.md](architecture.md) 8節・10節)。テストは`tests/api/test_script_csv.py`。headless Chromeで、
+  生成AIを決まった応答に差し替えたサーバーにより、一括の下書き(途中で止める・失敗したシーンを飛ばす・続きから書く)とCSVの往復を確かめた。
+  本物の生成AIではまだ確かめていない。
 - Build with AIのDirectionの工程(演出付きの原稿。音声合成の直前。2026-10-05): Directorの`direct_scene`で、選んだシーンの台詞ごとに、音声にする文
   (感情タグ入り。文言は変えない)・ト書き・演出を作る(訳文は作らない。2026-10-06)。右側はDramaturgy Editorの埋め込み専用の`direction`
   (Clear Directionで原稿を消す)。[architecture.md](architecture.md) 10節。テストは`tests/api/test_ai_build_direction.py`。headless Chromeで、

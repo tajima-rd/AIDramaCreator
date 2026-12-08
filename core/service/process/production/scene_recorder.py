@@ -164,7 +164,7 @@ def _takes(dramaturgy: Dramaturgy, scene: Scene, language: RecordingLanguage) ->
             problems.append(f"{numbers}に{language.code}の訳文がありません(ScenesタブのTranslationで作れます)。")
         else:
             problems.append(f"{numbers}に{language.code}の音声にする文がありません。")
-    problems += [f"「{name}」の声が決まっていません(Build with AIのAudition・Castsタブで選べます)。" for name in no_voice]
+    problems += [f"「{name}」の声が決まっていません(Build with AIのCasting・Castsタブで選べます)。" for name in no_voice]
     return takes, problems
 
 

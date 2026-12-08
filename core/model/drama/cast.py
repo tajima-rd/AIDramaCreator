@@ -44,7 +44,7 @@ class CastBilling(StrEnum):
 class Cast:
     """characterは演じる人物、performanceは演じ方、voice_genderは声を当てるときの性別。languageは話す言語、
     accentは訛り・話しぶり、billingは役の重さ(主役・脇役・端役。未設定可)。演じ方・声の性別・言語・訛りが、
-    声を選ぶ(Audition)ときの条件になる。"""
+    声を選ぶときの条件になる。"""
 
     def __init__(
         self,

@@ -16,7 +16,7 @@
 
 ## 技術的負債
 
-- **制作の流れ(`main.py`→`core/service/process/production/`)は、演者の声を旧来の30声の表(`GeminiVoice`)で引く**(2026-10-02)。Castsタブ・Auditionで
+- **制作の流れ(`main.py`→`core/service/process/production/`)は、演者の声を旧来の30声の表(`GeminiVoice`)で引く**(2026-10-02)。Castsタブ・Build with AIのCastingで
   新しい声の一覧から選んだ声(例: `ja-jp-advisor-1`)は「声にありません」のエラーになり、演者の`tts_provider`・`tts_model`も使わない
   (常にproject.yamlの`genai.tts`)。制作の流れを新しいモデルへ移すときに直す(`_model_definition_project.py`の`_actor`)。
   GUIのRecordingタブ(`scene_recorder`、2026-10-05)は作品のモデルの原稿と演者の声を使うので、この問題は無い。

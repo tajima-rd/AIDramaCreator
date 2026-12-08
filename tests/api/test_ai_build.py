@@ -165,7 +165,6 @@ def test_steps_are_listed_with_availability(client, ctx):
         ("synopsis", True),
         ("scenes", True),
         ("casting", True),
-        ("audition", True),
         ("script", True),
         ("direction", True),
     ]

@@ -8,9 +8,9 @@ Build with AIの生成AIの提案を、編集用の下書きへ重ねる部分YA
   (人物=名前、まとまり=名前、人物関係=起点・相手の人物と関係の名前)。空の値では既存の値を消さない。名前の分からない人物を
   指すメンバー・関係は外して、注意として返す。Charactersの工程で出てきた人物と、新しく作った人物関係は、作品の参照にも加える
 - 配役(Casting): 追加と更新だけ。配役は人物の名前で対応付ける(作品の配役のうち、その人物のもの)。空の値では既存の値を消さない。
-  いない人物の配役・決まりに無い値(役の重さ・声の性別)は外して注意を返す。配役した人物は作品の登場人物の参照にも加える
-- 声(Audition): 配役ごとに演者(Actor)の話者・音声合成の提供元・モデルを決める。演者がいなければ作る。声の一覧に無い声・
-  配役の無い人物は外して注意を返す
+  いない人物の配役・決まりに無い値(役の重さ・声の性別)は外して注意を返す。配役した人物は作品の登場人物の参照にも加える。
+  声を選んだ配役は、演者(Actor)の話者・音声合成の提供元・モデルも決める(演者がいなければ作る)。声の一覧に無い声・配役の言語と
+  違う言語の声は外して注意を返す
 - あらすじ(Synopsis): 作品全体のあらすじと、今ある幕の題・あらすじの更新だけ(幕は番号で指し、追加・削除しない)。
   空の値では既存の値を消さない。無い番号の幕は外して注意を返す
 - シーンのあらすじ(Scenes): 今あるシーンの題・あらすじの更新だけ(シーンは幕とシーンの番号で指し、追加・削除しない)。
@@ -27,7 +27,7 @@ from typing import Any, Optional
 from core.genai import VoiceInfo
 from core.infra.io.language_list_reader import read_languages
 from core.model.drama import CastBilling, Dramaturgy, VoiceGender
-from core.prompt.ai_build.casting import BILLING_LABELS, CastDraft, VoiceChoice
+from core.prompt.ai_build.casting import BILLING_LABELS, CastDraft
 from core.prompt.ai_build.characters import CharacterDraft, GroupDraft, RelationshipDraft
 from core.prompt.ai_build.common import BuildMode
 from core.prompt.ai_build.proposal import ProposalReply
@@ -35,6 +35,7 @@ from core.prompt.ai_build.scene_synopsis import SceneSynopsisReply
 from core.prompt.ai_build.direction import DialogueDirectionDraft, bare_text, remove_unknown_tags
 from core.prompt.ai_build.script import LineDraft
 from core.prompt.ai_build.synopsis import SynopsisReply, ordered_acts, ordered_scenes
+from core.service.process.genai.voice_catalog import matches_language
 
 # 提案の中で新しい要素を参照するためのkeyの接頭辞(下書きのkeyは種類と通し番号なので重ならない)
 NEW_CHARACTER_KEY = "ai_character_"
@@ -584,14 +585,26 @@ def _cast_by_character_key(dramaturgy: dict[str, Any]) -> dict[str, dict[str, An
     return {c["character"]["ref"]: c for c in dramaturgy.get("casts", []) if c.get("character")}
 
 
-def cast_patch(content: dict[str, Any], dramaturgy_id: str, drafts: list[CastDraft]) -> PatchOutcome:
-    """配役の提案を部分YAMLにする(追加と更新だけ)。"""
+def cast_patch(
+    content: dict[str, Any],
+    dramaturgy_id: str,
+    drafts: list[CastDraft],
+    voices: list[VoiceInfo],
+    voice_language: Optional[str],
+    tts_provider: str,
+    tts_model: str,
+) -> PatchOutcome:
+    """配役と声の提案を部分YAMLにする(追加と更新だけ)。voicesは選べる声(作品の言語voice_languageの声)。"""
     dramaturgy = _dramaturgy_spec(content, dramaturgy_id)
     characters = _character_names(content)
     casts = _cast_by_character_key(dramaturgy)
+    actors = {a["cast"]["ref"]: a for a in (dramaturgy.get("agents") or {}).get("actors", []) if a.get("cast")}
+    voices_by_id = {v.voice_id: v for v in voices}
     patches: list[dict[str, Any]] = []
+    actor_patches: list[dict[str, Any]] = []
     changes: list[str] = []
     warnings: list[str] = []
+    seen: set[str] = set()
     character_refs = [r["ref"] for r in dramaturgy.get("characters", [])]
     added_refs: list[str] = []
     language_codes = {entry.code for entry in read_languages()}
@@ -603,6 +616,10 @@ def cast_patch(content: dict[str, Any], dramaturgy_id: str, drafts: list[CastDra
         if character is None:
             warnings.append(f"配役の人物「{name}」がいないので、外しました(先にCharactersの工程で人物を作ってください)。")
             continue
+        if name in seen:
+            warnings.append(f"「{name}」の配役の提案が2つ以上あるので、最初のものだけを使いました。")
+            continue
+        seen.add(name)
         fields: dict[str, Any] = _compact({"accent": _text(draft.accent)})
         language = _text(draft.language)
         if language is not None:
@@ -648,68 +665,50 @@ def cast_patch(content: dict[str, Any], dramaturgy_id: str, drafts: list[CastDra
                 changes.append(f"「{name}」の配役を更新")
         else:
             key = f"{NEW_CAST_KEY}{index + 1}"
-            casts[character["key"]] = {"key": key, "character": {"ref": character["key"]}}
             patches.append({"key": key, "character": {"ref": character["key"]}, **fields})
             label = BILLING_LABELS.get(fields.get("billing", ""), "")
             changes.append(f"「{name}」の配役を追加" + (f"({label})" if label else ""))
-        if character["key"] not in character_refs and character["key"] not in added_refs:
+        if character["key"] not in character_refs:
             added_refs.append(character["key"])
-    if not patches:
+
+        voice_id = _text(draft.voice_id)
+        if voice_id is None:
+            continue
+        voice = voices_by_id.get(voice_id)
+        if voice is None:
+            warnings.append(f"「{name}」の声「{voice_id}」は声の一覧に無いので、外しました。")
+            continue
+        cast_language = fields.get("language") or (existing or {}).get("language")
+        if cast_language not in language_codes:
+            cast_language = voice_language  # 未設定・一覧に無い言語の配役は、作品の言語として扱う(Castsタブと同じ)
+        if not matches_language(voice, cast_language):
+            warnings.append(
+                f"「{name}」の声「{voice_id}」は配役の言語「{cast_language}」の声ではないので、外しました(右側の配役の詳細で選んでください)。"
+            )
+            continue
+        voice_fields = {"voice_name": voice_id, "tts_provider": tts_provider, "tts_model": tts_model}
+        label = voice_id + (f"({voice.display_name})" if voice.display_name else "")
+        cast_key = existing["key"] if existing is not None else key
+        actor = actors.get(cast_key)
+        if actor is None:
+            actor_patches.append(
+                {"key": f"{NEW_ACTOR_KEY}{index + 1}", "name": f"{name}役の演者", "cast": {"ref": cast_key}, **voice_fields}
+            )
+            changes.append(f"「{name}」の演者を作り、声を{label}にする")
+            continue
+        changed_voice = {k: v for k, v in voice_fields.items() if actor.get(k) != v}
+        if changed_voice:
+            actor_patches.append({"id": actor["id"], **changed_voice})
+            changes.append(f"「{name}」の声を{label}にする")
+    if not (patches or actor_patches):
         return PatchOutcome(None, [], warnings)
-    dramaturgy_patch: dict[str, Any] = {"id": dramaturgy_id, "casts": patches}
+    dramaturgy_patch: dict[str, Any] = {"id": dramaturgy_id}
+    if patches:
+        dramaturgy_patch["casts"] = patches
+    if actor_patches:
+        dramaturgy_patch["agents"] = {"actors": actor_patches}
     if added_refs:
         # 作品の参照の一覧は丸ごと置き換わるので、今の参照に足して渡す
         dramaturgy_patch["characters"] = [{"ref": k} for k in [*character_refs, *added_refs]]
         changes.append("配役した人物をこの作品の登場人物に加える")
     return PatchOutcome({"dramaturgies": [dramaturgy_patch]}, changes, warnings)
-
-
-def audition_patch(
-    content: dict[str, Any],
-    dramaturgy_id: str,
-    choices: list[VoiceChoice],
-    voices: list[VoiceInfo],
-    tts_provider: str,
-    tts_model: str,
-) -> PatchOutcome:
-    """選んだ声を、配役ごとの演者(Actor)の話者・提供元・モデルにする部分YAML。演者がいなければ作る。"""
-    dramaturgy = _dramaturgy_spec(content, dramaturgy_id)
-    characters = _character_names(content)
-    casts = _cast_by_character_key(dramaturgy)
-    by_id = {v.voice_id: v for v in voices}
-    actors = {a["cast"]["ref"]: a for a in (dramaturgy.get("agents") or {}).get("actors", []) if a.get("cast")}
-    patches: list[dict[str, Any]] = []
-    changes: list[str] = []
-    warnings: list[str] = []
-    for index, choice in enumerate(choices):
-        name = (choice.character or "").strip()
-        voice_id = (choice.voice_id or "").strip()
-        if not (name and voice_id):
-            continue
-        character = characters.get(name)
-        cast = casts.get(character["key"]) if character else None
-        if cast is None:
-            warnings.append(f"「{name}」の配役が無いので、声を外しました(先にCastingの工程で配役を作ってください)。")
-            continue
-        voice = by_id.get(voice_id)
-        if voice is None:
-            warnings.append(f"「{name}」の声「{voice_id}」は声の一覧に無いので、外しました。")
-            continue
-        fields = {"voice_name": voice_id, "tts_provider": tts_provider, "tts_model": tts_model}
-        label = f"{voice_id}" + (f"({voice.display_name})" if voice.display_name else "")
-        existing = actors.get(cast["key"])
-        if existing is not None:
-            changed = {k: v for k, v in fields.items() if existing.get(k) != v}
-            if changed:
-                patches.append({"id": existing["id"], **changed})
-                changes.append(f"「{name}」の声を{label}にする")
-        else:
-            patches.append(
-                {"key": f"{NEW_ACTOR_KEY}{index + 1}", "name": f"{name}役の演者", "cast": {"ref": cast["key"]}, **fields}
-            )
-            changes.append(f"「{name}」の演者を作り、声を{label}にする")
-    if not patches:
-        return PatchOutcome(None, [], warnings)
-    return PatchOutcome(
-        {"dramaturgies": [{"id": dramaturgy_id, "agents": {"actors": patches}}]}, changes, warnings
-    )

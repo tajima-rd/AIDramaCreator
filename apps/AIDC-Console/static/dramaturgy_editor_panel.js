@@ -248,6 +248,7 @@ customElements.define(
 
     async saveVersion() {
       try {
+        if (!(await SceneEdits.beforeVersion(this.draft, this.dramaturgyId))) return;
         const version = await this.draft.confirm();
         if (version === null) {
           showToast(`確定する変更はありません(${this.draft.versionLabel()}のまま)`, "info");
@@ -574,31 +575,24 @@ customElements.define(
 
     // シーンの演出付きの台詞(原稿)を、台詞の行のkeyで引く
     sceneDialogues(scene) {
-      return new Map((scene.elements || []).filter((e) => e.type === "dialogue" && e.line).map((e) => [e.line.ref, e]));
+      return SceneEdits.dialogues(scene);
     }
 
     // 台詞の行の編集(Build with AIのScriptの工程・ScenesタブのScript)。原稿のある行は、文言が原稿と食い違えば示す
     renderScriptEditor(body, entry) {
       const casts = this.dramaturgy.casts || [];
-      const lines = [...((entry.scene.script || {}).lines || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       const dialogues = this.sceneDialogues(entry.scene);
+      const directed = new Map(SceneEdits.lines(entry.scene).map((line) => [line.id, dialogues.get(line.key)]));
       const bare = (text) => (text || "").replace(/\[[^\]]*\]/g, "").replace(/\s/g, "");
-      const rows = lines.map((line) => {
-        const dialogue = dialogues.get(line.key);
-        return {
-          id: line.id,
-          cast: line.cast ? line.cast.ref : "",
-          text: line.text || "",
-          directed: !!dialogue,
-          stale: !!dialogue && bare(dialogue.text) !== bare(line.text),
-        };
-      });
+      // 原稿のある行は、下書きの原稿と今の文言が食い違えば示す
+      const stale = (row) => !!(row.id && directed.get(row.id)) && bare(directed.get(row.id).text) !== bare(row.text);
+      const rows = SceneEdits.current("script", this.dramaturgy, entry.scene);
       const castOptions = (selected) =>
         `<option value="">(話者)</option>` +
         casts
           .map(
             (c) =>
-              `<option value="${escapeAttr(c.key)}" ${c.key === selected ? "selected" : ""}>${escapeHtml(this.characterName(c.character.ref))}</option>`
+              `<option value="${escapeAttr(c.id)}" ${c.id === selected ? "selected" : ""}>${escapeHtml(this.characterName(c.character.ref))}</option>`
           )
           .join("");
       const draw = () => {
@@ -614,7 +608,7 @@ customElements.define(
                   <select data-line-cast="${i}">${castOptions(row.cast)}</select>
                   <div>
                     <textarea data-line-text="${i}" rows="2">${escapeHtml(row.text)}</textarea>
-                    ${row.stale ? `<div class="field-error">原稿(演出・訳文)と食い違います</div>` : ""}
+                    ${stale(row) ? `<div class="field-error">原稿(演出・訳文)と食い違います</div>` : ""}
                   </div>
                   <button type="button" class="btn" data-line-delete="${i}" title="この行を消す">×</button>
                 </div>`
@@ -623,7 +617,7 @@ customElements.define(
             </div>
             <div class="panel-actions">
               <button type="button" class="btn" id="dt_add">+ Add Line</button>
-              <button type="button" class="btn btn-primary" id="dt_save">Save</button>
+              ${this.sceneSaveHtml()}
             </div>
           </div>
         `;
@@ -632,24 +626,72 @@ customElements.define(
             row.cast = body.querySelector(`[data-line-cast="${i}"]`).value;
             row.text = body.querySelector(`[data-line-text="${i}"]`).value;
           });
+        const changed = this.wireSceneSave(body, "script", entry, () => {
+          read();
+          return rows;
+        });
+        body.querySelectorAll("[data-line-cast], [data-line-text]").forEach((el) => el.addEventListener("input", changed));
         body.querySelectorAll("[data-line-delete]").forEach((btn) =>
           btn.addEventListener("click", () => {
             read();
             rows.splice(Number(btn.dataset.lineDelete), 1);
             draw();
+            body.querySelector("[data-scene-save]").dispatchEvent(new Event("scene-edit"));
           })
         );
         body.querySelector("#dt_add").addEventListener("click", () => {
           read();
-          rows.push({ id: null, cast: rows.length ? rows[rows.length - 1].cast : "", text: "", directed: false, stale: false });
+          rows.push({ id: null, cast: rows.length ? rows[rows.length - 1].cast : "", text: "" });
           draw();
-        });
-        body.querySelector("#dt_save").addEventListener("click", (ev) => {
-          read();
-          this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveScript(entry, lines, rows));
         });
       };
       draw();
+    }
+
+    // シーンごとのSave・Revertと、保存の状態(台詞・原稿で共通。未保存の入力はscene_edits.jsが覚える)
+    sceneSaveHtml() {
+      return `<button type="button" class="btn" data-scene-revert title="Saveしていない入力を捨てて、下書きの内容に戻します">Revert</button>
+        <button type="button" class="btn btn-primary" data-scene-save>Save</button>
+        <span class="field-hint" data-scene-status></span>`;
+    }
+
+    // 上のボタンをつなぐ。readは今の入力を返す。入力が変わったときに呼ぶ関数を返す
+    wireSceneSave(body, step, entry, read) {
+      const save = body.querySelector("[data-scene-save]");
+      const revert = body.querySelector("[data-scene-revert]");
+      const show = () => {
+        const unsaved = SceneEdits.has(step, entry.scene.id);
+        save.disabled = revert.disabled = !unsaved;
+        const status = body.querySelector("[data-scene-status]");
+        status.textContent = unsaved ? "未保存の変更があります(シーンを切り替えても残ります)" : "下書きに保存済み";
+        status.classList.toggle("field-warning", unsaved);
+      };
+      const changed = () => {
+        SceneEdits.set(step, this.dramaturgy, entry.scene, read());
+        show();
+        this.dispatchEvent(new CustomEvent("scene-edits-changed", { bubbles: true }));
+      };
+      save.addEventListener("scene-edit", changed);
+      save.addEventListener("click", () =>
+        this.withButtonBusy(save, "Saving...", () => this.saveSceneEdits({ step, sceneId: entry.scene.id }))
+      );
+      revert.addEventListener("click", () => {
+        SceneEdits.discard(step, entry.scene.id);
+        this.renderBody();
+        this.dispatchEvent(new CustomEvent("scene-edits-changed", { bubbles: true }));
+      });
+      show();
+      return changed;
+    }
+
+    // 未保存の入力を下書きに保存して読み直す(onlyを渡せばその工程・シーンだけ、nullならすべて=Save All)
+    async saveSceneEdits(only = null) {
+      try {
+        SceneEdits.notify(await SceneEdits.save(this.draft, this.dramaturgyId, only));
+        await this.reloadContent();
+      } catch (e) {
+        showApiError(e);
+      }
     }
 
     // -------------------------------------------------------------------
@@ -667,6 +709,7 @@ customElements.define(
       const castCharacter = new Map((d.casts || []).map((c) => [c.key, this.characterName(c.character.ref)]));
       const dialogues = (entry.scene.elements || []).filter((e) => e.type === "dialogue" && e.line);
       const elementOf = (line) => dialogues.find((e) => e.line.ref === line.key) || null;
+      const rows = SceneEdits.current("direction", d, entry.scene);
       const field = (id, label, value, rows = 0) =>
         rows
           ? `<div class="field"><label for="${id}">${label}</label><textarea id="${id}" rows="${rows}">${escapeHtml(value || "")}</textarea></div>`
@@ -681,88 +724,45 @@ customElements.define(
             訳文はDramaturgy EditorのScenesタブのTranslationで、言語ごとに作ります。</p>
           ${lines
             .map((line, i) => {
-              const e = elementOf(line) || {};
-              const dir = e.direction || {};
+              const row = rows[i];
               return `
             <div class="panel-section-title">${i + 1}. ${escapeHtml(castCharacter.get(line.cast && line.cast.ref) || "")}
-              <span class="field-hint">${escapeHtml(line.text)}</span>${e.id ? "" : ` <span class="dataset-badge">未演出</span>`}</div>
-            ${field(`dd_text_${i}`, "Text (音声にする文)", e.text || "", 2)}
-            ${field(`dd_action_${i}`, "Action", e.action)}
+              <span class="field-hint">${escapeHtml(line.text)}</span>${elementOf(line) ? "" : ` <span class="dataset-badge">未演出</span>`}</div>
+            ${field(`dd_text_${i}`, "Text (音声にする文)", row.text, 2)}
+            ${field(`dd_action_${i}`, "Action", row.action)}
             <div class="panel-form-row">
-              ${field(`dd_style_${i}`, "Style", dir.style)}
-              ${field(`dd_emotion_${i}`, "Emotion", dir.emotion)}
+              ${field(`dd_style_${i}`, "Style", row.style)}
+              ${field(`dd_emotion_${i}`, "Emotion", row.emotion)}
             </div>
             <div class="panel-form-row">
-              ${field(`dd_pace_${i}`, "Pace", dir.pace)}
-              ${field(`dd_dynamics_${i}`, "Dynamics", dir.dynamics)}
-              ${field(`dd_pause_${i}`, "Pause After", dir.pause_after)}
+              ${field(`dd_pace_${i}`, "Pace", row.pace)}
+              ${field(`dd_dynamics_${i}`, "Dynamics", row.dynamics)}
+              ${field(`dd_pause_${i}`, "Pause After", row.pause_after)}
             </div>`;
             })
             .join("")}
           <div class="panel-actions">
             <button type="button" class="btn btn-danger" id="dd_clear" ${dialogues.length ? "" : "disabled"}>Clear Direction</button>
-            <button type="button" class="btn btn-primary" id="dd_save">Save</button>
+            ${this.sceneSaveHtml()}
           </div>
         </div>
       `;
-      body.querySelector("#dd_save").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveDirection(entry, lines, elementOf))
+      const ids = { text: "text", action: "action", style: "style", emotion: "emotion", pace: "pace", dynamics: "dynamics", pause_after: "pause" };
+      const changed = this.wireSceneSave(body, "direction", entry, () =>
+        rows.map((row, i) => {
+          const values = { line: row.line };
+          for (const [field, id] of Object.entries(ids)) values[field] = body.querySelector(`#dd_${id}_${i}`).value;
+          return values;
+        })
       );
+      body.querySelectorAll(".panel-form input, .panel-form textarea").forEach((el) => el.addEventListener("input", changed));
       body.querySelector("#dd_clear").addEventListener("click", () => this.clearDirection(entry, dialogues));
-    }
-
-    // 台詞ごとの原稿を保存する(原稿のある台詞は書き換え、無い台詞は何か書いたときだけ作る。音声にする文が空なら台詞のまま。訳文は変えない)
-    async saveDirection(entry, lines, elementOf) {
-      const body = this.querySelector("#de-body");
-      const value = (id) => {
-        const el = body.querySelector(`#${id}`);
-        return el ? el.value.trim() || null : null; // nullはその属性を消す
-      };
-      const elements = [];
-      lines.forEach((line, i) => {
-        const current = elementOf(line);
-        const values = {
-          text: value(`dd_text_${i}`) || line.text,
-          action: value(`dd_action_${i}`),
-          direction: {
-            style: value(`dd_style_${i}`),
-            pace: value(`dd_pace_${i}`),
-            dynamics: value(`dd_dynamics_${i}`),
-            emotion: value(`dd_emotion_${i}`),
-            pause_after: value(`dd_pause_${i}`),
-          },
-        };
-        if (current) {
-          elements.push({ id: current.id, ...values });
-          return;
-        }
-        const written = value(`dd_text_${i}`) || values.action || Object.values(values.direction).some(Boolean);
-        if (!written) return;
-        const compact = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== null));
-        elements.push({
-          type: "dialogue",
-          order: line.order ?? i,
-          line: { ref: line.key },
-          cast: { ref: line.cast.ref },
-          ...compact({ ...values, direction: undefined }),
-          direction: compact(values.direction),
-        });
-      });
-      if (!elements.length) {
-        showToast("保存する原稿はありません", "info");
-        return;
-      }
-      try {
-        await this.editDramaturgy({ acts: [{ id: entry.act.id, scenes: [{ id: entry.scene.id, elements }] }] });
-        showToast("下書きに保存しました(Save Versionで確定)", "ok");
-      } catch (e) {
-        showApiError(e);
-      }
     }
 
     // シーンの演出付きの台詞を消す(台詞をScriptの工程で書き直せるようにする)
     async clearDirection(entry, dialogues) {
       if (!confirm("このシーンの演出付きの原稿(台詞ごとの演出・訳文)を消します。台詞はそのまま残ります。よろしいですか?")) return;
+      SceneEdits.discard("direction", entry.scene.id);
       try {
         await this.editDramaturgy({
           acts: [{ id: entry.act.id, scenes: [{ id: entry.scene.id, elements: dialogues.map((e) => ({ id: e.id, delete: true })) }] }],
@@ -914,42 +914,6 @@ customElements.define(
       }
     }
 
-    // 台詞を並びごと保存する(残した行は識別子を保って書き換え、消した行は削除し、新しい行は足す)。消した行の原稿も消す
-    async saveScript(entry, lines, rows) {
-      const kept = rows.filter((row) => row.text.trim());
-      if (kept.some((row) => !row.cast)) {
-        showToast("話者を選んでください", "error");
-        return;
-      }
-      const keptIds = new Set(kept.map((row) => row.id).filter(Boolean));
-      const removed = lines.filter((line) => !keptIds.has(line.id));
-      const patchLines = [
-        ...kept.map((row, order) => ({ ...(row.id ? { id: row.id } : {}), order, cast: { ref: row.cast }, text: row.text.trim() })),
-        ...removed.map((line) => ({ id: line.id, delete: true })),
-      ];
-      const dialogues = this.sceneDialogues(entry.scene);
-      const removedElements = removed.filter((line) => dialogues.has(line.key)).map((line) => ({ id: dialogues.get(line.key).id, delete: true }));
-      try {
-        await this.editDramaturgy({
-          acts: [
-            {
-              id: entry.act.id,
-              scenes: [
-                {
-                  id: entry.scene.id,
-                  script: { lines: patchLines },
-                  ...(removedElements.length ? { elements: removedElements } : {}),
-                },
-              ],
-            },
-          ],
-        });
-        showToast("下書きに保存しました(Save Versionで確定)", "ok");
-      } catch (e) {
-        showApiError(e);
-      }
-    }
-
     async saveSynopsis(acts) {
       const body = this.querySelector("#de-body");
       const value = (id) => body.querySelector(`#${id}`).value.trim() || null; // nullはその属性を消す
@@ -992,7 +956,7 @@ customElements.define(
             <div class="field">
               <label for="dp_output_language">Output Language</label>
               <select id="dp_output_language">${this.languageOptions(d.output_language || "")}</select>
-              <div class="field-hint">既定の音声の言語(Auditionで声を選ぶ言語)。ほかの言語の訳文はScenesタブのTranslationでいくつでも作れます。</div>
+              <div class="field-hint">既定の音声の言語(Build with AIのCastingで声を選ぶ言語)。ほかの言語の訳文はScenesタブのTranslationでいくつでも作れます。</div>
             </div>
           </div>
           <div class="panel-actions">
@@ -1810,7 +1774,7 @@ customElements.define(
           </div>
           <div class="field">
             <label>Geometry</label>
-            <textarea readonly>${escapeHtml(location.geometry || "")}</textarea>
+            <textarea readonly class="textarea-capped">${escapeHtml(location.geometry || "")}</textarea>
             <div class="field-hint">形(WKT。WGS84、経度・緯度の順)。形はEdit > Edit Location on Mapで直すか、QGIS・Google マイマップ等で直してImport KML / GeoPackage...で取り込み直します。</div>
           </div>
           <div class="panel-actions">
@@ -1957,11 +1921,30 @@ customElements.define(
 
     renderScenesTab(body) {
       body.innerHTML = `
-        <div class="panel-master-detail">
+        <div class="script-csv-bar"><button type="button" class="btn btn-primary" id="ds_save_all">Save All</button>${ScriptCsv.buttonsHtml(!this.sceneEntries().length)}
+          <span class="field-hint">すべてのシーンの題・あらすじと台詞を、CSVでまとめて直せます。</span></div>
+        <div class="panel-master-detail panel-master-detail--fill">
           <div class="panel-master" id="de-scene-master"></div>
           <div class="panel-detail" id="de-scene-detail"></div>
         </div>
       `;
+      ScriptCsv.wire(body, {
+        projectId: this.projectId,
+        draft: this.draft,
+        dramaturgy: this.dramaturgy,
+        onApplied: () => this.reloadContent(),
+      });
+      const saveAll = body.querySelector("#ds_save_all");
+      const showSaveAll = () => {
+        const count = SceneEdits.count(this.dramaturgyId);
+        saveAll.disabled = !count;
+        saveAll.textContent = count ? `Save All (${count})` : "Save All";
+      };
+      saveAll.title = "Saveしていない台詞・原稿の入力を、すべてのシーンまとめて下書きに保存します";
+      saveAll.addEventListener("click", () => this.withButtonBusy(saveAll, "Saving...", () => this.saveSceneEdits()));
+      body.firstElementChild.nextElementSibling.addEventListener("input", showSaveAll); // 台詞の入力(覚えた後に届く)
+      body.firstElementChild.nextElementSibling.addEventListener("click", showSaveAll); // 行の削除・Revert
+      showSaveAll();
       const master = body.querySelector("#de-scene-master");
       const entries = this.sceneEntries();
       if (entries.length === 0) master.innerHTML = `<div class="panel-master-empty">(No Scenes)</div>`;

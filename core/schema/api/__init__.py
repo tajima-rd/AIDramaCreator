@@ -86,6 +86,7 @@ from .recording import (
     RecordingSceneInfo,
 )
 from .scene_translation import SceneTranslationLine, SceneTranslationRequest, SceneTranslationResult
+from .script_csv import ScriptCsvImportRequest, ScriptCsvImportResult
 from .voice import VoiceListResult, VoiceSummary
 
 __all__ = [
@@ -158,6 +159,8 @@ __all__ = [
     "SceneTranslationLine",
     "SceneTranslationRequest",
     "SceneTranslationResult",
+    "ScriptCsvImportRequest",
+    "ScriptCsvImportResult",
     "VoiceListResult",
     "VoiceSummary",
 ]

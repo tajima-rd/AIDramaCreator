@@ -685,7 +685,7 @@ customElements.define(
         .map((d) => `<option value="${escapeAttr(d.id)}" ${d.id === dramaturgy.id ? "selected" : ""}>${escapeHtml(d.title)}</option>`)
         .join("");
       const proposalCharacters = (dramaturgy.proposal && dramaturgy.proposal.characters) || [];
-      const rows = proposalCharacters.map((pc) => this.importRowHtml(dramaturgy, pc)).join("");
+      const cards = proposalCharacters.map((pc) => this.importCardHtml(dramaturgy, pc)).join("");
       detail.innerHTML = `
         <div class="panel-section-title">Import from Proposal</div>
         <div class="panel-form panel-form--wide">
@@ -697,10 +697,7 @@ customElements.define(
           </div>
           ${
             proposalCharacters.length
-              ? `<div class="data-table-wrap"><table class="data-table">
-                  <thead><tr><th>Name</th><th>Description</th><th>Status</th></tr></thead>
-                  <tbody>${rows}</tbody>
-                </table></div>`
+              ? `<div class="ci-list">${cards}</div>`
               : `<p class="field-hint">この作品の企画書には、登場人物がいません(0人)。人物は左の「+ Add Character」で登録できます。</p>`
           }
         </div>
@@ -715,26 +712,28 @@ customElements.define(
       });
     }
 
-    importRowHtml(dramaturgy, pc) {
+    // 企画書の登場人物1人のカード(名前と状態・説明・Checkの結果・操作のボタンを縦に並べる。表にすると、長い説明で
+    // 横にはみ出してボタンが押せなくなる)
+    importCardHtml(dramaturgy, pc) {
       const name = (pc.name || "").trim();
-      const description = escapeHtml(pc.description || "");
-      if (!name) {
-        return `<tr><td>(名前なし)</td><td>${description}</td><td>名前が無いため取り込めません</td></tr>`;
-      }
+      const card = (status, message, actions) => `
+        <div class="ci-card">
+          <div class="ci-head"><span class="ci-name">${escapeHtml(name || "(名前なし)")}</span><span class="dataset-badge">${escapeHtml(status)}</span></div>
+          ${pc.description ? `<div class="ci-description">${escapeHtml(pc.description)}</div>` : ""}
+          ${message}
+          ${actions ? `<div class="panel-actions">${actions}</div>` : ""}
+        </div>`;
+      if (!name) return card("取り込めません", `<div class="field-hint">名前が無いため取り込めません。</div>`, "");
       const registered = this.characterByName(name);
       const inWork = registered && (dramaturgy.characters || []).some((r) => r.ref === registered.key);
       const busy = this.importBusy !== null;
       const running = this.importBusy === name;
       const button = (action, label, primary) =>
         `<button type="button" class="btn ${primary ? "btn-primary" : ""}" data-import-action="${action}" data-name="${escapeAttr(name)}" ${busy ? "disabled" : ""}>${label}</button>`;
-      const n = escapeHtml(name);
-      // 状態の欄に、状態・Checkの結果・操作のボタンを縦に並べる(列を増やすと表が横にはみ出すため)
-      const row = (status, actions) =>
-        `<tr><td>${n}</td><td>${description}</td><td>${status}<div class="panel-actions">${actions}</div></td></tr>`;
-      if (!registered) return row("未登録", running ? "Generating..." : button("create", "Import", true));
+      if (!registered) return card("未登録", "", running ? "Generating..." : button("create", "Import", true));
       const status = `登録済み${inWork ? "(この作品の登場人物)" : ""}`;
       const result = this.importResults[name];
-      if (!result) return row(escapeHtml(status), running ? "Checking..." : button("check", "Check", false));
+      if (!result) return card(status, "", running ? "Checking..." : button("check", "Check", false));
       // Checkの結果: 矛盾があればキャンセル・統合・置き換え、無ければ同じ人物として作品に加えるか統合する
       const reasons = result.reasons.length
         ? `<ul>${result.reasons.map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ul>`
@@ -750,7 +749,7 @@ customElements.define(
             result.conflict ? button("replace", "Replace", false) : "",
             !result.conflict && !inWork ? button("link", "Add to Dramaturgy", false) : "",
           ].join("");
-      return row(escapeHtml(status) + message, actions);
+      return card(status, message, actions);
     }
 
     async onImportAction(action, name, dramaturgy) {

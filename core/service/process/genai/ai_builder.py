@@ -18,7 +18,7 @@ from typing import Any, Optional
 
 import yaml
 
-from core.genai import Attachment, Message, TextConfig, TextGenerator
+from core.genai import Attachment, Message, TextConfig, TextGenerator, VoiceInfo
 from core.genai.rag.document_reader import document_text
 from core.infra.io.model_definition_reader import build_model_definition_from_yaml, load_documents
 from core.infra.store import agent_default_store, ai_build_store
@@ -40,7 +40,6 @@ from core.service.process.edit import drama_draft_editor
 from core.service.process.genai import voice_catalog
 from core.service.process.genai.ai_build_patch import (
     PatchOutcome,
-    audition_patch,
     cast_patch,
     direction_patch,
     proposal_patch,
@@ -340,34 +339,16 @@ _HANDLERS: dict[str, _StepHandler] = {
     ),
     "casting": _StepHandler(
         casting_prompts.CastingReply,
-        casting_prompts.casting_prompt,
-        lambda project, model, dramaturgy, scene_id: casting_prompts.casting_context(model, dramaturgy),
+        lambda agent, code, mode: casting_prompts.casting_prompt(agent, mode),
+        lambda project, model, dramaturgy, scene_id: casting_prompts.casting_context(
+            dramaturgy, *_casting_voices(project, dramaturgy)
+        ),
         lambda project, content, dramaturgy, scene_id, code, reply, mode: (
             PatchOutcome(None, [], [])
             if mode is BuildMode.DIALOGUE and not reply.has_proposal
-            else cast_patch(content, dramaturgy.id, reply.casts)
+            else _casting_patch(project, content, dramaturgy, reply)
         ),
         lambda reply: {"casts": [c.model_dump() for c in reply.casts]},
-    ),
-    "audition": _StepHandler(
-        casting_prompts.AuditionReply,
-        casting_prompts.casting_prompt,
-        lambda project, model, dramaturgy, scene_id: casting_prompts.audition_context(
-            dramaturgy, _audition_voices(project, dramaturgy), _audition_language(dramaturgy)
-        ),
-        lambda project, content, dramaturgy, scene_id, code, reply, mode: (
-            PatchOutcome(None, [], [])
-            if mode is BuildMode.DIALOGUE and not reply.has_proposal
-            else audition_patch(
-                content,
-                dramaturgy.id,
-                reply.auditions,
-                _audition_voices(project, dramaturgy),
-                project.tts.client,
-                project.tts.model,
-            )
-        ),
-        lambda reply: {"auditions": [a.model_dump() for a in reply.auditions]},
     ),
     "script": _StepHandler(
         script_prompts.ScriptReply,
@@ -394,14 +375,26 @@ _HANDLERS: dict[str, _StepHandler] = {
 }
 
 
-def _audition_language(dramaturgy: Dramaturgy) -> str:
-    """Auditionで声を選ぶ言語(作品の音声にする言語。無ければ制作に使う言語)。"""
+def _casting_voices(project: Project, dramaturgy: Dramaturgy) -> tuple[list[VoiceInfo], Optional[str], Optional[str]]:
+    """Castingで選べる声(プロジェクトの音声合成の提供元の、作品の言語の声)・その言語・声の一覧が使えない理由(使えればNone)。
+    言語・音声合成の設定が無くても配役は決められるので、断らずに理由を返す。取得の失敗(接続等)はそのまま例外にする。"""
     language = dramaturgy.output_language or dramaturgy.input_language
     if not language:
-        raise ValueError("作品の言語(Output Language)を、Dramaturgy EditorのPropertiesタブで設定してください。")
-    return language
+        return [], None, "作品の言語(Output Language)がありません。Dramaturgy EditorのPropertiesタブで設定してください。"
+    try:
+        return voice_catalog.list_voices(project, language), language, None
+    except (ValueError, NotImplementedError) as exc:
+        return [], language, str(exc)
 
 
-def _audition_voices(project: Project, dramaturgy: Dramaturgy):
-    """Auditionで選べる声(プロジェクトの音声合成の提供元の、作品の言語の声)。"""
-    return voice_catalog.list_voices(project, _audition_language(dramaturgy))
+def _casting_patch(
+    project: Project, content: dict[str, Any], dramaturgy: Dramaturgy, reply: casting_prompts.CastingReply
+) -> PatchOutcome:
+    voices, language, problem = _casting_voices(project, dramaturgy)
+    tts = project.tts
+    outcome = cast_patch(
+        content, dramaturgy.id, reply.casts, voices, language, tts.client if tts else "", tts.model if tts else ""
+    )
+    if problem:
+        outcome.warnings.append(f"声の一覧が使えないので、声は選んでいません: {problem}")
+    return outcome
