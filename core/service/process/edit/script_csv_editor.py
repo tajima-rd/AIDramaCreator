@@ -41,7 +41,7 @@ class ScriptCsvOutcome:
         self.revision: Optional[int] = revision
 
 
-class _SceneEntry:
+class SceneEntry:
     """作品のシーン(act・sceneは下書きの対応表、act_number・scene_numberは1からの番号)。"""
 
     def __init__(self, act: dict[str, Any], scene: dict[str, Any], act_number: int, scene_number: int):
@@ -63,21 +63,21 @@ def _ordered(items: Optional[list[dict[str, Any]]]) -> list[dict[str, Any]]:
     return sorted(items or [], key=lambda item: item.get("order", 0))
 
 
-def _load(db_path: str, draft_id: str, dramaturgy_id: str) -> tuple[dict[str, Any], dict[str, Any], list[_SceneEntry]]:
+def load_scenes(db_path: str, draft_id: str, dramaturgy_id: str) -> tuple[dict[str, Any], dict[str, Any], list[SceneEntry]]:
     documents = load_documents(drama_draft_editor.draft_yaml(db_path, draft_id))
     content = documents[0] if documents else {}
     dramaturgy = next((d for d in content.get("dramaturgies", []) if d.get("id") == dramaturgy_id), None)
     if dramaturgy is None:
         raise ValueError(f"作品が見つかりません: {dramaturgy_id}")
     entries = [
-        _SceneEntry(act, scene, act_number, scene_number)
+        SceneEntry(act, scene, act_number, scene_number)
         for act_number, act in enumerate(_ordered(dramaturgy.get("acts")), start=1)
         for scene_number, scene in enumerate(_ordered(act.get("scenes")), start=1)
     ]
     return content, dramaturgy, entries
 
 
-def _cast_names(content: dict[str, Any], dramaturgy: dict[str, Any]) -> dict[str, str]:
+def cast_names(content: dict[str, Any], dramaturgy: dict[str, Any]) -> dict[str, str]:
     """配役のkey→人物の名前。"""
     names = {c["key"]: normalize(c.get("name")) for c in content.get("characters", [])}
     return {c["key"]: names.get(c["character"]["ref"], "") for c in dramaturgy.get("casts", []) if c.get("character")}
@@ -85,8 +85,8 @@ def _cast_names(content: dict[str, Any], dramaturgy: dict[str, Any]) -> dict[str
 
 def export_script_csv(db_path: str, draft_id: str, dramaturgy_id: str) -> bytes:
     """作品のすべてのシーンと台詞のCSV。"""
-    content, dramaturgy, entries = _load(db_path, draft_id, dramaturgy_id)
-    casts = _cast_names(content, dramaturgy)
+    content, dramaturgy, entries = load_scenes(db_path, draft_id, dramaturgy_id)
+    casts = cast_names(content, dramaturgy)
     locations = {loc["key"]: loc.get("name") for loc in content.get("locations", [])}
     rows: list[dict[str, object]] = []
     for entry in entries:
@@ -110,11 +110,11 @@ def export_script_csv(db_path: str, draft_id: str, dramaturgy_id: str) -> bytes:
 
 def import_script_csv(db_path: str, draft_id: str, dramaturgy_id: str, data: bytes, apply: bool) -> ScriptCsvOutcome:
     """直したCSVで変わる内容を返し、applyなら下書きに取り込む。誤りがあればValueError。"""
-    content, dramaturgy, entries = _load(db_path, draft_id, dramaturgy_id)
+    content, dramaturgy, entries = load_scenes(db_path, draft_id, dramaturgy_id)
     rows = read_script_csv(data)
     if not rows:
         raise ValueError("CSVに行がありません。")
-    reader = _Reader(entries, _cast_names(content, dramaturgy))
+    reader = _Reader(entries, cast_names(content, dramaturgy))
     acts: dict[str, dict[str, Any]] = {}
     for entry, scene_row, line_rows in reader.group(rows):
         patch = reader.scene_patch(entry, scene_row, line_rows)
@@ -141,9 +141,9 @@ def import_script_csv(db_path: str, draft_id: str, dramaturgy_id: str, data: byt
 class _Reader:
     """CSVの行をシーンに対応付け、変わる内容の部分YAMLにする。誤りはerrorsにためる。"""
 
-    def __init__(self, entries: list[_SceneEntry], casts: dict[str, str]):
-        self.by_id: dict[str, _SceneEntry] = {e.scene["id"]: e for e in entries}
-        self.by_number: dict[tuple[str, str], _SceneEntry] = {
+    def __init__(self, entries: list[SceneEntry], casts: dict[str, str]):
+        self.by_id: dict[str, SceneEntry] = {e.scene["id"]: e for e in entries}
+        self.by_number: dict[tuple[str, str], SceneEntry] = {
             (str(e.act_number), str(e.scene_number)): e for e in entries
         }
         self.line_ids: set[str] = {line["id"] for e in entries for line in e.lines()}
@@ -154,10 +154,10 @@ class _Reader:
 
     def group(
         self, rows: list[ScriptCsvRow]
-    ) -> list[tuple[_SceneEntry, Optional[ScriptCsvRow], list[ScriptCsvRow]]]:
+    ) -> list[tuple[SceneEntry, Optional[ScriptCsvRow], list[ScriptCsvRow]]]:
         """シーンごとの、シーンの行(無ければNone)と台詞の行。"""
-        groups: dict[str, tuple[_SceneEntry, list[ScriptCsvRow], list[ScriptCsvRow]]] = {}
-        previous: Optional[_SceneEntry] = None
+        groups: dict[str, tuple[SceneEntry, list[ScriptCsvRow], list[ScriptCsvRow]]] = {}
+        previous: Optional[SceneEntry] = None
         for row in rows:
             entry = self._entry(row, previous)
             previous = entry
@@ -179,8 +179,8 @@ class _Reader:
                 self.errors.append(f"{row.number}行目: typeはsceneかlineにしてください(今は「{row['type']}」)。")
         return [(entry, scene_rows[0] if scene_rows else None, lines) for entry, scene_rows, lines in groups.values()]
 
-    def _entry(self, row: ScriptCsvRow, previous: Optional[_SceneEntry]) -> Optional[_SceneEntry]:
-        number = (_number(row["act"]), _number(row["scene"]))
+    def _entry(self, row: ScriptCsvRow, previous: Optional[SceneEntry]) -> Optional[SceneEntry]:
+        number = (csv_number(row["act"]), csv_number(row["scene"]))
         if row["scene_id"]:
             entry = self.by_id.get(row["scene_id"])
             if entry is None:
@@ -204,7 +204,7 @@ class _Reader:
         return previous
 
     def scene_patch(
-        self, entry: _SceneEntry, scene_row: Optional[ScriptCsvRow], line_rows: list[ScriptCsvRow]
+        self, entry: SceneEntry, scene_row: Optional[ScriptCsvRow], line_rows: list[ScriptCsvRow]
     ) -> dict[str, Any]:
         patch: dict[str, Any] = {}
         notes: list[str] = []
@@ -220,7 +220,7 @@ class _Reader:
         return patch
 
     def _lines_patch(
-        self, entry: _SceneEntry, rows: list[ScriptCsvRow], patch: dict[str, Any], notes: list[str]
+        self, entry: SceneEntry, rows: list[ScriptCsvRow], patch: dict[str, Any], notes: list[str]
     ) -> None:
         current = entry.lines()
         by_id = {line["id"]: line for line in current}
@@ -294,6 +294,6 @@ class _Reader:
         return cast
 
 
-def _number(text: str) -> str:
+def csv_number(text: str) -> str:
     """番号の書き方をそろえる(表計算ソフトが付けることのある「1.0」を「1」にする)。"""
     return text[:-2] if text.endswith(".0") else text

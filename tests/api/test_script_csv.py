@@ -169,3 +169,72 @@ def test_errors_reject_the_whole_file(client, ctx):
 @pytest.mark.parametrize("data", [b"", b"a,b\n1,2\n", b"\xff\xff\xff", b'type,"act\n'])
 def test_unreadable_files_are_rejected(client, ctx, data):
     assert _import(client, ctx, data).status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# 演出付きの原稿のCSV(kind=direction)
+# ---------------------------------------------------------------------------
+
+
+def _export_direction(client, ctx):
+    params = {"dramaturgy_id": ctx["id"], "kind": "direction"}
+    resp = client.get(f"{ctx['base']}/script-csv", params=params)
+    assert resp.status_code == 200, resp.text
+    return list(csv.DictReader(io.StringIO(resp.content.decode("utf-8-sig"), newline="")))
+
+
+def _import_direction(client, ctx, data, apply=True):
+    body = {"dramaturgy_id": ctx["id"], "kind": "direction", "content_base64": base64.b64encode(data).decode(), "apply": apply}
+    return client.post(f"{ctx['base']}/script-csv", content=yaml.safe_dump(body))
+
+
+def test_direction_csv_round_trip(client, ctx):
+    rows = _export_direction(client, ctx)
+    assert [(r["act"], r["scene"], r["number"], r["speaker"]) for r in rows] == [("1", "1", "1", "客"), ("1", "1", "2", "西谷"), ("1", "1", "3", "客")]
+    assert rows[1]["line"] == "ようこそ" and rows[1]["text"] == "ようこそ" and rows[1]["style"] == ""
+    before = _revisions(client, ctx)
+    assert parse_yaml(_import_direction(client, ctx, _csv(rows)))["changes"] == []
+    assert _revisions(client, ctx) == before
+
+    rows[1].update(text="[warmly]ようこそ!", action="手を振る", style="warm", emotion="joy")
+    rows[2]["line"] = "台詞は取り込まない"
+    preview = parse_yaml(_import_direction(client, ctx, _csv(rows[1:]), apply=False))
+    assert preview["changes"] == ["Act 1 · Scene 1 駅: 演出を1行変更"]
+    assert "取り込みません" in " ".join(preview["warnings"])
+    assert parse_yaml(_import_direction(client, ctx, _csv(rows[1:])))["revision"]
+    station = _scenes(client, ctx)[0]
+    line = next(line for line in station["script"]["lines"] if line["text"] == "ようこそ")
+    element = next(e for e in station["elements"] if e["line"]["ref"] == line["key"])
+    assert (element["text"], element["action"], element["direction"]) == ("[warmly]ようこそ!", "手を振る", {"style": "warm", "emotion": "joy"})
+    assert _texts(station)[2] == "どうも"
+
+    # 空にした欄は消え、音声にする文が空なら台詞の文言
+    rows = _export_direction(client, ctx)
+    rows[1].update(text="", action="", emotion="")
+    assert parse_yaml(_import_direction(client, ctx, _csv(rows)))["changes"] == ["Act 1 · Scene 1 駅: 演出を1行変更"]
+    element = next(e for e in _scenes(client, ctx)[0]["elements"] if e["id"] == element["id"])
+    assert element["text"] == "ようこそ" and "action" not in element and element["direction"] == {"style": "warm"}
+
+
+def test_direction_csv_creates_dialogue_for_undirected_line(client, ctx):
+    rows = _csv([{"line_id": "", "text": "", "action": "", "style": "", "emotion": "", "pace": "", "dynamics": "", "pause_after": ""}])
+    assert _import_direction(client, ctx, rows).status_code == 400  # line_idが無い
+    # 原稿の無い台詞(ScriptのCSVで足した行)は、何か書いたときだけ原稿を作る
+    script = _export(client, ctx)
+    script.insert(5, {"type": "line", "act": "1", "scene": "2", "speaker": "西谷", "text": "乗るぞ"})
+    assert _import(client, ctx, _csv([{**dict.fromkeys(script[0], ""), **r} for r in script])).status_code == 200
+    rows = _export_direction(client, ctx)
+    lift = [r for r in rows if r["scene"] == "2"]
+    assert lift[0]["text"] == "" and parse_yaml(_import_direction(client, ctx, _csv(rows)))["changes"] == []
+    lift[0]["pace"] = "slow"
+    lift[0]["text"] = "違う文"
+    result = parse_yaml(_import_direction(client, ctx, _csv(lift)))
+    assert result["changes"] == ["Act 1 · Scene 2 リフト: 演出を1行変更(新しく1行)"]
+    assert "台詞の文言と違います" in " ".join(result["warnings"])
+    scene = _scenes(client, ctx)[1]
+    (element,) = scene["elements"]
+    assert element["line"]["ref"] == scene["script"]["lines"][0]["key"] and element["direction"] == {"pace": "slow"}
+    # 同じ台詞の行が2つ・シーンの食い違いは誤り
+    rows = _export_direction(client, ctx)
+    resp = _import_direction(client, ctx, _csv([rows[0], rows[0], {**rows[1], "scene_id": rows[3]["scene_id"]}]))
+    assert resp.status_code == 400 and "3行目: 同じ台詞" in resp.text and "4行目: scene_id" in resp.text

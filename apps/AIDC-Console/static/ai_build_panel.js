@@ -10,10 +10,10 @@
  *   (Dramaturgy Editorの埋め込み専用のscript・direction)、
  *   Casting(配役と声)はDramaturgy EditorのCastsタブを埋め込む。どれも直接直してSaveできる)
  * - シーンごとの工程(steps[].per_scene)は、会話・送信・Clearを選んだシーンに結び付ける
- * - Draft All Scenes(Script・Direction): まだ書いていないシーンを順に、1シーンずつワンショットで書かせて、できるごとに下書きへ
+ * - Draft All Scenes(Script)・Draft All Directions(Direction): まだ書いていないシーンを順に、1シーンずつワンショットで書かせて、できるごとに下書きへ
  *   反映する(Scriptでは、次のシーンに前の台詞の終わりを渡すため)。
  * - Save All(Script・Direction): Saveしていない入力を、すべてのシーンまとめて下書きに保存する(入力はシーン・タブを切り替えても残る。
- *   scene_edits.js)。Scenes・Scriptには、シーンと台詞のCSVの書き出し・取り込みも置く(script_csv.js)
+ *   scene_edits.js)。Scenes・Scriptには、シーンと台詞のCSV、Directionには演出付きの原稿のCSVの書き出し・取り込みも置く(script_csv.js)
  * - 生成AIの提案は会話の中に出し、Applyで編集用の下書きに重ねる(Undoで戻す)。確定はヘッダーのSave Version
  * 編集用の下書きは、Dramaturgy Editor・人物パネルと共通(editor_draft.jsのEditorDraft)。
  * apiFetch/showToast/showApiError/escapeHtml/escapeAttr/EditorDraft/ProposalForm/ScriptCsv/SceneEdits/PROPOSAL_FIELD_LABELSをグローバル利用する。
@@ -49,6 +49,7 @@ const AI_BUILD_ONE_SHOT_HINTS = {
 const AI_BUILD_BATCH_STEPS = {
   script: {
     noun: "台詞",
+    button: "Draft All Scenes",
     target: (scene) => !SceneEdits.lines(scene).length && !(scene.elements || []).length,
     // 始める前に知らせること(対象のシーンの一覧から)
     notice: (targets) => {
@@ -58,6 +59,7 @@ const AI_BUILD_BATCH_STEPS = {
   },
   direction: {
     noun: "演出",
+    button: "Draft All Directions",
     target: (scene) => SceneEdits.lines(scene).length > 0 && !SceneEdits.dialogues(scene).size,
     notice: () => "演出を付けたシーンの台詞は、Scriptの工程の生成AIでは書き換えられなくなります(手で直すか、Clear Directionで演出を消せます)。",
   },
@@ -331,7 +333,7 @@ customElements.define(
       view.innerHTML = `<p class="placeholder">この工程はまだ用意していません。</p>`;
     }
 
-    // 全シーンへの操作(Script・DirectionのDraft All ScenesとSave All、Scenes・ScriptのCSV)と、一括の下書きの結果
+    // 全シーンへの操作(Script・DirectionのDraft All Scenes/DirectionsとSave All、CSV)と、一括の下書きの結果
     drawSceneTools() {
       const entries = this.sceneEntries();
       const sceneSelect = this.querySelector("#ab_scene");
@@ -346,7 +348,7 @@ customElements.define(
       const tools = this.querySelector("#ab-scene-tools");
       if (!tools) return;
       const batchStep = AI_BUILD_BATCH_STEPS[this.activeStep];
-      const csv = this.activeStep !== "direction"; // CSVは題・あらすじと台詞(演出は扱わない)
+      const csvKind = this.activeStep === "direction" ? "direction" : "script"; // Directionは演出付きの原稿、ほかは題・あらすじと台詞
       const targets = this.batchTargets().length;
       const unsaved = SceneEdits.count(this.dramaturgyId);
       const r = this.batchResult && this.batchResult.step === this.activeStep ? this.batchResult : null;
@@ -356,12 +358,13 @@ customElements.define(
         this.batch
           ? `<button type="button" class="btn" id="ab_batch_stop" ${this.batch.stop ? "disabled" : ""}>Stop</button>`
           : `<button type="button" class="btn btn-primary" id="ab_batch" ${targets && !this.busy ? "" : "disabled"}
-              title="${batchStep.noun}の無いシーンを、1シーンずつ順に書いて下書きに保存します(左の入力欄の要望と、選んだ資料を使います)">Draft All Scenes</button>
+              title="${batchStep.noun}の無いシーンを、1シーンずつ順に書いて下書きに保存します(左の入力欄の要望と、選んだ資料を使います)">${batchStep.button}</button>
             <button type="button" class="btn btn-primary" id="ab_save_all" ${unsaved && !this.busy ? "" : "disabled"}
               title="Saveしていない台詞・演出の入力を、すべてのシーンまとめて下書きに保存します">Save All${unsaved ? ` (${unsaved})` : ""}</button>`;
       tools.innerHTML = `
         ${batchStep ? batchButtons() : ""}
-        ${csv ? ScriptCsv.buttonsHtml(!entries.length || !!this.busy) : ""}
+        ${ScriptCsv.buttonsHtml(!entries.length || !!this.busy, csvKind)}
+        ${this.activeStep === "script" ? ScriptCsv.pdfButtonHtml(!entries.length || !!this.busy) : ""}
         ${
           batchStep
             ? `<span class="field-hint">${batchStep.noun}の無いシーン: ${targets}/${entries.length} ·
@@ -371,20 +374,20 @@ customElements.define(
         ${
           r
             ? `<div class="ab-batch-result"><b>${r.stopped ? "途中で止めました" : "終わりました"}: ${r.done}/${r.total}シーンを下書きに保存しました(シーンごとのSaveは要りません)</b>
-                ${list("書けなかったシーン(もう一度Draft All Scenesを押すと、残りを書きます)", r.failures)}${list("注意", r.warnings)}</div>`
+                ${list(`書けなかったシーン(もう一度${AI_BUILD_BATCH_STEPS[r.step].button}を押すと、残りを書きます)`, r.failures)}${list("注意", r.warnings)}</div>`
             : ""
         }`;
-      if (csv) {
-        ScriptCsv.wire(tools, {
-          projectId: this.projectId,
-          draft: this.draft,
-          dramaturgy: this.dramaturgy,
-          onApplied: async () => {
-            await this.reloadContent();
-            this.render();
-          },
-        });
-      }
+      ScriptCsv.wire(tools, {
+        projectId: this.projectId,
+        draft: this.draft,
+        dramaturgy: this.dramaturgy,
+        kind: csvKind,
+        onApplied: async () => {
+          await this.reloadContent();
+          this.render();
+        },
+      });
+      if (this.activeStep === "script") ScriptCsv.wirePdf(tools, { draft: this.draft, dramaturgy: this.dramaturgy });
       const start = tools.querySelector("#ab_batch");
       if (start) start.addEventListener("click", () => this.draftAllScenes());
       const saveAll = tools.querySelector("#ab_save_all");

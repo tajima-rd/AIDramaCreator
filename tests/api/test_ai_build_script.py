@@ -194,3 +194,23 @@ def test_scene_with_elements_or_without_casts_is_refused(client, ctx, fake):
     assert resp.status_code == 400 and "配役がありません" in resp.text
     # どちらも生成AIを呼ばない
     assert fake["generator"].calls == []
+
+
+def test_proposal_is_refused_after_the_scene_changed(client, ctx, fake):
+    # 提案はkeyで台詞・配役を指すので、作った後にシーンの台詞が変わったら(挿入でkeyがずれる等)反映しない
+    fake["generator"] = _FakeGenerator(_reply([LineDraft(speaker="西谷", text="ようこそ")]))
+    message = parse_yaml(_send_scene(client, ctx, "one_shot", 1))
+    other = parse_yaml(_send_scene(client, ctx, "one_shot", 2))
+    content = parse_yaml(client.get(f"{ctx['base']}/content"))
+    act = content["dramaturgies"][0]["acts"][0]
+    cast = content["dramaturgies"][0]["casts"][0]["key"]  # keyは書き出すたびに振り直される
+    patch = {"dramaturgies": [{"id": ctx["dramaturgy_id"], "acts": [{"id": act["id"], "scenes": [
+        {"id": ctx["scene_ids"][1], "script": {"lines": [{"order": 3, "cast": {"ref": cast}, "text": "足した"}]}},
+    ]}]}]}  # fmt: skip
+    assert client.post(f"{ctx['base']}/edit", content=yaml.safe_dump(patch, allow_unicode=True)).status_code == 200
+    resp = _action(client, ctx, message["id"], "apply")
+    assert resp.status_code == 400 and "変わったので" in resp.text
+    assert parse_yaml(client.get(f"{ctx['ai']}/script/messages", params={
+        "dramaturgy_id": ctx["dramaturgy_id"], "scene_id": ctx["scene_ids"][1]}))["messages"][-1]["proposal_status"] == "pending"  # fmt: skip
+    # 変わっていないシーンの提案は反映できる
+    assert _action(client, ctx, other["id"], "apply").status_code == 200

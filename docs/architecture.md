@@ -275,6 +275,23 @@
     - 書き出しはBOM付きUTF-8、読み込みはUTF-8とShift_JIS(CP932)。
     - API: `GET|POST /projects/{id}/drama-drafts/{draft_id}/script-csv`(POSTは`apply: false`で確かめるだけ)。処理は
       `core/service/process/edit/script_csv_editor.py`、CSVの形は`core/infra/io/script_csv_converter.py`。
+  - **演出付きの原稿のCSV**(2026-12-10ユーザー決定・実装): Download/Upload Direction CSV。台詞1行に1行で、音声にする文・ト書き・演出を直す。
+    ボタンはScenesタブと、Build with AIのDirection。APIは上と同じで`kind: direction`(既定は`script`)。
+    - 行は`line_id`で台詞に対応付ける。台詞は増減しない(足すのはScriptのCSV)。CSVに無い台詞の原稿はそのまま。話者・台詞の列は参考で取り込まない。
+    - 原稿の無い台詞は何か書いたときだけ原稿を作り、空の欄はその属性を消す(画面のDirectionのSaveと同じ)。原稿を消すのはClear Direction。
+    - 処理は`core/service/process/edit/direction_csv_editor.py`。
+  - **台本のPDF**(2026-12-10ユーザー決定・実装): Download PDFで、作品のすべてのシーンの台本(題名・全体の文字数と分の目安、シーンごとに見出し・場所・
+    文字数・あらすじ、話者と台詞)をA4のPDFにする。読む・印刷するための書き出しで、取り込みは無い。ボタンはBuild with AIのScriptとScenesタブ。
+    - PDFはサーバーが作る(`GET .../drama-drafts/{draft_id}/script-pdf?dramaturgy_id=`。将来のWebアプリでも同じに使えるよう、ブラウザの印刷ではなくした)。
+      依存に`reportlab`を足した。
+    - 書体はPDFの標準の日本語書体(CIDフォント。本文=HeiseiMin-W3、見出し・話者=HeiseiKakuGo-W5)で、書体のファイルは埋め込まない。
+      この書体に無い文字(絵文字など)は表示されない。
+    - 対象は下書きの内容なので、CSVと同じく未保存の入力があれば先に保存を求める。文字数の数え方は画面と同じ(空白・改行を除く。350字=1分。
+      サーバーの`script_pdf_exporter.CHARS_PER_MINUTE`と画面の`SCRIPT_CHARS_PER_MINUTE`は揃えて変える)。
+    - シーンは見出しと最初の台詞だけをまとめてページを送り、残りの台詞はページをまたいで続ける。
+    - 処理は`core/service/process/edit/script_pdf_exporter.py`、PDFの形は`core/infra/io/script_pdf_writer.py`。
+  - ScenesタブのシーンのDirection(2026-12-10ユーザー決定・実装): Build with AIのDirectionと同じ、台詞ごとの演出付きの原稿の編集(Plot・Script・
+    Direction・Translation)。Build with AIで付けた演出を、Dramaturgy Editorでも確かめて直せるようにした。
   - エージェントは利用者が足さない(既定から読み込む。2026-10-02ユーザー決定)。New Dramaturgyはユーザー既定の6職能を必ず入れ、
     Agentsタブを開いたとき足りない職能はユーザー既定から自動で下書きに読み込む(未確定の変更になる)。追加・削除の操作は置かない。
   - Reset to Default=作品のエージェントをユーザー既定で置き換える。Save as User Default=今の入力をユーザー既定にする。
@@ -427,14 +444,20 @@
     時期・状況・あらすじ)・話せる人物(配役の演じ方と人物設定)・今の台詞を渡す。長さは利用者の指定に従い、無ければ台詞全体で350字程度
     (`main.py`の台詞の生成の既定と同じ)。台詞にト書き・話者の名前・括弧書きの動作を書かせない。
   - 右側はDramaturgy Editorの埋め込み専用の`script`(選んだシーンの行を、話者(配役)・台詞・削除で並べ、行を足してSave)。
+    各行の「+」でその行の上に新しい行を挿入する(2026-12-10ユーザー決定・実装。ScenesタブのScriptも同じ)。
+    シーン全体と行ごと(話者の下)に、文字数と読み上げの時間の目安を出す(2026-12-10ユーザー決定・実装。350字=1分で換算、空白・改行は数えない。
+    `dramaturgy_editor_panel.js`の`SCRIPT_CHARS_PER_MINUTE`)。
+  - **シーンごとの提案は、作った後にそのシーンの台詞・原稿・作品の配役が変わっていたらApplyを断る**(2026-12-10実装)。提案の部分YAMLは
+    台詞・配役をkeyで指し、keyは下書きを書き出すたびに振り直される(台詞を挿入すると後ろの行のkeyがずれる)ため、古い提案を重ねると
+    演出が別の台詞に付く。提案を作ったときのシーンの内容を`reply_json`の`scene_base`に残し、Applyで比べる(`ai_builder._scene_fingerprint`)。
   - 提案の部分YAMLは`ai_build_patch.script_patch`、プロンプトは`core/prompt/ai_build/script.py`。
   - **Draft All Scenes**(2026-12-08ユーザー決定・実装): 台詞の無いシーンを順に、1シーンに1回のワンショットで書かせる(画面側のループ。全シーンを
     1回で書かせると応答の長さの上限に達するため)。左の入力欄の要望と選んだ資料を全シーンに使う。
     - 対象は台詞も演出付きの原稿も無いシーンだけ(上書きしない)。**できるごとに下書きへ自動でApplyする**(次のシーンに前の台詞の終わり5行を渡すため)。
     - 失敗(502)したシーンは飛ばして最後に示し、もう一度押せば残りだけを書く。設定の誤り等(400)・接続の失敗・3回続けての失敗では止める。
       Stopは今のシーンが終わってから止める。別のパネルに移ったら止まる(書けた提案は会話に残る)。
-    - Directionにも同じものを置く(2026-12-08ユーザー決定・実装)。対象は、台詞があって演出付きの台詞が1つも無いシーン。工程ごとの違いは
-      `ai_build_panel.js`の`AI_BUILD_BATCH_STEPS`。
+    - Directionにも同じものを置く(2026-12-08ユーザー決定・実装。ボタンの名前はDraft All Directions)。対象は、台詞があって演出付きの台詞が
+      1つも無いシーン。工程ごとの違いは`ai_build_panel.js`の`AI_BUILD_BATCH_STEPS`。
   - **Save All**(2026-12-08ユーザー決定・実装。Script・DirectionとDramaturgy EditorのScenesタブ): Saveしていない台詞・原稿の入力を、すべてのシーン
     まとめて下書きに保存する。**入力はシーン・タブ・パネルを切り替えても残す**(`scene_edits.js`の`SceneEdits`。ページを閉じるまで)。
     - 未保存か保存済みかを常に示し、変わっていなければSaveを押せなくする(Draft All Scenesの後に、保存済みのシーンを1つずつSaveさせてしまったため)。

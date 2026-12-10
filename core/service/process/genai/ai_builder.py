@@ -14,6 +14,7 @@ Build with AI(生成AIと相談しながら作品を作るパネル。docs/archi
   対話は変わった項目だけの提案(生成AIが空で返した項目は「変えない」と扱う)。
 """
 
+import json
 from typing import Any, Optional
 
 import yaml
@@ -116,6 +117,8 @@ def send_message(
         "questions": [q for q in reply.questions if q.strip()],
         "warnings": [w for w in reply.warnings if w.strip()] + outcome.warnings,
     }
+    if scene_id and outcome.patch:
+        stored_reply["scene_base"] = _scene_fingerprint(content, dramaturgy_id, scene_id)
     return ai_build_store.add_exchange(
         db_path,
         dramaturgy_id,
@@ -136,6 +139,13 @@ def apply_message(project: Project, draft_id: str, message_id: int) -> StoredMes
     message = ai_build_store.get_message(db_path, message_id)
     if message.proposal_status != PENDING or not message.patch_yaml:
         raise ValueError("反映できる提案ではありません(反映済み・取り消し済み・提案なし)。")
+    base = (message.reply or {}).get("scene_base")
+    current = _draft_content(db_path, draft_id)
+    if message.scene_id and base is not None and _scene_fingerprint(current, message.dramaturgy_id, message.scene_id) != base:
+        raise ValueError(
+            "この提案を作った後に、このシーンの台詞・演出(または配役)が変わったので、反映できません"
+            "(提案は作ったときの台詞の並びに結び付いているため)。もう一度、提案を作らせてください。"
+        )
     revision = drama_draft_editor.apply_to_draft(db_path, draft_id, message.patch_yaml)
     return ai_build_store.set_proposal_status(db_path, message_id, APPLIED, revision)
 
@@ -257,6 +267,27 @@ def _history_messages(step_key: str, history: list[StoredMessage]) -> list[Messa
             text = f"{text}\n\n[提案した内容]\n{summary}"
         messages.append(Message(role="assistant", text=text))
     return messages
+
+
+def _scene_fingerprint(content: dict[str, Any], dramaturgy_id: str, scene_id: str) -> Optional[str]:
+    """シーンの台詞・原稿と作品の配役を表す文字列(シーンが無ければNone)。シーンごとの提案の部分YAMLは、台詞・配役をkeyで指す。
+    keyは下書きを書き出すたびに振り直される(台詞を挿入すると後ろの行のkeyがずれる)ので、提案を作った後にこれが変わっていたら
+    反映しない。"""
+    dramaturgy = next((d for d in content.get("dramaturgies", []) if d.get("id") == dramaturgy_id), None) or {}
+    scene = next((sc for a in dramaturgy.get("acts", []) for sc in a.get("scenes", []) if sc.get("id") == scene_id), None)
+    if scene is None:
+        return None
+    ref = lambda item, name: (item.get(name) or {}).get("ref")  # noqa: E731
+    lines = [
+        [line.get("id"), line.get("key"), line.get("order"), ref(line, "cast"), line.get("text")]
+        for line in (scene.get("script") or {}).get("lines") or []
+    ]
+    elements = [
+        [e.get("id"), ref(e, "line"), ref(e, "cast"), e.get("text"), e.get("action"), e.get("direction")]
+        for e in scene.get("elements") or []
+    ]
+    casts = [[c.get("id"), c.get("key")] for c in dramaturgy.get("casts", [])]
+    return json.dumps([lines, elements, casts], ensure_ascii=False, sort_keys=True)
 
 
 def _draft_content(db_path: str, draft_id: str) -> dict[str, Any]:

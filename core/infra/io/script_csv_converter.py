@@ -7,6 +7,9 @@
 - scene: 題(title)・あらすじ(synopsis)。場所(location)は参考(取り込まない)
 - line: 話者(speaker。配役の人物の名前)・台詞(text)
 
+演出付きの原稿のCSV(DIRECTION_COLUMNS)は、台詞1行に1行。音声にする文(text)・ト書き(action)・演出(style等)を直す。
+話者(speaker)・台詞(line)は参考(取り込まない)。
+
 書き出しはBOM付きUTF-8(Excelがそのまま開ける)。読み込みはUTF-8(BOMの有無は問わない)と、ExcelのCSV保存のShift_JIS(CP932)。
 """
 
@@ -15,6 +18,10 @@ import io
 
 COLUMNS = ["type", "act", "scene", "title", "synopsis", "location", "speaker", "text", "scene_id", "line_id"]
 REQUIRED_COLUMNS = [c for c in COLUMNS if c != "location"]
+
+DIRECTION_FIELDS = ["style", "emotion", "pace", "dynamics", "pause_after"]
+DIRECTION_COLUMNS = ["act", "scene", "number", "speaker", "line", "text", "action", *DIRECTION_FIELDS, "scene_id", "line_id"]
+DIRECTION_REQUIRED_COLUMNS = ["text", "action", *DIRECTION_FIELDS, "line_id"]
 
 SCENE = "scene"
 LINE = "line"
@@ -35,15 +42,15 @@ def normalize(text: object) -> str:
     return str(text if text is not None else "").replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
-def write_script_csv(rows: list[dict[str, object]]) -> bytes:
+def write_script_csv(rows: list[dict[str, object]], columns: list[str] = COLUMNS) -> bytes:
     out = io.StringIO(newline="")
-    writer = csv.DictWriter(out, fieldnames=COLUMNS, restval="")
+    writer = csv.DictWriter(out, fieldnames=columns, restval="")
     writer.writeheader()
     writer.writerows(rows)
     return out.getvalue().encode("utf-8-sig")
 
 
-def read_script_csv(data: bytes) -> list[ScriptCsvRow]:
+def read_script_csv(data: bytes, required: list[str] = REQUIRED_COLUMNS) -> list[ScriptCsvRow]:
     """CSVの行(空の行は除く)。文字コード・列が読めなければValueError。"""
     try:
         text = data.decode("utf-8-sig")
@@ -57,7 +64,7 @@ def read_script_csv(data: bytes) -> list[ScriptCsvRow]:
     except csv.Error as exc:
         raise ValueError(f"CSVとして読めません: {exc}") from exc
     header = [normalize(name).lower() for name in records[0]] if records else []
-    missing = [c for c in REQUIRED_COLUMNS if c not in header]
+    missing = [c for c in required if c not in header]
     if missing:
         raise ValueError(f"CSVに列がありません: {', '.join(missing)}(Download CSVで書き出したファイルを直してください)。")
     rows = []

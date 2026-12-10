@@ -729,10 +729,16 @@ ai-build-panel .panel-tab:disabled { color: var(--text-disabled); cursor: defaul
 .ab-script-lines { display: flex; flex-direction: column; gap: 6px; container-type: inline-size; }
 .ab-script-line { display: grid; grid-template-columns: 160px 1fr auto; gap: 6px; align-items: start; }
 .ab-script-line textarea { width: 100%; box-sizing: border-box; min-height: 2.6em; }
+/* 行の右端: 上に挿入(+)・削除(×)を縦に並べる */
+.ab-script-line-buttons { display: flex; flex-direction: column; gap: 4px; }
+/* 行の左端: 話者と、その下に行の文字数・時間の目安 */
+.ab-script-line-speaker { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ab-script-line-speaker select { width: 100%; }
+.ab-script-total { margin-bottom: 6px; }
 /* 狭いときは、話者と削除のボタンの下に、台詞を幅いっぱいに置く */
 @container (max-width: 560px) {
   .ab-script-line { grid-template-columns: 1fr auto; }
-  .ab-script-line > div { grid-column: 1 / -1; grid-row: 2; }
+  .ab-script-line > .ab-script-line-text { grid-column: 1 / -1; grid-row: 2; }
 }
 .ab-view--embed > character-editor-panel,
 .ab-view--embed > dramaturgy-editor-panel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }

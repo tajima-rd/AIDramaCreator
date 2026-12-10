@@ -47,6 +47,7 @@ from api.routers import (
     recording,
     scene_translation,
     script_csv,
+    script_pdf,
     voice,
 )
 from core.project.dataset import DatasetMetadataNotFoundError, DatasetNotFoundError
@@ -68,6 +69,7 @@ app.include_router(language.router)
 app.include_router(recording.router)
 app.include_router(scene_translation.router)
 app.include_router(script_csv.router)
+app.include_router(script_pdf.router)
 
 
 @app.exception_handler(ProjectNotFoundError)

@@ -142,6 +142,12 @@
   Dramaturgy Editorの埋め込み専用の`script`(行の話者・台詞の編集、追加・削除)。[architecture.md](architecture.md) 10節。
   テストは`tests/api/test_ai_build_script.py`。headless Chromeで、シーンの切り替え(会話も切り替わる)・ワンショット・配役の無い人物の除外・Apply・
   行の追加と削除の保存を確かめた。本物の生成AIではまだ確かめていない。
+- 台本のPDF(2026-12-10): Build with AIのScriptとScenesタブのDownload PDFで、全シーンの台本をA4のPDFに(`script-pdf`、reportlab)。テスト(`tests/api/test_script_pdf.py`)と、headless Chromeでボタン・未保存時の断り・PDFの見た目を確かめた。
+- 台詞の文字数と時間の目安(2026-12-10): ScriptのタブとScenesタブのScriptに、シーン全体と行ごとの文字数・分(350字=1分)。headless Chromeで、入力に合わせて変わることと、狭い画面の並びを確かめた。
+- 台詞の行の挿入、ScenesタブのDirection、演出付きの原稿のCSV、古い提案のApplyの差し止め(2026-12-10): [architecture.md](architecture.md) 8節・10節。
+  テストは`tests/api/test_script_csv.py`(Direction CSV)・`tests/api/test_ai_build_script.py`(古い提案)。headless Chromeで、行の挿入と保存
+  (既存の行の演出が元の行に残る)、ScenesタブのDirectionでの編集がBuild with AIのDirectionに出ること、Build with AIで保存していない台詞の入力が
+  ScenesタブのScriptに出てSave Allで保存できること、台詞を挿入した後の古い提案のApplyが断られること、Direction CSVの往復を確かめた。
 - DirectionのDraft All Scenesと、Save All(2026-12-08): [architecture.md](architecture.md) 10節。headless Chromeで、生成AIを決まった応答に差し替えた
   サーバーにより確かめた(DirectionのDraft All Scenesは、本物の生成AIではまだ確かめていない)。
 - 画面の大きさへの対応(2026-12-08): テキストエリアの幅・高さの自動調整、Tree・チャットの境目のドラッグ([architecture.md](architecture.md) 8節の

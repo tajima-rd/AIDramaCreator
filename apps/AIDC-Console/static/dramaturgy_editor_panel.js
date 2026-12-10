@@ -14,8 +14,8 @@
  * Casts(配役。人物ごとの役の重さ(主役・脇役・端役)・演じ方・声の条件と、演者(Actor)の声。声の一覧は音声合成の提供元から取る)・
  * Locations(作品で使う場所(Location)と、場所の間の移動(SiteFlow)。場所の実体はプロジェクトにあり、作品は参照で持つ。
  * Import Mapで地図(KML・KMZ・GeoPackage)を取り込み、Generate Scenesで、シーンの無い場所からシーンを機械的に作る)・Acts(幕の一覧と詳細。追加・削除)・
- * Scenes(すべての幕のシーンの一覧と詳細。追加・削除。詳細はPlot(題・あらすじ・場所)・Script(台詞の行の編集。台詞を消すと
- * その行の原稿も消す)・Translation(言語を選び、原稿のその言語の訳文を編集。訳文は言語ごとにいくつでも持てる。Translateで生成AIが訳した文を欄に入れ、
+ * Scenes(すべての幕のシーンの一覧と詳細。追加・削除。詳細はPlot(題・あらすじ・場所)・Script(台詞の行の編集。+で上に行を挿入。台詞を消すと
+ * その行の原稿も消す)・Direction(演出付きの原稿。Build with AIのDirectionと同じ)・Translation(言語を選び、原稿のその言語の訳文を編集。訳文は言語ごとにいくつでも持てる。Translateで生成AIが訳した文を欄に入れ、
  * 確かめて直してからSave))・Recording(言語を選び、演出付きの原稿からシーンごとの音声を作る。
  * Record Allは作れるシーンを順に作る。音声はプロジェクトのrecordings/に置き、生成し直すと上書き)。幕・シーンのorderは0から連番で、削除したら残りを詰める。
  *
@@ -23,7 +23,7 @@
  * EditorDraftを共有する)。下書きを読み直したら"dramaturgy-editor-edited"を出す(埋め込む側がSave Versionの表示を直すため)。
  * 埋め込み専用のタブSynopsis(作品全体のあらすじと、幕ごとの題・あらすじをまとめて直す。幕の追加・削除はActsタブ)と
  * scene_synopsis(すべてのシーンの題・あらすじをまとめて直す。場所の変更・シーンの追加・削除はScenesタブ)と、
- * script(埋め込む側が選んだシーン(loadEmbeddedのsceneId)の台詞。話者は配役から選ぶ。行の追加・削除)と、
+ * script(埋め込む側が選んだシーン(loadEmbeddedのsceneId)の台詞。話者は配役から選ぶ。行の追加・挿入・削除)と、
  * direction(選んだシーンの演出付きの原稿。台詞ごとに音声にする文・ト書き・演出・訳文。Clear Directionで原稿を消す)もある。
  */
 
@@ -70,6 +70,18 @@ const AGENT_SECTIONS = [
   ["sound_engineers", "sound_engineer", "Sound Engineer"],
 ];
 
+// 台詞の読み上げの時間の目安: この文字数で1分(Build with AIのScriptの長さの既定(台詞全体で350字程度)と同じ)
+const SCRIPT_CHARS_PER_MINUTE = 350; // 台本のPDF(core/service/process/edit/script_pdf_exporter.pyのCHARS_PER_MINUTE)と揃える
+
+// 台詞の文字数(空白・改行は数えない。サロゲートペアも1字)
+function scriptLength(text) {
+  return [...(text || "").replace(/\s/g, "")].length;
+}
+
+function scriptLengthLabel(count) {
+  return `${count}字 · 約${(count / SCRIPT_CHARS_PER_MINUTE).toFixed(1)}分`;
+}
+
 // 1行に1つ書いた文(厳守事項・禁止事項)を一覧にする
 function linesToList(text) {
   return text
@@ -98,7 +110,7 @@ customElements.define(
       this.voiceLists = {}; // 言語→声の一覧の取得結果(VoiceListResult。失敗なら{error})
       this.addedVoiceLanguages = {}; // 配役のid→Voices by Languageで足した言語(声を選んで保存するまで、描き直しても残す)
       this.castVoiceForm = null; // 開いている配役の声の欄の状態({castId, voice: {result}, languages: {languages, lists}})
-      this.sceneDetailTab = "plot"; // Scenesタブの詳細のタブ(plot・script・translation)
+      this.sceneDetailTab = "plot"; // Scenesタブの詳細のタブ(plot・script・direction・translation)
       this.translationLanguage = ""; // ScenesタブのTranslationで選んだ言語
       this.languages = []; // 作品の言語の一覧(LanguageInfo[])
       this.recordingLanguage = ""; // Recordingタブで選んだ言語(空なら最初の言語)
@@ -598,6 +610,7 @@ customElements.define(
       const draw = () => {
         body.innerHTML = `
           <div class="panel-form">
+            <div class="ab-script-total" data-script-total></div>
             ${casts.length ? "" : `<p class="field-hint">配役がありません(Castingの工程かCastsタブで作れます)。</p>`}
             ${dialogues.size ? `<p class="field-hint">このシーンには演出付きの原稿があります。台詞を消すとその行の原稿も消えます。文言を変えた行は原稿と食い違うので、Build with AIのDirectionで作り直してください(Recordingでは食い違う行のあるシーンを作りません)。</p>` : ""}
             <div class="ab-script-lines">
@@ -605,12 +618,18 @@ customElements.define(
                 .map(
                   (row, i) => `
                 <div class="ab-script-line">
-                  <select data-line-cast="${i}">${castOptions(row.cast)}</select>
-                  <div>
+                  <div class="ab-script-line-speaker">
+                    <select data-line-cast="${i}">${castOptions(row.cast)}</select>
+                    <div class="field-hint" data-line-length="${i}"></div>
+                  </div>
+                  <div class="ab-script-line-text">
                     <textarea data-line-text="${i}" rows="2">${escapeHtml(row.text)}</textarea>
                     ${stale(row) ? `<div class="field-error">原稿(演出・訳文)と食い違います</div>` : ""}
                   </div>
-                  <button type="button" class="btn" data-line-delete="${i}" title="この行を消す">×</button>
+                  <div class="ab-script-line-buttons">
+                    <button type="button" class="btn" data-line-insert="${i}" title="この行の上に、新しい行を挿入する">+</button>
+                    <button type="button" class="btn" data-line-delete="${i}" title="この行を消す">×</button>
+                  </div>
                 </div>`
                 )
                 .join("") || `<p class="field-hint">台詞はまだありません。</p>`}
@@ -630,6 +649,19 @@ customElements.define(
           read();
           return rows;
         });
+        // 文字数と、読み上げの時間の目安(行ごとと、シーン全体)。入力のたびに直す
+        const showLength = () => {
+          let total = 0;
+          body.querySelectorAll("[data-line-text]").forEach((el) => {
+            const count = scriptLength(el.value);
+            total += count;
+            body.querySelector(`[data-line-length="${el.dataset.lineText}"]`).textContent = scriptLengthLabel(count);
+          });
+          body.querySelector("[data-script-total]").innerHTML =
+            `シーン全体: <b>${escapeHtml(scriptLengthLabel(total))}</b> <span class="field-hint">(${SCRIPT_CHARS_PER_MINUTE}字=1分で換算。空白は数えません)</span>`;
+        };
+        showLength();
+        body.querySelectorAll("[data-line-text]").forEach((el) => el.addEventListener("input", showLength));
         body.querySelectorAll("[data-line-cast], [data-line-text]").forEach((el) => el.addEventListener("input", changed));
         body.querySelectorAll("[data-line-delete]").forEach((btn) =>
           btn.addEventListener("click", () => {
@@ -639,11 +671,16 @@ customElements.define(
             body.querySelector("[data-scene-save]").dispatchEvent(new Event("scene-edit"));
           })
         );
-        body.querySelector("#dt_add").addEventListener("click", () => {
+        // 新しい行を足して、その台詞の欄にカーソルを置く(話者は前の行と同じ。無ければ次の行と同じ)
+        const insert = (i) => {
           read();
-          rows.push({ id: null, cast: rows.length ? rows[rows.length - 1].cast : "", text: "" });
+          const near = rows[i - 1] || rows[i];
+          rows.splice(i, 0, { id: null, cast: near ? near.cast : "", text: "" });
           draw();
-        });
+          body.querySelector(`[data-line-text="${i}"]`).focus();
+        };
+        body.querySelectorAll("[data-line-insert]").forEach((btn) => btn.addEventListener("click", () => insert(Number(btn.dataset.lineInsert))));
+        body.querySelector("#dt_add").addEventListener("click", () => insert(rows.length));
       };
       draw();
     }
@@ -704,6 +741,11 @@ customElements.define(
         body.innerHTML = `<p class="placeholder">シーンを選んでください。</p>`;
         return;
       }
+      this.renderDirectionEditor(body, entry);
+    }
+
+    // 台詞ごとの演出付きの原稿の編集(Build with AIのDirectionの工程・ScenesタブのDirection)
+    renderDirectionEditor(body, entry) {
       const d = this.dramaturgy;
       const lines = [...((entry.scene.script || {}).lines || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       const castCharacter = new Map((d.casts || []).map((c) => [c.key, this.characterName(c.character.ref)]));
@@ -715,12 +757,12 @@ customElements.define(
           ? `<div class="field"><label for="${id}">${label}</label><textarea id="${id}" rows="${rows}">${escapeHtml(value || "")}</textarea></div>`
           : textField(id, label, value || "");
       if (!lines.length) {
-        body.innerHTML = `<p class="placeholder">このシーンには台詞がありません(Scriptの工程で書けます)。</p>`;
+        body.innerHTML = `<p class="placeholder">このシーンには台詞がありません(Scriptで書けます)。</p>`;
         return;
       }
       body.innerHTML = `
         <div class="panel-form">
-          <p class="field-hint">音声はこの原稿から作ります。ト書き・演出は音声合成への指示なので英語で書きます。
+          <p class="field-hint">音声はこの原稿から作ります${this.embedded ? "" : "(演出はBuild with AIのDirectionで、生成AIにも付けさせられます)"}。ト書き・演出は音声合成への指示なので英語で書きます。
             訳文はDramaturgy EditorのScenesタブのTranslationで、言語ごとに作ります。</p>
           ${lines
             .map((line, i) => {
@@ -1922,18 +1964,23 @@ customElements.define(
     renderScenesTab(body) {
       body.innerHTML = `
         <div class="script-csv-bar"><button type="button" class="btn btn-primary" id="ds_save_all">Save All</button>${ScriptCsv.buttonsHtml(!this.sceneEntries().length)}
-          <span class="field-hint">すべてのシーンの題・あらすじと台詞を、CSVでまとめて直せます。</span></div>
+          ${ScriptCsv.buttonsHtml(!this.sceneEntries().length, "direction")}${ScriptCsv.pdfButtonHtml(!this.sceneEntries().length)}
+          <span class="field-hint">すべてのシーンの題・あらすじと台詞(CSV)、演出(Direction CSV)を、まとめて直せます。台本はPDFでも保存できます。</span></div>
         <div class="panel-master-detail panel-master-detail--fill">
           <div class="panel-master" id="de-scene-master"></div>
           <div class="panel-detail" id="de-scene-detail"></div>
         </div>
       `;
-      ScriptCsv.wire(body, {
-        projectId: this.projectId,
-        draft: this.draft,
-        dramaturgy: this.dramaturgy,
-        onApplied: () => this.reloadContent(),
-      });
+      for (const kind of ["script", "direction"]) {
+        ScriptCsv.wire(body, {
+          projectId: this.projectId,
+          draft: this.draft,
+          dramaturgy: this.dramaturgy,
+          kind,
+          onApplied: () => this.reloadContent(),
+        });
+      }
+      ScriptCsv.wirePdf(body, { draft: this.draft, dramaturgy: this.dramaturgy });
       const saveAll = body.querySelector("#ds_save_all");
       const showSaveAll = () => {
         const count = SceneEdits.count(this.dramaturgyId);
@@ -1980,6 +2027,7 @@ customElements.define(
       const subTabs = [
         ["plot", "Plot"],
         ["script", "Script"],
+        ["direction", "Direction"],
         ["translation", "Translation"],
       ];
       detail.innerHTML = `
@@ -1996,6 +2044,7 @@ customElements.define(
       );
       const sub = detail.querySelector("#ds-sub");
       if (this.sceneDetailTab === "script") this.renderScriptEditor(sub, entry);
+      else if (this.sceneDetailTab === "direction") this.renderDirectionEditor(sub, entry);
       else if (this.sceneDetailTab === "translation") this.renderTranslationEditor(sub, entry);
       else this.renderScenePlot(sub, entry);
     }
