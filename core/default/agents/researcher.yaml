@@ -22,6 +22,6 @@ dramaturgy:
         prohibitions: []
       - code: check_consistency
         title: 考証する
-        description: プロット・台詞の内容が資料と食い違っていないかを確かめ、食い違いを根拠とともに示す。
+        description: プロット・台詞の内容が資料と食い違っていないか、また台本と配役・人物・企画書が食い違っていないかを確かめ、食い違いを根拠とともに示す。
         rules: []
         prohibitions: []

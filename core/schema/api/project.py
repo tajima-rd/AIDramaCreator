@@ -10,6 +10,7 @@ class ProjectCreateRequest(BaseModel):
 
 class ProjectOpenRequest(BaseModel):
     path: str
+    replace: bool = False  # 同じproject_idが別の場所で登録済みでも、登録をこちらに付け替えて開く
 
 class ProjectUpdatePathRequest(BaseModel):
     path: str
@@ -33,3 +34,9 @@ class ProjectInfo(BaseModel):
 
 class ProjectListResult(BaseModel):
     projects: list[ProjectInfo]
+
+
+class ProjectImportResult(BaseModel):
+    project: ProjectInfo
+    replaced_path: Optional[str] = None  # 登録を付け替える前の場所(そのフォルダは消していない)
+    copied: bool = False  # 同じプロジェクトが登録済みだったので、新しいproject_idの別のプロジェクトにした

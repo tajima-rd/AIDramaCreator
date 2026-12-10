@@ -23,6 +23,7 @@ from typing import Literal, Optional, TypeVar, Union
 from pydantic import BaseModel, ValidationError
 
 from .prompt import Prompt
+from .rate_limit import DEFAULT_POLICY, RequestPolicy
 
 StructuredT = TypeVar("StructuredT", bound=BaseModel)
 
@@ -138,6 +139,8 @@ class TextGenerator(abc.ABC):
     def __init__(self, model_name: str, config: Optional[TextConfig] = None):
         self.model_name = model_name
         self.config = config if config is not None else TextConfig()
+        self.policy: RequestPolicy = DEFAULT_POLICY  # 最小間隔・上限のときの送り直し(rate_limit)
+        self.label: str = ""  # 記録に残す処理の名前(例: タスクの識別子)
 
     def accepts_attachment(self, mime_type: str) -> bool:
         """このファイルの種類をAttachmentとしてそのまま渡せるか。渡せなければ、呼び出し側が
@@ -203,6 +206,8 @@ class SpeechGenerator(abc.ABC):
     def __init__(self, model_name: str, config: Optional[SpeechConfig] = None):
         self.model_name = model_name
         self.config = config if config is not None else SpeechConfig()
+        self.policy: RequestPolicy = DEFAULT_POLICY  # 最小間隔・上限のときの送り直し(rate_limit)
+        self.label: str = ""  # 記録に残す処理の名前(例: タスクの識別子)
 
     @abc.abstractmethod
     def synthesize(self, text: Union[str, Prompt], voice: str) -> bytes:
@@ -219,6 +224,8 @@ class EmbeddingGenerator(abc.ABC):
     def __init__(self, model_name: str, config: Optional[EmbeddingConfig] = None):
         self.model_name = model_name
         self.config = config if config is not None else EmbeddingConfig()
+        self.policy: RequestPolicy = DEFAULT_POLICY  # 最小間隔・上限のときの送り直し(rate_limit)
+        self.label: str = ""  # 記録に残す処理の名前(例: タスクの識別子)
 
     def embed(self, texts: list[str], purpose: EmbeddingPurpose = "document") -> list[list[float]]:
         """textsを同じ順・同じ数のベクトルにする。purposeに応じた接頭辞はここで付ける。"""

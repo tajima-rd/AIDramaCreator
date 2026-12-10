@@ -22,6 +22,9 @@
 
 ## 設計(future_design.mdの項目)
 
+- [x] 台本からの遡り修正(Edit > Reconcile from Script...)を実装する([architecture.md](architecture.md) 11節)
+- [ ] 変更の記録を手で編集する画面と、制作報告書(第1報・第2報…、Markdown)を実装する([architecture.md](architecture.md) 12節。変更の記録の保存とAPIは実装済み)
+
 - [x] `core/model/`の作品・エージェントのクラスと属性([model_design.md](model_design.md)、2026-09-30)
 - [ ] 各クラスの機能(メソッド)の定義
 - [x] モデル定義YAML(`apps/sample_data`)から制作の流れを実行する(仲介`_model_definition_project.py`、`plot_001`で完走、2026-09-30)

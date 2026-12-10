@@ -463,20 +463,31 @@ customElements.define(
           result.stopped = true;
           break;
         }
-        this.busy = `${noun}を書いています… ${i + 1}/${targets.length}: ${entry.label}`;
+        const working = `${noun}を書いています… ${i + 1}/${targets.length}: ${entry.label}`;
+        this.busy = working;
         this.refreshChat();
         try {
-          const reply = await apiFetch(`/projects/${this.projectId}/ai-build/${step}/messages`, {
-            method: "POST",
-            bodyObj: {
-              draft_id: this.draft.draftId,
-              dramaturgy_id: this.dramaturgyId,
-              scene_id: entry.scene.id,
-              mode: "one_shot",
-              text,
-              reference_file_ids: references,
+          // 生成AIの上限(429)なら待って同じシーンを送り直す(失敗の数には数えない)
+          const reply = await withRateLimitRetry(
+            () =>
+              apiFetch(`/projects/${this.projectId}/ai-build/${step}/messages`, {
+                method: "POST",
+                bodyObj: {
+                  draft_id: this.draft.draftId,
+                  dramaturgy_id: this.dramaturgyId,
+                  scene_id: entry.scene.id,
+                  mode: "one_shot",
+                  text,
+                  reference_file_ids: references,
+                },
+              }),
+            (left) => {
+              this.busy = `${working}(生成AIの上限のため待っています… あと${left}秒)`;
+              this.refreshChat();
             },
-          });
+            () => batch.stop || !this.isConnected
+          );
+          this.busy = working;
           if (!this.isConnected) return; // 別のパネルに移った(提案は会話に残り、後からApplyできる)
           result.warnings.push(...(reply.warnings || []).map((w) => `${entry.label}: ${w}`));
           if (!reply.proposal) throw new ApiError(502, `反映できる${noun}がありませんでした`);
@@ -490,7 +501,7 @@ customElements.define(
         } catch (e) {
           result.failures.push(`${entry.label}: ${e.detail || e.message}`);
           failuresInRow += 1;
-          if (e.status !== 502 || failuresInRow >= AI_BUILD_BATCH_MAX_FAILURES) {
+          if ((e.status !== 502 && e.status !== 429) || e.limit === "rpd" || failuresInRow >= AI_BUILD_BATCH_MAX_FAILURES) {
             result.stopped = i + 1 < targets.length;
             break;
           }

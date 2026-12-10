@@ -448,17 +448,27 @@ customElements.define(
       try {
         for (const [i, scene] of scenes.entries()) {
           if (this.recordingStop) break;
-          this.recordingBusy = `音声を作っています… ${i + 1}/${scenes.length}: Act ${scene.act_number} · Scene ${scene.scene_number}(1シーンに数十秒〜数分かかります)`;
+          const working = `音声を作っています… ${i + 1}/${scenes.length}: Act ${scene.act_number} · Scene ${scene.scene_number}(1シーンに数十秒〜数分かかります)`;
+          this.recordingBusy = working;
           this.drawRecordings();
-          await apiFetch(`/projects/${this.projectId}/recordings`, {
-            method: "POST",
-            bodyObj: {
-              draft_id: this.draft.draftId,
-              dramaturgy_id: this.dramaturgyId,
-              scene_id: scene.scene_id,
-              language: this.recordingLanguage,
+          // 音声合成の上限(429)なら待って同じシーンを作り直す
+          await withRateLimitRetry(
+            () =>
+              apiFetch(`/projects/${this.projectId}/recordings`, {
+                method: "POST",
+                bodyObj: {
+                  draft_id: this.draft.draftId,
+                  dramaturgy_id: this.dramaturgyId,
+                  scene_id: scene.scene_id,
+                  language: this.recordingLanguage,
+                },
+              }),
+            (left) => {
+              this.recordingBusy = `${working}(音声合成の上限のため待っています… あと${left}秒)`;
+              this.drawRecordings();
             },
-          });
+            () => this.recordingStop
+          );
           done += 1;
         }
         showToast(`${done}シーンの音声を作りました`, "ok");

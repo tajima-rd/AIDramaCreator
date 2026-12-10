@@ -90,10 +90,11 @@ def test_one_shot_updates_scene_titles_and_synopses(client, ctx, fake):
     request = fake["generator"].calls[0]["messages"][-1].text
     for text in ("西谷が客を山頂へ案内する", "出会いの幕", "時間帯: 朝", "古いシーンのあらすじ"):
         assert text in request
-    # シーンの場所の住所・案内すること・事実も渡す
+    # シーンの場所の住所・案内すること・事実も渡す。「作品で使う場所」に1回だけ書き、シーンでは名前だけ(送る量を減らす)
     scene_part = request.split("# 今のシーン")[1]
     for text in ("住所: 香美町村岡区大笹", "この場所で案内すること: リフト券の買い方を案内する", "この場所の事実: 山頂へ向かうリフト"):
-        assert text in scene_part
+        assert request.count(text) == 1 and text not in scene_part
+    assert "* 場所: 第1リフト" in scene_part
 
     assert _action(client, ctx, message["id"], "apply").status_code == 200
     scenes, acts = _scenes(client, ctx)

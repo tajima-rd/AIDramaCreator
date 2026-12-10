@@ -71,6 +71,7 @@ from .preference import (
 )
 from .project import (
     ProjectCreateRequest,
+    ProjectImportResult,
     ProjectInfo,
     ProjectListResult,
     ProjectOpenRequest,
@@ -88,6 +89,28 @@ from .recording import (
 from .scene_translation import SceneTranslationLine, SceneTranslationRequest, SceneTranslationResult
 from .script_csv import ScriptCsvImportRequest, ScriptCsvImportResult
 from .voice import VoiceListResult, VoiceSummary
+
+from .workspace import (
+    FolderEntryInfo,
+    FolderListResult,
+    FolderShortcut,
+    WorkspaceInfo,
+    WorkspaceUpdateRequest,
+)
+
+from .change_log import (
+    ChangeLogDeleteResult,
+    ChangeLogEntryInfo,
+    ChangeLogEntryRequest,
+    ChangeLogListResult,
+)
+from .reconcile import (
+    ReconcileApplyRequest,
+    ReconcileApplyResult,
+    ReconcileFindingInfo,
+    ReconcileProposalInfo,
+    ReconcileProposeRequest,
+)
 
 __all__ = [
     "AgentDefaultListResult",
@@ -144,6 +167,7 @@ __all__ = [
     "PreferenceInfo",
     "PreferenceUpdateRequest",
     "ProjectCreateRequest",
+    "ProjectImportResult",
     "ProjectInfo",
     "ProjectListResult",
     "ProjectOpenRequest",
@@ -163,4 +187,18 @@ __all__ = [
     "ScriptCsvImportResult",
     "VoiceListResult",
     "VoiceSummary",
+    "FolderEntryInfo",
+    "FolderListResult",
+    "FolderShortcut",
+    "WorkspaceInfo",
+    "WorkspaceUpdateRequest",
+    "ChangeLogDeleteResult",
+    "ChangeLogEntryInfo",
+    "ChangeLogEntryRequest",
+    "ChangeLogListResult",
+    "ReconcileApplyRequest",
+    "ReconcileApplyResult",
+    "ReconcileFindingInfo",
+    "ReconcileProposalInfo",
+    "ReconcileProposeRequest",
 ]

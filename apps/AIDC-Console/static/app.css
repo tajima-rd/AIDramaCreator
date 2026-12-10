@@ -359,6 +359,17 @@ body {
 .recent-list .recent-empty { color: var(--text-muted); cursor: default; }
 .recent-list .recent-empty:hover { background: none; }
 
+/* フォルダの選択(project_files.js)。一覧はrecent-listの見た目を使う */
+.folder-picker { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.folder-picker-bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.folder-picker-bar select { flex: 0 0 auto; max-width: 45%; font: inherit; font-size: var(--fs-sm); padding: 3px 5px; }
+.folder-picker-bar .btn { padding: 3px 10px; }
+.folder-picker-path { flex: 1 1 auto; min-width: 0; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.folder-picker-list { max-height: 220px; }
+.folder-picker-list li.is-project { font-weight: 600; }
+.folder-picker-list li.selected { background: var(--accent-bg-hover); }
+.folder-picker-badge { font-size: var(--fs-xs); font-weight: normal; color: var(--text-muted); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0 4px; }
+
 /* ---------------- Toast ---------------- */
 
 .toast {
@@ -804,3 +815,31 @@ textarea { resize: vertical; }
 
 /* Dramaturgy EditorのScenesタブ: シーンの詳細のタブ(Plot・Script・Translation) */
 .ds-subtabs { display: flex; gap: 4px; border-bottom: 1px solid var(--divider); margin-bottom: 8px; }
+
+/* ---------------- Reconcile from Script(reconcile_panel.js) ---------------- */
+
+.rc-steps { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0 0 10px; padding: 0; font-size: var(--fs-sm); }
+.rc-steps li { padding: 2px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); }
+.rc-steps li.done { color: var(--text); background: var(--accent-bg-hover); }
+.rc-steps li.current { color: var(--text); border-color: var(--accent, #2b5ea7); font-weight: 600; }
+.rc-steps li.rc-steps-more { border: none; }
+.rc-stage { display: flex; flex-direction: column; gap: 8px; max-width: 980px; }
+.rc-stage p { margin: 0; }
+.rc-actions { justify-content: flex-start; }
+.rc-busy { color: var(--text-muted); }
+.rc-scene-tools { display: flex; gap: 6px; margin-bottom: 4px; }
+.rc-scene-tools .btn { padding: 3px 10px; }
+.rc-scene-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 12px; max-height: 260px; overflow-y: auto;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 8px; }
+.rc-scene { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.rc-message { white-space: pre-wrap; padding: 8px 10px; border-left: 3px solid var(--border); background: var(--surface); }
+.rc-note, .rc-points { font-size: var(--fs-sm); }
+.rc-note ul, .rc-points ul, .rc-findings ul { margin: 2px 0; padding-left: 18px; }
+.rc-findings { margin: 0; padding-left: 18px; font-size: var(--fs-sm); }
+.rc-findings .rc-mismatch { color: var(--warn-text); }
+.rc-proposal { display: flex; flex-direction: column; gap: 8px; }
+.rc-item { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 10px; display: flex; flex-direction: column; gap: 4px; }
+.rc-item-head { display: flex; align-items: center; gap: 6px; }
+.rc-current { font-size: var(--fs-sm); color: var(--text-muted); white-space: pre-wrap; }
+.rc-readonly { margin: 0; padding-left: 18px; font-size: var(--fs-sm); }
+

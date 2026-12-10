@@ -55,3 +55,8 @@ dramaturgy:
         description: シーンのあらすじと人物の設定から、台詞を書く。
         rules: []
         prohibitions: []
+      - code: reconcile_with_script
+        title: 台本に合わせて直す
+        description: 利用者が手で直した台本を正として、シーン・幕・作品のあらすじ、人物の設定、企画書のうち台本と食い違う所だけを直す。
+        rules: []
+        prohibitions: []

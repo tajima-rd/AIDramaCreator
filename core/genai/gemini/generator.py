@@ -4,12 +4,15 @@ Google Geminiによる文章生成・音声合成・埋め込み(genai.generator
 """
 
 import json
-from typing import Optional, Union
+import re
+import time
+from collections.abc import Callable
+from typing import Any, Optional, Union
 
 import requests
 
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 
 from ..audio_converter import is_wav, pcm_to_wav
 from ..generator import (
@@ -31,10 +34,59 @@ from ..generator import (
     to_messages,
 )
 from ..prompt import Prompt
+from ..rate_limit import RateLimitError, TransientError, call_with_policy, log_usage
+
+PROVIDER = "Gemini"
 
 DEFAULT_TEXT_MODEL = "gemma-4-31b-it"
 DEFAULT_SPEECH_MODEL = "gemini-3.8-flash-lite-tts"
 DEFAULT_EMBEDDING_MODEL = "gemini-embedding-2"
+
+
+def _quota_kind(details: Any) -> str:
+    """429の詳細(QuotaFailureのquotaId・quotaMetric)から、上限の種類。"""
+    text = json.dumps(details, ensure_ascii=False) if not isinstance(details, str) else details
+    ids = " ".join(re.findall(r'"(?:quotaId|quotaMetric)":\s*"([^"]+)"', text)) or text
+    if re.search(r"PerDay|per_day|PerProjectPerDay", ids):
+        return "rpd"
+    if re.search(r"[Tt]oken", ids):
+        return "tpm"
+    if re.search(r"[Rr]equest", ids):
+        return "rpm"
+    return "unknown"
+
+
+def _retry_delay(details: Any) -> Optional[float]:
+    text = json.dumps(details, ensure_ascii=False) if not isinstance(details, str) else details
+    match = re.search(r'"retryDelay":\s*"([\d.]+)s"', text)
+    return float(match.group(1)) if match else None
+
+
+def classify_error(exc: Exception) -> Optional[Exception]:
+    """Geminiの例外を、上限(RateLimitError)・一時的な失敗(TransientError)に直す。どちらでもなければNone。"""
+    if not isinstance(exc, errors.APIError):
+        return None
+    if exc.code == 429:
+        kind = _quota_kind(exc.details)
+        return RateLimitError(kind, None if kind == "rpd" else _retry_delay(exc.details), str(exc.status or ""))  # type: ignore[arg-type]
+    if exc.code in (500, 503, 504):
+        return TransientError(f"{exc.code} {exc.status}", _retry_delay(exc.details))
+    return None
+
+
+def _usage(response: Any) -> tuple[Optional[int], Optional[int]]:
+    meta = getattr(response, "usage_metadata", None)
+    if meta is None:
+        return None, None
+    return getattr(meta, "prompt_token_count", None), getattr(meta, "candidates_token_count", None)
+
+
+def _send[T](generator: Any, call: Callable[[], T], usage_of: Callable[[T], tuple[Optional[int], Optional[int]]]) -> T:
+    """最小間隔を空けて送り、上限なら待って送り直す。送った量を記録する。"""
+    started = time.monotonic()
+    result = call_with_policy((PROVIDER, generator.model_name), call, classify_error, generator.policy, generator.label)
+    log_usage(PROVIDER, generator.model_name, generator.label, *usage_of(result), time.monotonic() - started)
+    return result
 # 声の一覧(2026-10-02に、言語ごとの声を含めて約2,000件をページに分けて返すことを確かめた)
 VOICES_URL = "https://generativelanguage.googleapis.com/v1beta/voices"
 _VOICES_PAGE_SIZE = 1000
@@ -117,12 +169,19 @@ class GeminiTextGenerator(TextGenerator):
         system_instruction: Optional[Union[str, Prompt]] = None,
         attachments: Optional[list[Attachment]] = None,
     ) -> str:
-        chunks = self.client.models.generate_content_stream(
-            model=self.model_name,
-            contents=build_contents(to_messages(prompt, attachments)),
-            config=self.build_config(system_instruction),
-        )
-        return "".join(chunk.text for chunk in chunks if chunk.text).strip()
+        contents = build_contents(to_messages(prompt, attachments))
+        config = self.build_config(system_instruction)
+
+        def call() -> tuple[str, Any]:
+            texts, last = [], None
+            for chunk in self.client.models.generate_content_stream(model=self.model_name, contents=contents, config=config):
+                last = chunk
+                if chunk.text:
+                    texts.append(chunk.text)
+            return "".join(texts).strip(), last
+
+        text, _ = _send(self, call, lambda result: _usage(result[1]))
+        return text
 
     def generate_structured(
         self,
@@ -132,10 +191,12 @@ class GeminiTextGenerator(TextGenerator):
         system_instruction: Optional[Union[str, Prompt]] = None,
         attachments: Optional[list[Attachment]] = None,
     ) -> StructuredT:
-        response = self.client.models.generate_content(
-            model=self.model_name,
-            contents=build_contents(to_messages(prompt, attachments)),
-            config=self.build_config(system_instruction, schema),
+        contents = build_contents(to_messages(prompt, attachments))
+        config = self.build_config(system_instruction, schema)
+        response = _send(
+            self,
+            lambda: self.client.models.generate_content(model=self.model_name, contents=contents, config=config),
+            _usage,
         )
         candidates = getattr(response, "candidates", None) or []
         if candidates and candidates[0].finish_reason == types.FinishReason.MAX_TOKENS:
@@ -199,19 +260,23 @@ class GeminiSpeechGenerator(SpeechGenerator):
 
     def synthesize(self, text: Union[str, Prompt], voice: str) -> bytes:
         # 音声はストリームで分割されて届くため、PCMをつないでから1つのWAVにする。
-        data = bytearray()
-        mime_type = None
-        for chunk in self.client.models.generate_content_stream(
-            model=self.model_name,
-            contents=build_contents(to_messages(text)),
-            config=self.build_config(voice),
-        ):
-            if not chunk.parts:
-                continue
-            inline = chunk.parts[0].inline_data
-            if inline and inline.data:
-                data.extend(inline.data)
-                mime_type = inline.mime_type
+        contents = build_contents(to_messages(text))
+        config = self.build_config(voice)
+
+        def call() -> tuple[bytes, Optional[str], Any]:
+            data = bytearray()
+            mime_type, last = None, None
+            for chunk in self.client.models.generate_content_stream(model=self.model_name, contents=contents, config=config):
+                last = chunk
+                if not chunk.parts:
+                    continue
+                inline = chunk.parts[0].inline_data
+                if inline and inline.data:
+                    data.extend(inline.data)
+                    mime_type = inline.mime_type
+            return bytes(data), mime_type, last
+
+        data, mime_type, _ = _send(self, call, lambda result: _usage(result[2]))
         if mime_type is None:
             raise ValueError("生成AIから音声データが返されませんでした。")
         return bytes(data) if is_wav(mime_type) else pcm_to_wav(bytes(data), mime_type)
@@ -234,10 +299,12 @@ class GeminiEmbeddingGenerator(EmbeddingGenerator):
         # 文字列の一覧をそのまま渡すと、1つの内容の複数の部分として1つの埋め込みにまとめるモデルがある
         # (gemini-embedding-2等のマルチモーダルの埋め込み。「埋め込みの数が文章の数と合いません」になった)。
         # 文章ごとにContentを分けて渡す
-        response = self.client.models.embed_content(
-            model=self.model_name,
-            contents=[types.Content(parts=[types.Part(text=t)]) for t in texts],
-            config=self.build_config(purpose),
+        contents = [types.Content(parts=[types.Part(text=t)]) for t in texts]
+        config = self.build_config(purpose)
+        response = _send(
+            self,
+            lambda: self.client.models.embed_content(model=self.model_name, contents=contents, config=config),
+            lambda _: (None, None),
         )
         return [list(e.values or []) for e in response.embeddings or []]
 

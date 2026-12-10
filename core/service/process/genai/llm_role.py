@@ -30,11 +30,13 @@ TASK_LLM_ROLES: dict[str, LlmRole] = {
     "check_character_conflict": LlmRole.ASSISTIVE,  # 登録済みの人物と企画書の矛盾を確かめる(2026-10-02)
     "write_synopsis": LlmRole.CREATIVE,
     "write_dialogue": LlmRole.CREATIVE,
+    "reconcile_with_script": LlmRole.CREATIVE,  # 台本からの遡り修正(2026-12-10)
     # Director
     "direct_scene": LlmRole.CREATIVE,
     # CastingDirector
     "cast_character": LlmRole.CREATIVE,
     "assign_voice": LlmRole.CREATIVE,
+    "reconcile_casting": LlmRole.CREATIVE,  # 台本からの遡り修正(2026-12-10)
     # Researcher
     "answer_question": LlmRole.CREATIVE,
     "check_consistency": LlmRole.CREATIVE,

@@ -15,7 +15,8 @@ import yaml
 from fastapi.testclient import TestClient
 
 from api.main import app
-from core.infra.store import project_registry_store, secret_env_store
+from core.genai import rate_limit
+from core.infra.store import project_registry_store, secret_env_store, workspace_store
 from core.service.process.edit.project_editor import create_project_files
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -33,10 +34,19 @@ def parse_yaml(response) -> dict:
 
 
 @pytest.fixture(autouse=True)
+def no_request_interval(monkeypatch):
+    """生成AIへの送信の最小間隔(core.genai.rate_limit)で、テストを待たせない。"""
+    monkeypatch.setattr(rate_limit, "wait_turn", lambda *args, **kwargs: None)
+
+
+@pytest.fixture(autouse=True)
 def isolated_registry(tmp_path, monkeypatch):
     monkeypatch.setattr(project_registry_store, "REGISTRY_PATH", str(tmp_path / "registry" / "projects.yaml"))
     # 生成AIのAPIキーの保存先(~/.aidc/secrets.env)にも絶対に触らない
     monkeypatch.setattr(secret_env_store, "SECRETS_PATH", str(tmp_path / "registry" / "secrets.env"))
+    # プロジェクトを置く基準フォルダの設定(~/.aidc/workspace.yaml)と既定の場所(~/AIDC_Projects)にも触らない
+    monkeypatch.setattr(workspace_store, "WORKSPACE_PATH", str(tmp_path / "registry" / "workspace.yaml"))
+    monkeypatch.setattr(workspace_store, "DEFAULT_BASE_DIR", str(tmp_path / "AIDC_Projects"))
 
 
 @pytest.fixture

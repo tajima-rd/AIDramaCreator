@@ -90,10 +90,13 @@ def scene_synopsis_prompt(agent: Optional[BaseAgent], mode: BuildMode) -> Prompt
     )
 
 
-def scene_text(number: int, scene: Scene) -> list[str]:
-    """シーンの見出し・場所・時期・状況・あらすじ(Script・Scenesの工程で使う)。"""
+def scene_text(number: int, scene: Scene, location_detail: bool = True) -> list[str]:
+    """シーンの見出し・場所・時期・状況・あらすじ(Script・Scenesの工程で使う)。location_detailがFalseなら場所は名前だけ
+    (場所の案内すること・事実を別の所に1回だけ書くとき。シーンごとに繰り返すと送る量が増えるため)。"""
     lines = [f"### シーン{number}: {scene.title or '(題なし)'}"]
-    if scene.location:
+    if scene.location and not location_detail:
+        lines.append(f"* 場所: {scene.location.name}")
+    elif scene.location:
         lines.append("* 場所:")
         lines += location_lines(scene.location, indent="  ")
     situation = scene.situation
@@ -109,11 +112,13 @@ def scene_text(number: int, scene: Scene) -> list[str]:
     return lines
 
 
-def _act_text(number: int, act: Act) -> list[str]:
+def _act_text(number: int, act: Act, listed_locations: set[str]) -> list[str]:
     lines = ["", f"## 第{number}幕: {act.title or '(題なし)'}", f"幕のあらすじ: {act.synopsis or '(まだ無い)'}"]
     scenes = ordered_scenes(act)
     for scene_number, scene in enumerate(scenes, start=1):
-        lines += scene_text(scene_number, scene)
+        # 「作品で使う場所」に書いた場所は、シーンでは名前だけにする
+        detail = scene.location is not None and scene.location.id not in listed_locations
+        lines += scene_text(scene_number, scene, location_detail=detail)
     if not scenes:
         lines.append("(この幕にはシーンが無い)")
     return lines
@@ -124,8 +129,9 @@ def scene_synopsis_context(dramaturgy: Dramaturgy) -> str:
     lines = dramaturgy_background(dramaturgy)
     lines += ["", "# 今のシーン"]
     acts = ordered_acts(dramaturgy)
+    listed = {location.id for location in dramaturgy.locations}
     for number, act in enumerate(acts, start=1):
-        lines += _act_text(number, act)
+        lines += _act_text(number, act, listed)
     if not any(act.scenes for act in acts):
         lines.append("(シーンが無い。シーンはDramaturgy EditorのScenesタブかGenerate Scenesで作る)")
     return "\n".join(lines)

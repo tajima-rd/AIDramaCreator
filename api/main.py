@@ -28,7 +28,9 @@ VersionNotFoundError)なので、
 意味に応じて各routerで対応付ける。
 """
 
+import logging
 import os
+import sys
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -37,6 +39,7 @@ from fastapi.staticfiles import StaticFiles
 from api.routers import (
     agent_default,
     ai_build,
+    change_log,
     character_import,
     dataset,
     drama_draft,
@@ -44,16 +47,28 @@ from api.routers import (
     language,
     preference,
     project,
+    reconcile,
     recording,
     scene_translation,
     script_csv,
     script_pdf,
     voice,
+    workspace,
 )
+from core.genai.rate_limit import LIMIT_LABELS, RateLimitError
 from core.project.dataset import DatasetMetadataNotFoundError, DatasetNotFoundError
 from core.project.project import ProjectNotFoundError
 from core.service.api.drama_draft import DraftNotFoundError
 from core.service.api.drama_model import VersionNotFoundError
+
+# 生成AIに送った量・上限にかかったこと(core.genai.rate_limit)を、サーバーのログ(標準エラー→server.log)に残す
+_usage_logger = logging.getLogger("core.genai.usage")
+if not _usage_logger.handlers:
+    _handler = logging.StreamHandler(sys.stderr)
+    _handler.setFormatter(logging.Formatter("%(asctime)s GENAI %(message)s"))
+    _usage_logger.addHandler(_handler)
+    _usage_logger.setLevel(logging.INFO)
+    _usage_logger.propagate = False
 
 app = FastAPI(title="AIDramaCreator API")
 app.include_router(project.router)
@@ -70,6 +85,20 @@ app.include_router(recording.router)
 app.include_router(scene_translation.router)
 app.include_router(script_csv.router)
 app.include_router(script_pdf.router)
+app.include_router(workspace.router)
+app.include_router(reconcile.router)
+app.include_router(change_log.router)
+
+
+@app.exception_handler(RateLimitError)
+async def rate_limited(_request: Request, exc: RateLimitError):
+    """生成AIの上限(送り直しても通らなかった)。Retry-After(秒)は、待てば回復する上限のときだけ付ける(1日の上限には付けない)。"""
+    headers = {"X-AIDC-Limit": exc.kind}
+    if exc.retry_after is not None and exc.kind != "rpd":
+        headers["Retry-After"] = str(max(1, round(exc.retry_after)))
+    elif exc.kind != "rpd":
+        headers["Retry-After"] = "30"
+    return JSONResponse(status_code=429, content={"detail": str(exc), "limit": exc.kind, "limit_label": LIMIT_LABELS[exc.kind]}, headers=headers)
 
 
 @app.exception_handler(ProjectNotFoundError)

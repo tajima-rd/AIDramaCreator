@@ -30,6 +30,8 @@ DRAFTS_DIRNAME = "drafts"
 USER_DEFAULT_DIRNAME = "user_default"
 # 生成した音声(Dramaturgy EditorのRecordingタブ)の置き場所
 RECORDINGS_DIRNAME = "recordings"
+# 変更の記録・制作報告書の置き場所(作品ごと。JSON。docs/architecture.md 12節)
+REPORTS_DIRNAME = "reports"
 
 PROTOCOL_VERSION = "0.1.0"
 DEFAULT_SERVER_BASE_URL = "http://127.0.0.1:8100"
@@ -37,6 +39,18 @@ DEFAULT_SERVER_BASE_URL = "http://127.0.0.1:8100"
 
 class ProjectNotFoundError(LookupError):
     """指定したproject_idがレジストリに登録されていない。"""
+
+
+class ProjectConflictError(Exception):
+    """開く・取り込むプロジェクトと同じproject_idが、別のディレクトリで登録済み(どちらを使うかを利用者が選ぶ)。"""
+
+    def __init__(self, project_id: str, name: str, existing_path: str):
+        super().__init__(
+            f"同じプロジェクト「{name}」が、別の場所で登録されています: {existing_path}"
+        )
+        self.project_id: str = project_id
+        self.name: str = name
+        self.existing_path: str = existing_path
 
 
 @dataclass(frozen=True)
@@ -66,6 +80,11 @@ class ProjectLayout:
     def recordings_dir(self) -> str:
         """生成した音声の置き場所(<作品のid>/<言語>/<シーンのid>.mp3)。"""
         return os.path.join(self.root_dir, RECORDINGS_DIRNAME)
+
+    @property
+    def reports_dir(self) -> str:
+        """変更の記録・制作報告書の置き場所(<作品のid>/change_log.json等)。"""
+        return os.path.join(self.root_dir, REPORTS_DIRNAME)
 
     @property
     def user_default_agents_dir(self) -> str:

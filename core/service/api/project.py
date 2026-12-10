@@ -4,18 +4,21 @@
 
 エラーは例外で返す: project_idが未登録ならProjectNotFoundError、project.yamlが
 無ければFileNotFoundError、作成先・複製先が空でないディレクトリならFileExistsError、
-指定パスのproject.yamlが別のproject_idを持つならValueError。
+指定パスのproject.yamlが別のproject_idを持つならValueError、開く・取り込むプロジェクトと同じproject_idが別の場所で
+登録済みならProjectConflictError(どちらを使うかを利用者が選ぶ)。zipの誤りはValueError。
 """
 
 import os
 import shutil
+from typing import BinaryIO, Optional
 
-from core.infra.store import project_registry_store
+from core.infra.store import project_registry_store, workspace_store
 from core.infra.store.project_file_store import read_project, write_project
 from core.model.identifier import new_id
-from core.project.project import Project, ProjectNotFoundError
+from core.project.project import Project, ProjectConflictError, ProjectNotFoundError
 from core.schema import (
     ProjectCreateRequest,
+    ProjectImportResult,
     ProjectInfo,
     ProjectListResult,
     ProjectOpenRequest,
@@ -23,7 +26,7 @@ from core.schema import (
     ProjectSaveAsRequest,
     ProjectUpdatePathRequest,
 )
-from core.service.process.edit import project_editor
+from core.service.process.edit import project_archive_editor, project_editor
 
 
 def _to_info(project: Project) -> ProjectInfo:
@@ -46,6 +49,9 @@ def create_project(request: ProjectCreateRequest) -> ProjectInfo:
 
 def open_project(request: ProjectOpenRequest) -> ProjectInfo:
     project = read_project(request.path)
+    existing = project_archive_editor.registered_elsewhere(project.project_id, request.path)
+    if existing and not request.replace:
+        raise ProjectConflictError(project.project_id, project.name, existing)
     project_registry_store.register_project(project.project_id, request.path)
     return _to_info(project)
 
@@ -100,3 +106,16 @@ def save_project_as(project_id: str, request: ProjectSaveAsRequest) -> ProjectIn
     write_project(new_project)
     project_registry_store.register_project(new_project.project_id, request.path)
     return _to_info(new_project)
+
+
+def export_project(project_id: str) -> tuple[str, str]:
+    """プロジェクトの一式のzip(一時ファイルのパス、保存するときの名前)。一時ファイルは呼び出し側が消す。"""
+    layout = project_registry_store.resolve_layout(project_id)
+    path = project_archive_editor.export_project_archive(layout)
+    return path, (os.path.basename(os.path.normpath(layout.root_dir)) or "project") + ".zip"
+
+
+def import_project(source: BinaryIO, mode: Optional[project_archive_editor.ImportMode] = None) -> ProjectImportResult:
+    """持ち運んだプロジェクトのzipを、基準フォルダの下に展開して登録する。"""
+    outcome = project_archive_editor.import_project_archive(source, workspace_store.load_base_dir(), mode)
+    return ProjectImportResult(project=_to_info(outcome.project), replaced_path=outcome.replaced_path, copied=outcome.copied)

@@ -98,8 +98,10 @@ def build_text_generator(project: Project, role: LlmRole, config: Optional[TextC
 
 
 def build_task_text_generator(project: Project, task_code: str, config: Optional[TextConfig] = None) -> TextGenerator:
-    """タスク(AgentTask.code)に使う文章生成器を作る。役割はllm_roleの対応表で決まる。"""
-    return build_text_generator(project, llm_role_for_task(task_code), config)
+    """タスク(AgentTask.code)に使う文章生成器を作る。役割はllm_roleの対応表で決まる。送った量の記録にはタスクの名前を残す。"""
+    generator = build_text_generator(project, llm_role_for_task(task_code), config)
+    generator.label = task_code
+    return generator
 
 
 def build_speech_generator(project: Project, config: Optional[SpeechConfig] = None) -> SpeechGenerator:
@@ -107,7 +109,9 @@ def build_speech_generator(project: Project, config: Optional[SpeechConfig] = No
     setting = project.tts
     if setting is None:
         raise ValueError("このプロジェクトには音声合成(TTS)の設定がありません。")
-    return create_speech_generator(setting.client, setting.model, api_key=saved_api_key(setting), config=config)
+    generator = create_speech_generator(setting.client, setting.model, api_key=saved_api_key(setting), config=config)
+    generator.label = "speech"
+    return generator
 
 
 def build_actor_speech_generator(
@@ -123,7 +127,9 @@ def build_actor_speech_generator(
         raise ValueError("音声合成の提供元・モデルが決まっていません(Project > PreferencesのTTSか、演者の設定)。")
     api_url = setting.api_url if setting and setting.client == client else None
     actor_setting = TtsSetting(client=client, model=model, api_url=api_url)
-    return create_speech_generator(client, model, api_key=saved_api_key(actor_setting), config=config)
+    generator = create_speech_generator(client, model, api_key=saved_api_key(actor_setting), config=config)
+    generator.label = "speech"
+    return generator
 
 
 def build_embedding_generator(project: Project, config: Optional[EmbeddingConfig] = None) -> EmbeddingGenerator:
@@ -131,6 +137,8 @@ def build_embedding_generator(project: Project, config: Optional[EmbeddingConfig
     setting = project.embedding
     if setting is None:
         raise ValueError("このプロジェクトには埋め込み(Embedding)の設定がありません。")
-    return create_embedding_generator(
+    generator = create_embedding_generator(
         setting.client, setting.model, api_url=setting.api_url, api_key=saved_api_key(setting), config=config
     )
+    generator.label = "embedding"
+    return generator

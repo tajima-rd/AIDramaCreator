@@ -14,6 +14,15 @@
   `DROP INDEX ai_build_message_by_step`を行う(索引は次に開いたとき作り直される。会話は残り、既存の発言はScript以外の工程のものなのでscene_idは空でよい)。
   2026-10-05に、レジストリにあるTEST_PROJECT_00・02はこの方法で直した。
 
+- **Geminiの上限(1分あたりの入力トークン数・TPM等)にかかると、一括処理・遡り修正が失敗する**(2026-12-10発見。第1段階の対策は実装済み、第2・第3段階は未実装)。
+  `core/genai/gemini`は429(RESOURCE_EXHAUSTED)で待たずに失敗し、サーバーは他の失敗と区別せず502にしていた。かかりやすいのは、
+  1回の送信が大きいもの(遡り修正のScenesで多くのシーンを1回に送る・Check等で企画書と人物を重複して送る、Draft All Scenes/Directionsで資料を
+  シーンごとに添付し直す)と、間を空けずに続けて送るもの(Draft All・Record Allの1行ごとの音声合成)。対策の段階:
+  1. (済み)送った量の記録・429の区別・待って送り直す・最小間隔・遡り修正の送信量の削減(Scenesを1シーンずつ、重複・場所の説明の繰り返しをなくす)。
+     [architecture.md](architecture.md) 2.3節
+  2. TPMの枠に合わせて待つ(Preferencesで上限を設定)
+  3. 一括処理の資料の抜粋・話す人物だけの設定・Record Allの行ごとの音声の再利用
+
 ## 技術的負債
 
 - **制作の流れ(`main.py`→`core/service/process/production/`)は、演者の声を旧来の30声の表(`GeminiVoice`)で引く**(2026-10-02)。Castsタブ・Build with AIのCastingで

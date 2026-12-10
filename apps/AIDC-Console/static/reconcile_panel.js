@@ -1,0 +1,588 @@
+"use strict";
+/*
+ * 台本からの遡り修正(Edit > Reconcile from Script...。docs/architecture.md 11節)。<reconcile-panel>
+ * 今の台本を正として、上の工程を1工程ずつ合わせる: 対象のシーンと意図を入れる → Scenes(シーンのあらすじ)→ Synopsis(幕・作品の
+ * あらすじ)→ Check(Researcherが配役・人物系・企画書に直す所があるかを確かめる)→ 直す所のある工程だけ → 終わり(変更の記録に残す)。
+ * - 各工程は「Propose」を押したときだけ生成AIを呼ぶ(費用がかかるため)。提案は手で直してからApplyでき、Skipで見送れる。Stopで終わりへ
+ * - 利用者の意図は原文のまま全工程に渡し、Applyした工程の内容(upstream_note・変わった所)を次の工程へ渡す
+ * - 人物系はプロジェクト全体のものなので、Applyの前に確かめる。企画書は既定で「企画からの変更」として記録する(書き換えない)
+ * - 進み具合は保存しない(Applyした内容は下書きに入っている)
+ * apiFetch/showToast/showApiError/escapeHtml/escapeAttr/EditorDraft/SceneEditsをグローバル利用する。
+ */
+
+const RECONCILE_STAGES = {
+  scenes: { label: "Scenes", agent: "Scriptwriter", what: "選んだシーンのあらすじを、今の台詞に合わせて直します。" },
+  synopsis: { label: "Synopsis", agent: "Scriptwriter", what: "シーンのあらすじに合わせて、幕と作品全体のあらすじを直します。" },
+  check: { label: "Check", agent: "Researcher", what: "配役・人物・人物のまとまり・人物関係・企画書に、今の台本と食い違う所があるかを確かめます(作品は変えません)。" },
+  casting: { label: "Casting", agent: "CastingDirector", what: "台詞を話す人物・役の重さ・演じ方を、今の台本に合わせて直します。" },
+  characters: { label: "Characters", agent: "Scriptwriter", what: "人物の設定を直す案です。人物はプロジェクト全体のもので、ほかの作品にも影響します。", world: true },
+  groups: { label: "Groups", agent: "Scriptwriter", what: "人物のまとまりを直す案です。プロジェクト全体のもので、ほかの作品にも影響します。", world: true },
+  relationships: { label: "Relationships", agent: "Scriptwriter", what: "人物関係を直す案です。プロジェクト全体のもので、ほかの作品にも影響します。", world: true },
+  proposal: { label: "Proposal", agent: "Scriptwriter", what: "企画書と今の作品の食い違いです。企画書は書き換えず、「企画からの変更」として記録するのが既定です。" },
+};
+const RECONCILE_AREAS = ["casting", "characters", "groups", "relationships", "proposal"];
+const RECONCILE_AREA_LABELS = { casting: "配役", characters: "人物", groups: "人物のまとまり", relationships: "人物関係", proposal: "企画書" };
+
+customElements.define(
+  "reconcile-panel",
+  class extends HTMLElement {
+    constructor() {
+      super();
+      this.projectId = null;
+      this.dramaturgyId = null;
+      this.draft = null;
+      this.content = null; // 下書きの中身
+      this.reset();
+    }
+
+    reset() {
+      this.sceneIds = new Set();
+      this.intent = "";
+      this.stages = ["setup"]; // 進む工程(Checkの結果で足す)
+      this.index = 0;
+      this.result = null; // 今の工程の提案(ReconcileProposalInfo)
+      this.notes = []; // 上の工程へ伝えること
+      this.applied = []; // Applyした工程の変わった所({stage, changes})
+      this.findings = {}; // Checkの結果(area -> {needs_change, points})
+      this.directionStale = [];
+      this.proposalPoints = []; // 企画からの変更として記録する食い違い
+      this.sceneFailures = []; // Scenesで提案を作れなかったシーン({id, label, detail})
+      this.halt = false; // Scenesの1シーンずつの送信を止める
+      this.busy = null;
+    }
+
+    connectedCallback() {
+      this.innerHTML = `
+        <div class="panel-header" id="rc-header"></div>
+        <div class="panel-body" id="rc-body"><p class="placeholder">読み込んでいます…</p></div>`;
+    }
+
+    async load(projectId, dramaturgyId) {
+      this.projectId = projectId;
+      this.dramaturgyId = dramaturgyId;
+      this.draft = new EditorDraft(projectId);
+      try {
+        if (!(await this.draft.ensure())) {
+          this.dispatchEvent(new CustomEvent("reconcile-closed", { bubbles: true }));
+          return;
+        }
+        await this.reloadContent();
+      } catch (e) {
+        showApiError(e);
+      }
+      this.render();
+    }
+
+    async reloadContent() {
+      this.content = await this.draft.content();
+    }
+
+    get dramaturgy() {
+      return ((this.content && this.content.dramaturgies) || []).find((d) => d.id === this.dramaturgyId) || null;
+    }
+
+    // [{act, scene, label, value}](幕・シーンの番号は1から)
+    sceneEntries() {
+      const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
+      const acts = [...((this.dramaturgy && this.dramaturgy.acts) || [])].sort(byOrder);
+      return acts.flatMap((act, i) =>
+        [...(act.scenes || [])].sort(byOrder).map((scene, j) => ({
+          act: i + 1,
+          scene: j + 1,
+          value: scene,
+          actValue: act,
+          label: `第${i + 1}幕のシーン${j + 1} ${scene.title || ""}`.trim(),
+        }))
+      );
+    }
+
+    get stage() {
+      return this.stages[this.index];
+    }
+
+    // -------------------------------------------------------------------
+    // 描画
+    // -------------------------------------------------------------------
+
+    render() {
+      const title = this.dramaturgy ? this.dramaturgy.title : "";
+      const header = this.querySelector("#rc-header");
+      header.innerHTML = `
+        <div class="panel-header-row">
+          <span class="panel-header-title">Reconcile from Script — ${escapeHtml(title || "")}</span>
+          <div class="panel-header-actions">
+            <span class="panel-header-version">${escapeHtml(this.draft ? this.draft.versionLabel() : "")}</span>
+            <button type="button" class="${this.draft ? this.draft.versionButtonClass() : "btn"}" id="rc_save_version" ${this.busy ? "disabled" : ""}>Save Version</button>
+          </div>
+        </div>`;
+      header.querySelector("#rc_save_version").addEventListener("click", () => this.saveVersion());
+
+      const body = this.querySelector("#rc-body");
+      if (!this.dramaturgy) {
+        body.innerHTML = `<p class="placeholder">作品が見つかりません。</p>`;
+        return;
+      }
+      const steps = this.stages
+        .map((key, i) => {
+          const label = key === "setup" ? "Start" : key === "done" ? "Done" : RECONCILE_STAGES[key].label;
+          const cls = i < this.index ? "done" : i === this.index ? "current" : "";
+          return `<li class="${cls}">${escapeHtml(label)}</li>`;
+        })
+        .join("");
+      body.innerHTML = `
+        <ol class="rc-steps">${steps}${this.stages.includes("done") ? "" : `<li class="rc-steps-more">…</li>`}</ol>
+        <div class="rc-stage">${this.stageHtml()}</div>`;
+      this.wire(body);
+    }
+
+    stageHtml() {
+      if (this.stage === "setup") return this.setupHtml();
+      if (this.stage === "done") return this.doneHtml();
+      const info = RECONCILE_STAGES[this.stage];
+      const r = this.result;
+      const busy = this.busy
+        ? `<p class="rc-busy">${escapeHtml(this.busy)}${this.looping ? ` <button type="button" class="btn" data-rc-halt>Stop</button>` : ""}</p>`
+        : "";
+      const failures = this.stage === "scenes" && this.sceneFailures.length
+        ? `<div class="rc-note field-warning"><b>提案を作れなかったシーン</b><ul>${this.sceneFailures
+            .map((f) => `<li>${escapeHtml(f.label)}: ${escapeHtml(f.detail)}</li>`)
+            .join("")}</ul><button type="button" class="btn" data-rc="retry-failed" ${this.busy ? "disabled" : ""}>Retry Failed</button></div>`
+        : "";
+      const points = this.findings[this.stage] ? this.findings[this.stage].points : [];
+      const pointsHtml = points.length
+        ? `<div class="rc-points"><b>Researcherが示した食い違い</b><ul>${points.map((p) => `<li>${escapeHtml(p)}</li>`).join("")}</ul></div>`
+        : "";
+      if (this.stage === "proposal" && !r) {
+        return `
+          <h3 class="panel-section-title">${info.label}</h3>
+          <p>${escapeHtml(info.what)}</p>${pointsHtml}${busy}
+          <div class="panel-actions rc-actions">
+            <button type="button" class="btn btn-primary" data-rc="record-proposal" ${this.busy ? "disabled" : ""}>Record as Change from Proposal</button>
+            <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""} title="${info.agent}に企画書の修正案を出させます(生成AIを呼びます)">Ask for Proposal Revision</button>
+            <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>Skip</button>
+          </div>`;
+      }
+      const head = `
+        <h3 class="panel-section-title">${info.label} <span class="field-hint">担当: ${info.agent}</span></h3>
+        <p>${escapeHtml(info.what)}</p>${pointsHtml}`;
+      if (!r) {
+        return `${head}${busy}
+          <div class="panel-actions rc-actions">
+            <button type="button" class="btn btn-primary" data-rc="propose" ${this.busy ? "disabled" : ""} title="生成AIを呼びます">${
+              this.stage === "check" ? "Check" : this.stage === "scenes" ? `Propose (${this.sceneIds.size}シーン)` : "Propose"
+            }</button>
+            <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>Skip</button>
+            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>Stop</button>
+          </div>`;
+      }
+      const list = (title, items) => (items && items.length ? `<div class="rc-note"><b>${title}</b><ul>${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul></div>` : "");
+      const message = `<div class="rc-message">${escapeHtml(r.message || "")}</div>${list("質問", r.questions)}${list("注意", r.warnings)}`;
+      if (this.stage === "check") {
+        const rows = RECONCILE_AREAS.map((area) => {
+          const f = this.findings[area] || { needs_change: false, points: [] };
+          return `<li class="${f.needs_change ? "rc-mismatch" : ""}"><b>${RECONCILE_AREA_LABELS[area]}</b>: ${
+            f.needs_change ? `食い違いあり<ul>${f.points.map((p) => `<li>${escapeHtml(p)}</li>`).join("")}</ul>` : "合っている"
+          }</li>`;
+        }).join("");
+        return `${head}${message}<ul class="rc-findings">${rows}</ul>
+          ${list("演出付きの原稿が台詞と食い違うシーン(DirectionタブでClear Directionしてから付け直してください)", this.directionStale)}${busy}
+          <div class="panel-actions rc-actions">
+            <button type="button" class="btn btn-primary" data-rc="next" ${this.busy ? "disabled" : ""}>Next</button>
+            <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>Check Again</button>
+            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>Stop</button>
+          </div>`;
+      }
+      if (!r.proposal) {
+        return `${head}${message}${failures}<p class="field-hint">${this.sceneFailures.length ? "ほかのシーンには" : ""}直す所はありません(台本と合っています)。</p>${busy}
+          <div class="panel-actions rc-actions">
+            <button type="button" class="btn btn-primary" data-rc="skip" ${this.busy ? "disabled" : ""}>Next</button>
+            <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>Propose Again</button>
+            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>Stop</button>
+          </div>`;
+      }
+      return `${head}${message}${failures}
+        <div class="rc-proposal">${this.proposalHtml(r.proposal)}</div>
+        ${list("変わる所", r.changes)}${busy}
+        <div class="panel-actions rc-actions">
+          <button type="button" class="btn btn-primary" data-rc="apply" ${this.busy ? "disabled" : ""}>${info.world ? "Apply to Project" : "Apply"}</button>
+          <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>Propose Again</button>
+          <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>Skip</button>
+          <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>Stop</button>
+        </div>
+        <p class="field-hint">提案は手で直してからApplyできます。チェックを外した項目は反映しません。Applyは編集用の下書きに入ります(確定はSave Version)。</p>`;
+    }
+
+    setupHtml() {
+      const unsaved = SceneEdits.count(this.dramaturgyId);
+      const scenes = this.sceneEntries()
+        .map((e) => {
+          const lines = ((e.value.script || {}).lines || []).length;
+          return `<label class="rc-scene"><input type="checkbox" data-rc-scene="${escapeAttr(e.value.id)}" ${this.sceneIds.has(e.value.id) ? "checked" : ""}>
+            ${escapeHtml(e.label)} <span class="field-hint">${lines ? `${lines}行` : "台詞なし"}</span></label>`;
+        })
+        .join("");
+      return `
+        <h3 class="panel-section-title">直したシーンと、その意図</h3>
+        <p>手で直した台本を正として、シーンのあらすじ → 幕・作品のあらすじ → 配役・人物・企画書の順に、1工程ずつ合わせます。
+          各工程は、Proposeを押したときだけ生成AIを呼びます。</p>
+        ${unsaved ? `<p class="field-error">Saveしていない台詞・演出の入力が${unsaved}シーンにあります。先にSave Allで保存してください(下書きの台本を使うため)。</p>` : ""}
+        <div class="field">
+          <label>Scenes(直したシーン。やり取りを移したときは、移した元と先の両方)</label>
+          <div class="rc-scene-tools"><button type="button" class="btn" data-rc="all">Select All</button><button type="button" class="btn" data-rc="none">Clear</button></div>
+          <div class="rc-scene-list">${scenes || `<p class="field-hint">シーンがありません。</p>`}</div>
+        </div>
+        <div class="field">
+          <label for="rc_intent">Intent(意図。書かなくてもよい。原文のまま、すべての工程のエージェントに渡します)</label>
+          <textarea id="rc_intent" rows="4" placeholder="例: シーン3の口論をシーン5へ移した。シーン3は再会の場面にとどめる。">${escapeHtml(this.intent)}</textarea>
+        </div>
+        <div class="panel-actions rc-actions">
+          <button type="button" class="btn btn-primary" data-rc="start" ${unsaved ? "disabled" : ""}>Start</button>
+        </div>`;
+    }
+
+    doneHtml() {
+      const changes = this.applied.flatMap((a) => a.changes.map((c) => `${RECONCILE_STAGES[a.stage].label}: ${c}`));
+      const labels = this.sceneEntries().filter((e) => this.sceneIds.has(e.value.id)).map((e) => e.label);
+      const lines = (items) => escapeHtml(items.join("\n"));
+      return `
+        <h3 class="panel-section-title">終わり — 変更の記録に残す</h3>
+        <p>${changes.length ? `${changes.length}か所を下書きに反映しました。確定するにはSave Versionを押してください。` : "下書きに反映したものはありません。"}</p>
+        ${this.directionStale.length ? `<p class="field-warning field-hint">演出付きの原稿が台詞と食い違うシーン: ${escapeHtml(this.directionStale.join("、"))}(DirectionタブでClear Directionしてから付け直してください)</p>` : ""}
+        <p class="field-hint">なぜ変えたかを、変更の記録(制作報告書の「企画からの変更」の材料)に残します。必要に応じて直してから記録してください(1行に1項目)。</p>
+        <div class="field"><label for="rc_log_title">Title</label><input type="text" id="rc_log_title" value="${escapeAttr("台本の手直しに合わせた遡り修正")}"></div>
+        <div class="field"><label for="rc_log_intent">Intent(なぜ変えたか)</label><textarea id="rc_log_intent" rows="3">${escapeHtml(this.intent)}</textarea></div>
+        <div class="field"><label for="rc_log_scenes">Scenes</label><textarea id="rc_log_scenes" rows="2">${lines(labels)}</textarea></div>
+        <div class="field"><label for="rc_log_changes">Changes(反映した内容)</label><textarea id="rc_log_changes" rows="4">${lines(changes)}</textarea></div>
+        <div class="field"><label for="rc_log_points">Changes from Proposal(企画書との食い違い)</label><textarea id="rc_log_points" rows="3">${lines(this.proposalPoints)}</textarea></div>
+        <div class="panel-actions rc-actions">
+          <button type="button" class="btn btn-primary" data-rc="record" ${this.busy ? "disabled" : ""}>Record to Change Log</button>
+          <button type="button" class="btn" data-rc="restart" ${this.busy ? "disabled" : ""}>Start Over</button>
+        </div>`;
+    }
+
+    // 提案の項目(チェックボックスで外せる・文は直せる)。data-rc-itemは「配列の名前.番号」、data-rc-fieldはその項目の欄
+    proposalHtml(proposal) {
+      const entries = this.sceneEntries();
+      const acts = [...new Map(entries.map((e) => [e.act, e.actValue])).entries()];
+      const text = (path, label, value, current) => `
+        <div class="field"><label>${escapeHtml(label)}</label>
+          ${current !== undefined ? `<div class="rc-current"><span class="field-hint">今:</span> ${escapeHtml(current || "(なし)")}</div>` : ""}
+          <textarea rows="${Math.min(8, Math.max(2, Math.ceil((value || "").length / 60)))}" data-rc-field="${path}">${escapeHtml(value || "")}</textarea></div>`;
+      const item = (path, title, inner) => `
+        <div class="rc-item"><label class="rc-item-head"><input type="checkbox" data-rc-item="${path}" checked> <b>${escapeHtml(title)}</b></label>${inner}</div>`;
+      const readOnly = (obj) =>
+        `<ul class="rc-readonly">${Object.entries(obj)
+          .filter(([, v]) => v !== "" && v !== null && !(Array.isArray(v) && !v.length))
+          .map(([k, v]) => `<li><span class="field-hint">${escapeHtml(k)}:</span> ${escapeHtml(Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v))}</li>`)
+          .join("")}</ul>`;
+      if (this.stage === "scenes") {
+        return proposal.scenes
+          .map((s, i) => {
+            const e = entries.find((x) => x.act === s.act && x.scene === s.scene);
+            return item(`scenes.${i}`, e ? e.label : `第${s.act}幕のシーン${s.scene}`,
+              (s.title ? text(`scenes.${i}.title`, "題", s.title, e ? e.value.title : undefined) : "") +
+              text(`scenes.${i}.synopsis`, "あらすじ", s.synopsis, e ? e.value.synopsis : undefined));
+          })
+          .join("");
+      }
+      if (this.stage === "synopsis") {
+        const work = proposal.synopsis
+          ? item("synopsis", "作品全体のあらすじ", text("synopsis", "あらすじ", proposal.synopsis, this.dramaturgy.synopsis))
+          : "";
+        return work + proposal.acts
+          .map((a, i) => {
+            const act = (acts.find(([n]) => n === a.number) || [])[1];
+            return item(`acts.${i}`, `第${a.number}幕 ${(act && act.title) || ""}`,
+              (a.title ? text(`acts.${i}.title`, "題", a.title, act ? act.title : undefined) : "") +
+              (a.synopsis ? text(`acts.${i}.synopsis`, "あらすじ", a.synopsis, act ? act.synopsis : undefined) : ""));
+          })
+          .join("");
+      }
+      if (this.stage === "proposal") {
+        const p = proposal.proposal;
+        const current = this.dramaturgy.proposal || {};
+        return ["logline", "catchphrase", "intent", "target_area", "synopsis"]
+          .filter((k) => (p[k] || "") !== (current[k] || ""))
+          .map((k) => text(`proposal.${k}`, k, p[k], current[k]))
+          .join("") || `<p class="field-hint">文の項目に変わる所はありません。</p>`;
+      }
+      // casting・characters・groups・relationships: 項目ごとに外せる(中身は直さない)
+      return Object.entries(proposal)
+        .flatMap(([key, items]) => (items || []).map((x, i) => item(`${key}.${i}`, x.character || x.name || x.label || `${key} ${i + 1}`, readOnly(x))))
+        .join("");
+    }
+
+    // 画面の提案を、Applyで送る形に戻す(外した項目を除き、直した文を入れる)
+    collectProposal() {
+      const proposal = JSON.parse(JSON.stringify(this.result.proposal));
+      const box = this.querySelector(".rc-proposal");
+      box.querySelectorAll("[data-rc-field]").forEach((el) => {
+        const parts = el.dataset.rcField.split(".");
+        let target = proposal;
+        parts.slice(0, -1).forEach((p) => (target = target[p]));
+        target[parts[parts.length - 1]] = el.value;
+      });
+      const removed = {};
+      box.querySelectorAll("[data-rc-item]").forEach((el) => {
+        if (el.checked) return;
+        const [key, index] = el.dataset.rcItem.split(".");
+        if (index === undefined) proposal[key] = "";
+        else (removed[key] = removed[key] || new Set()).add(Number(index));
+      });
+      for (const [key, indexes] of Object.entries(removed)) proposal[key] = proposal[key].filter((_, i) => !indexes.has(i));
+      return proposal;
+    }
+
+    wire(body) {
+      body.querySelectorAll("[data-rc]").forEach((b) => b.addEventListener("click", () => this.action(b.dataset.rc)));
+      const halt = body.querySelector("[data-rc-halt]");
+      if (halt) {
+        halt.addEventListener("click", () => {
+          this.halt = true;
+          halt.disabled = true;
+        });
+      }
+      body.querySelectorAll("[data-rc-scene]").forEach((c) =>
+        c.addEventListener("change", () => (c.checked ? this.sceneIds.add(c.dataset.rcScene) : this.sceneIds.delete(c.dataset.rcScene)))
+      );
+      const intent = body.querySelector("#rc_intent");
+      if (intent) intent.addEventListener("input", () => (this.intent = intent.value));
+    }
+
+    // -------------------------------------------------------------------
+    // 操作
+    // -------------------------------------------------------------------
+
+    async action(name) {
+      if (this.busy) return;
+      if (name === "all" || name === "none") {
+        this.sceneIds = new Set(name === "all" ? this.sceneEntries().map((e) => e.value.id) : []);
+        return this.render();
+      }
+      if (name === "start") {
+        if (!this.sceneIds.size) return showToast("直したシーンを選んでください", "error");
+        this.stages = ["setup", "scenes", "synopsis", "check"];
+        return this.next();
+      }
+      if (name === "propose") return this.stage === "scenes" ? this.proposeScenes() : this.propose();
+      if (name === "retry-failed") return this.proposeScenes(this.sceneFailures.map((f) => f.id));
+      if (name === "apply") return this.apply();
+      if (name === "next" || name === "skip") return this.next();
+      if (name === "record-proposal") {
+        this.proposalPoints = [...(this.findings.proposal ? this.findings.proposal.points : [])];
+        showToast("企画書との食い違いを、終わりに変更の記録へ入れます", "info");
+        return this.next();
+      }
+      if (name === "stop") {
+        this.stages = [...this.stages.slice(0, this.index + 1), "done"];
+        return this.next();
+      }
+      if (name === "record") return this.record();
+      if (name === "restart") {
+        this.reset();
+        await this.reloadContent();
+        return this.render();
+      }
+    }
+
+    next() {
+      this.result = null;
+      this.sceneFailures = [];
+      if (this.stage === "check" && !this.stages.includes("done")) {
+        // Checkで食い違いのあった所だけを進む
+        this.stages.push(...RECONCILE_AREAS.filter((a) => this.findings[a] && this.findings[a].needs_change), "done");
+      }
+      this.index = Math.min(this.index + 1, this.stages.length - 1);
+      this.render();
+    }
+
+    async propose() {
+      const info = RECONCILE_STAGES[this.stage];
+      this.busy = `${info.agent}が考えています…(生成AIを呼んでいます)`;
+      this.render();
+      try {
+        const working = this.busy;
+        this.result = await withRateLimitRetry(
+          () => this.requestProposal([...this.sceneIds]),
+          (left) => {
+            this.busy = `${working}(生成AIの上限のため待っています… あと${left}秒)`;
+            this.render();
+          }
+        );
+        if (this.stage === "check") {
+          this.findings = {};
+          for (const f of this.result.findings || []) this.findings[f.area] = f;
+          this.directionStale = this.result.direction_stale || [];
+        }
+      } catch (e) {
+        showApiError(e);
+      } finally {
+        this.busy = null;
+        this.render();
+      }
+    }
+
+    requestProposal(sceneIds) {
+      return apiFetch(`${this.draft.base()}/reconcile`, {
+        method: "POST",
+        bodyObj: {
+          dramaturgy_id: this.dramaturgyId,
+          stage: this.stage,
+          scene_ids: sceneIds,
+          intent: this.intent,
+          notes: this.notes,
+          points: this.findings[this.stage] ? this.findings[this.stage].points : [],
+        },
+      });
+    }
+
+    // Scenes: 選んだシーンを1シーンずつ送り(1回の送信を小さくするため)、提案を1つの一覧に集める。
+    // onlyIdsを渡すと、そのシーンだけ送り直して今の一覧に足す(Retry Failed)
+    async proposeScenes(onlyIds = null) {
+      const entries = this.sceneEntries().filter((e) => this.sceneIds.has(e.value.id) && (!onlyIds || onlyIds.includes(e.value.id)));
+      if (!entries.length) return;
+      const keep = onlyIds && this.result ? this.result : null;
+      const merged = keep
+        ? {
+            ...keep,
+            proposal: keep.proposal ? { scenes: [...keep.proposal.scenes] } : null,
+            changes: [...keep.changes],
+            warnings: [...keep.warnings],
+            questions: [...keep.questions],
+            base_revision: keep.proposal ? keep.base_revision : null, // 提案の無い結果の番号は使わない
+          }
+        : { stage: "scenes", message: "", proposal: null, changes: [], warnings: [], questions: [], upstream_note: "", base_revision: null };
+      const messages = keep && keep.message ? [keep.message] : [];
+      const notes = keep && keep.upstream_note ? [keep.upstream_note] : [];
+      const failures = [];
+      this.halt = false;
+      this.looping = true;
+      for (const [i, entry] of entries.entries()) {
+        if (this.halt || !this.isConnected) {
+          failures.push(...entries.slice(i).map((e) => ({ id: e.value.id, label: e.label, detail: "止めました" })));
+          break;
+        }
+        const working = `Scriptwriterが考えています… ${i + 1}/${entries.length}: ${entry.label}(1シーンずつ送ります)`;
+        this.busy = working;
+        this.render();
+        try {
+          const r = await withRateLimitRetry(
+            () => this.requestProposal([entry.value.id]),
+            (left) => {
+              this.busy = `${working}(生成AIの上限のため待っています… あと${left}秒)`;
+              this.render();
+            },
+            () => this.halt || !this.isConnected
+          );
+          if (merged.base_revision === null || merged.base_revision === undefined) merged.base_revision = r.base_revision;
+          if (r.message) messages.push(`${entry.label}: ${r.message}`);
+          if (r.upstream_note) notes.push(`${entry.label}: ${r.upstream_note}`);
+          merged.warnings.push(...(r.warnings || []).map((w) => `${entry.label}: ${w}`));
+          merged.questions.push(...(r.questions || []).map((q) => `${entry.label}: ${q}`));
+          if (r.proposal && r.proposal.scenes.length) {
+            merged.proposal = merged.proposal || { scenes: [] };
+            merged.proposal.scenes.push(...r.proposal.scenes);
+            merged.changes.push(...r.changes);
+          }
+        } catch (e) {
+          failures.push({ id: entry.value.id, label: entry.label, detail: e.detail || e.message });
+          if (e.status === 429 && e.limit === "rpd") {
+            failures.push(...entries.slice(i + 1).map((x) => ({ id: x.value.id, label: x.label, detail: "1日の上限のため送っていません" })));
+            break;
+          }
+        }
+      }
+      merged.message = messages.join("\n");
+      merged.upstream_note = notes.join(" / ");
+      this.looping = false;
+      this.busy = null;
+      this.sceneFailures = failures;
+      this.result = merged.base_revision === null || merged.base_revision === undefined ? null : merged;
+      if (!this.result && failures.length) {
+        showToast(`提案を作れませんでした(${failures.length}シーン)。Retry Failedで送り直せます`, "error");
+        this.result = { ...merged, proposal: null }; // 失敗の一覧とRetry Failedを出すため(提案が無いのでApplyは出ない)
+      }
+      this.render();
+    }
+
+    async apply() {
+      const info = RECONCILE_STAGES[this.stage];
+      if (info.world && !confirm(`${info.label}はプロジェクト全体のもので、ほかの作品にも影響します。反映しますか?`)) return;
+      const proposal = this.collectProposal();
+      this.busy = "反映しています…";
+      this.render();
+      try {
+        const result = await apiFetch(`${this.draft.base()}/reconcile/apply`, {
+          method: "POST",
+          bodyObj: {
+            dramaturgy_id: this.dramaturgyId,
+            stage: this.stage,
+            scene_ids: [...this.sceneIds],
+            proposal,
+            base_revision: this.result.base_revision,
+          },
+        });
+        this.draft.noteChange();
+        this.applied.push({ stage: this.stage, changes: result.changes });
+        const note = (this.result.upstream_note || "").trim();
+        this.notes.push(`${info.label}: ${note || result.changes.join("、")}`);
+        showToast(`${info.label}を下書きに反映しました(Save Versionで確定)`, "ok");
+        if (result.warnings && result.warnings.length) showToast(result.warnings.join(" / "), "warn");
+        await this.reloadContent();
+        this.dispatchEvent(new CustomEvent("reconcile-applied", { bubbles: true }));
+        this.busy = null;
+        this.next();
+      } catch (e) {
+        this.busy = null;
+        showApiError(e);
+        this.render();
+      }
+    }
+
+    async record() {
+      const box = this.querySelector(".rc-stage");
+      const lines = (id) => box.querySelector(id).value.split("\n").map((x) => x.trim()).filter(Boolean);
+      this.busy = "記録しています…";
+      try {
+        await apiFetch(`/projects/${this.projectId}/change-log`, {
+          method: "POST",
+          bodyObj: {
+            dramaturgy_id: this.dramaturgyId,
+            source: "reconcile",
+            title: box.querySelector("#rc_log_title").value,
+            intent: box.querySelector("#rc_log_intent").value,
+            scenes: lines("#rc_log_scenes"),
+            changes: lines("#rc_log_changes"),
+            proposal_points: lines("#rc_log_points"),
+          },
+        });
+        showToast("変更の記録に残しました", "ok");
+        this.busy = null;
+        this.reset();
+        await this.reloadContent();
+      } catch (e) {
+        this.busy = null;
+        showApiError(e);
+      }
+      this.render();
+    }
+
+    async saveVersion() {
+      try {
+        if (!(await SceneEdits.beforeVersion(this.draft, this.dramaturgyId))) return;
+        const version = await this.draft.confirm();
+        if (version === null) {
+          showToast(`確定する変更はありません(${this.draft.versionLabel()}のまま)`, "info");
+          return;
+        }
+        showToast(`版 v${version} として確定しました`, "ok");
+        this.dispatchEvent(new CustomEvent("reconcile-saved", { bubbles: true }));
+        await this.reloadContent();
+        this.result = null; // 下書きが新しくなったので、作った提案は使えない
+        this.render();
+      } catch (e) {
+        showApiError(e);
+      }
+    }
+  }
+);

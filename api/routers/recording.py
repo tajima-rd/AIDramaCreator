@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 
 from api.routers._http import _bad_request, _not_found
 from api.yaml_io import parse_yaml_body, yaml_response
+from core.genai.rate_limit import RateLimitError
 from core.infra.store.drama_version_store import DraftNotFoundError
 from core.infra.store.recording_store import MEDIA_TYPE
 from core.project.project import ProjectNotFoundError
@@ -37,6 +38,8 @@ async def record_scene(project_id: str, request: Request):
         raise
     except ValueError as exc:
         raise _bad_request(exc) from exc
+    except RateLimitError:  # 上限はapi/main.pyの共通の例外ハンドラが429にする
+        raise
     except Exception as exc:  # 接続・認証・応答の誤り等、音声合成の呼び出しの失敗
         raise HTTPException(
             status_code=502, detail=f"音声を作れませんでした: {type(exc).__name__}: {exc}"

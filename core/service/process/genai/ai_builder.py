@@ -372,12 +372,12 @@ _HANDLERS: dict[str, _StepHandler] = {
         casting_prompts.CastingReply,
         lambda agent, code, mode: casting_prompts.casting_prompt(agent, mode),
         lambda project, model, dramaturgy, scene_id: casting_prompts.casting_context(
-            dramaturgy, *_casting_voices(project, dramaturgy)
+            dramaturgy, *casting_voices(project, dramaturgy)
         ),
         lambda project, content, dramaturgy, scene_id, code, reply, mode: (
             PatchOutcome(None, [], [])
             if mode is BuildMode.DIALOGUE and not reply.has_proposal
-            else _casting_patch(project, content, dramaturgy, reply)
+            else casting_reply_patch(project, content, dramaturgy, reply)
         ),
         lambda reply: {"casts": [c.model_dump() for c in reply.casts]},
     ),
@@ -406,7 +406,7 @@ _HANDLERS: dict[str, _StepHandler] = {
 }
 
 
-def _casting_voices(project: Project, dramaturgy: Dramaturgy) -> tuple[list[VoiceInfo], Optional[str], Optional[str]]:
+def casting_voices(project: Project, dramaturgy: Dramaturgy) -> tuple[list[VoiceInfo], Optional[str], Optional[str]]:
     """Castingで選べる声(プロジェクトの音声合成の提供元の、作品の言語の声)・その言語・声の一覧が使えない理由(使えればNone)。
     言語・音声合成の設定が無くても配役は決められるので、断らずに理由を返す。取得の失敗(接続等)はそのまま例外にする。"""
     language = dramaturgy.output_language or dramaturgy.input_language
@@ -418,10 +418,10 @@ def _casting_voices(project: Project, dramaturgy: Dramaturgy) -> tuple[list[Voic
         return [], language, str(exc)
 
 
-def _casting_patch(
+def casting_reply_patch(
     project: Project, content: dict[str, Any], dramaturgy: Dramaturgy, reply: casting_prompts.CastingReply
 ) -> PatchOutcome:
-    voices, language, problem = _casting_voices(project, dramaturgy)
+    voices, language, problem = casting_voices(project, dramaturgy)
     tts = project.tts
     outcome = cast_patch(
         content, dramaturgy.id, reply.casts, voices, language, tts.client if tts else "", tts.model if tts else ""

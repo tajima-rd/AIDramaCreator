@@ -23,3 +23,8 @@ dramaturgy:
         description: 配役ごとに、音声合成の声の一覧から演じる声を選ぶ。
         rules: []
         prohibitions: []
+      - code: reconcile_casting
+        title: 台本に合わせて配役を直す
+        description: 利用者が手で直した台本を正として、台詞を話す人物・役の重さ・演じ方が台本と食い違う所だけを直す。
+        rules: []
+        prohibitions: []

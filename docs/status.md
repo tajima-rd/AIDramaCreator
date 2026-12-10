@@ -142,6 +142,9 @@
   Dramaturgy Editorの埋め込み専用の`script`(行の話者・台詞の編集、追加・削除)。[architecture.md](architecture.md) 10節。
   テストは`tests/api/test_ai_build_script.py`。headless Chromeで、シーンの切り替え(会話も切り替わる)・ワンショット・配役の無い人物の除外・Apply・
   行の追加と削除の保存を確かめた。本物の生成AIではまだ確かめていない。
+- 生成AIの上限への備え・第1段階(2026-12-10): 最小間隔2秒・上限なら待って送り直す(最大3回・60秒まで、1日の上限は送り直さない)・送った量の記録(`server.log`の`GENAI`の行)・HTTPの429と画面での待ち直し(Draft All・Record All・遡り修正)・遡り修正の送信量の削減(Scenesを1シーンずつ。ハチ北で1回あたり約3.3万字→約3.4千字、Checkは約2.2万字→約1.1万字)。テスト(`tests/core/test_genai_rate_limit.py`等)と、偽の生成AIでわざと429を返してheadless Chromeで確かめた。[architecture.md](architecture.md) 2.3節。
+- 台本からの遡り修正と変更の記録(2026-12-10): Edit > Reconcile from Script...(直したシーンと意図 → シーンのあらすじ → 幕・作品のあらすじ → Researcherの確かめ → 配役・人物系・企画書のうち食い違う所だけ、1工程ずつ提案・手で直してApply)と、変更の記録(`reports/<作品のid>/change_log.json`、`/change-log`)。テスト(`tests/api/test_reconcile.py`)と、偽の生成AIを使ったheadless Chromeで一連の流れを確かめた。[architecture.md](architecture.md) 11節・12節。
+- プロジェクトの場所と持ち運び(2026-12-10): Create・Open・Save As・Update Project PathのBrowse...(サーバーのPCのフォルダを一覧で選ぶ。USB等も起点に出る)、Project > Base Folder...(既定`~/AIDC_Projects`)、Import/Export Project(zip)。同じプロジェクトの取り込み・開き直しは、置き換えか別のプロジェクトかを選ぶ。テスト(`tests/api/test_project_archive.py`)と、headless Chromeで各ダイアログの操作を確かめた。[architecture.md](architecture.md) 8節。
 - 台本のPDF(2026-12-10): Build with AIのScriptとScenesタブのDownload PDFで、全シーンの台本をA4のPDFに(`script-pdf`、reportlab)。テスト(`tests/api/test_script_pdf.py`)と、headless Chromeでボタン・未保存時の断り・PDFの見た目を確かめた。
 - 台詞の文字数と時間の目安(2026-12-10): ScriptのタブとScenesタブのScriptに、シーン全体と行ごとの文字数・分(350字=1分)。headless Chromeで、入力に合わせて変わることと、狭い画面の並びを確かめた。
 - 台詞の行の挿入、ScenesタブのDirection、演出付きの原稿のCSV、古い提案のApplyの差し止め(2026-12-10): [architecture.md](architecture.md) 8節・10節。

@@ -68,9 +68,37 @@ async function apiFetch(path, { method = "GET", bodyObj = null } = {}) {
   }
   if (!res.ok) {
     const detail = parsed && parsed.detail ? parsed.detail : text || res.statusText;
-    throw new ApiError(res.status, detail);
+    const error = new ApiError(res.status, detail);
+    // 生成AIの上限(429): 上限の種類と、待てば回復するときの待ち時間(秒。1日の上限には無い)
+    error.limit = res.headers.get("X-AIDC-Limit");
+    error.retryAfter = Number(res.headers.get("Retry-After")) || null;
+    throw error;
   }
   return parsed;
+}
+
+// 生成AIの上限(429)で待てば回復するとき、示された秒数だけ待つ(onTickに残りの秒数を知らせる)。待ったらtrue(送り直してよい)。
+// サーバーも数回待って送り直した後なので、画面で待つのはその後の分。1日の上限・止めたときはfalse。
+const RATE_LIMIT_CLIENT_RETRIES = 3;
+async function waitRateLimit(e, onTick = () => {}, shouldStop = () => false) {
+  if (!(e instanceof ApiError) || e.status !== 429 || !e.retryAfter) return false;
+  for (let left = Math.min(Math.ceil(e.retryAfter), 120); left > 0; left--) {
+    if (shouldStop()) return false;
+    onTick(left);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  return true;
+}
+
+// 上限で待って送り直す(最大RATE_LIMIT_CLIENT_RETRIES回)。onWaitは(残りの秒数, 何回目)を受け取る
+async function withRateLimitRetry(send, onWait = () => {}, shouldStop = () => false) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await send();
+    } catch (e) {
+      if (attempt > RATE_LIMIT_CLIENT_RETRIES || !(await waitRateLimit(e, (left) => onWait(left, attempt), shouldStop))) throw e;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -342,14 +370,22 @@ async function testServerHealth(baseUrl) {
   }
 }
 
-function actionUpdateProjectPath() {
+async function actionUpdateProjectPath() {
   if (!state.project) {
     showToast("先にプロジェクトを開いてください", "error");
     return;
   }
+  let workspace;
+  try {
+    workspace = await loadWorkspace();
+  } catch (e) {
+    showApiError(e);
+    return;
+  }
   openModal({
     title: "Update Project Path",
-    bodyHtml: textField("f_path", "New Path", state.project.path, "project.yamlが実際に置かれているディレクトリの絶対パスを指定してください。"),
+    bodyHtml: folderFieldHtml("f_path", "New Path", state.project.path, "project.yamlが実際に置かれているフォルダ。Browse...で選べます。"),
+    onMount: (box) => wireFolderField(box, "f_path", { mode: "project", workspace }),
     buttons: [
       { label: "Cancel", onClick: closeModal },
       {
@@ -406,16 +442,63 @@ function setCurrentProject(info) {
   renderTreeRoot();
 }
 
-function actionCreateNewProject() {
+// 作る場所(フォルダ)とフォルダ名を分けて入れる(場所はBrowse...で選べる)。名前を打つと、フォルダ名も合わせる(フォルダ名を直すまで)
+function projectPlaceHtml(workspace, folderName, hint) {
+  return (
+    folderFieldHtml("f_parent", "Location", workspace.base_dir, hint) +
+    textField("f_folder", "Folder Name", folderName) +
+    `<div class="field-hint" id="f_dest_hint"></div>`
+  );
+}
+
+function wireProjectPlace(box, workspace) {
+  const parent = box.querySelector("#f_parent");
+  const folder = box.querySelector("#f_folder");
+  const hint = box.querySelector("#f_dest_hint");
+  const update = () => {
+    const dir = parent.value.trim();
+    const name = folder.value.trim();
+    hint.textContent = dir && name ? `作成先: ${joinServerPath(workspace, dir, name)}` : "";
+  };
+  wireFolderField(box, "f_parent", { workspace, onChange: update });
+  parent.addEventListener("input", update);
+  folder.addEventListener("input", () => {
+    folder.dataset.edited = "1";
+    update();
+  });
+  const name = box.querySelector("#f_name");
+  if (name) {
+    name.addEventListener("input", () => {
+      if (!folder.dataset.edited) folder.value = safeFolderName(name.value.trim());
+      update();
+    });
+  }
+  update();
+}
+
+// 入力からプロジェクトのフォルダのパス(誤りがあればnull)
+function projectPlacePath(box, workspace) {
+  const dir = box.querySelector("#f_parent").value.trim();
+  const name = box.querySelector("#f_folder").value.trim();
+  fieldError(box, "f_parent", dir ? "" : "入力してください");
+  fieldError(box, "f_folder", name ? (/[\\/]/.test(name) ? "フォルダ名に / や \\ は使えません" : "") : "入力してください");
+  return dir && name && !/[\\/]/.test(name) ? joinServerPath(workspace, dir, name) : null;
+}
+
+async function actionCreateNewProject() {
+  let workspace;
+  try {
+    workspace = await loadWorkspace();
+  } catch (e) {
+    showApiError(e);
+    return;
+  }
   openModal({
     title: "Create New Project",
     bodyHtml:
-      textField(
-        "f_path",
-        "Directory Path",
-        "Project/TEST_PROJECT_",
-        "存在しない、または空のディレクトリを指定してください。相対パスはサーバーを起動したディレクトリ(リポジトリ直下)から。実験用はProject/TEST_PROJECT_##(01からの連番)に作る(CLAUDE.md)。"
-      ) + textField("f_name", "Project Name", ""),
+      textField("f_name", "Project Name", "") +
+      projectPlaceHtml(workspace, "", "プロジェクトのフォルダを作る場所。既定は基準フォルダ(Project > Base Folder...)です。"),
+    onMount: (box) => wireProjectPlace(box, workspace),
     buttons: [
       { label: "Cancel", onClick: closeModal },
       {
@@ -423,12 +506,10 @@ function actionCreateNewProject() {
         primary: true,
         onClick: async () => {
           const box = document.getElementById("modal-box");
-          const path = box.querySelector("#f_path").value.trim();
           const name = box.querySelector("#f_name").value.trim();
-          let ok = true;
-          if (!path) { fieldError(box, "f_path", "入力してください"); ok = false; } else { fieldError(box, "f_path", ""); }
-          if (!name) { fieldError(box, "f_name", "入力してください"); ok = false; } else { fieldError(box, "f_name", ""); }
-          if (!ok) return;
+          fieldError(box, "f_name", name ? "" : "入力してください");
+          const path = projectPlacePath(box, workspace);
+          if (!name || !path) return;
           try {
             const info = await apiFetch("/projects", { method: "POST", bodyObj: { path, name } });
             setCurrentProject(info);
@@ -445,27 +526,52 @@ function actionCreateNewProject() {
 
 async function actionOpenProject() {
   let recentProjects = [];
+  let workspace;
   try {
+    workspace = await loadWorkspace();
     const result = await apiFetch("/projects");
     recentProjects = result.projects || [];
   } catch (e) {
-    // 一覧取得に失敗しても、パス直接入力での起動は継続できるようにする
+    showApiError(e);
+    return;
   }
 
   const recentHtml = recentProjects.length
     ? recentProjects.map((p) => `<li data-path="${escapeAttr(p.path)}">${escapeHtml(p.name)} <span class="field-hint">${escapeHtml(p.path)}</span></li>`).join("")
     : `<li class="recent-empty">(登録済みプロジェクトはありません)</li>`;
 
+  const open = async (path, replace) => {
+    try {
+      const info = await apiFetch("/projects/open", { method: "POST", bodyObj: replace ? { path, replace } : { path } });
+      setCurrentProject(info);
+      closeModal();
+      showToast(`プロジェクト「${info.name}」を開きました`, "ok");
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        openConflictModal("Open Project", e.detail, [
+          {
+            label: "Open This One",
+            primary: true,
+            onClick: () => open(path, true),
+          },
+        ]);
+        return;
+      }
+      showApiError(e);
+    }
+  };
+
   openModal({
     title: "Open Project",
     bodyHtml: `
-      ${textField("f_path", "Directory Path", "", "project.yaml が置かれているディレクトリの絶対パス")}
+      ${folderFieldHtml("f_path", "Directory Path", "", "project.yamlが置かれているフォルダ。Browse...で選べます(USBメモリ等もここから)。")}
       <div class="field">
         <label>Open Recent</label>
         <ul class="recent-list" id="recent-list">${recentHtml}</ul>
       </div>
     `,
     onMount: (box) => {
+      wireFolderField(box, "f_path", { mode: "project", workspace });
       box.querySelectorAll("#recent-list li[data-path]").forEach((li) => {
         li.addEventListener("click", () => {
           box.querySelector("#f_path").value = li.dataset.path;
@@ -477,21 +583,14 @@ async function actionOpenProject() {
       {
         label: "Open",
         primary: true,
-        onClick: async () => {
+        onClick: () => {
           const box = document.getElementById("modal-box");
           const path = box.querySelector("#f_path").value.trim();
           if (!path) {
             fieldError(box, "f_path", "入力してください");
             return;
           }
-          try {
-            const info = await apiFetch("/projects/open", { method: "POST", bodyObj: { path } });
-            setCurrentProject(info);
-            closeModal();
-            showToast(`プロジェクト「${info.name}」を開きました`, "ok");
-          } catch (e) {
-            showApiError(e);
-          }
+          open(path, false);
         },
       },
     ],
@@ -512,14 +611,25 @@ async function actionSave() {
   }
 }
 
-function actionSaveAs() {
+async function actionSaveAs() {
   if (!state.project) {
     showToast("開いているプロジェクトがありません", "error");
     return;
   }
+  let workspace;
+  try {
+    workspace = await loadWorkspace();
+  } catch (e) {
+    showApiError(e);
+    return;
+  }
+  const folder = (state.project.path.split(/[\\/]/).filter(Boolean).pop() || "project") + "_copy";
   openModal({
     title: "Save As",
-    bodyHtml: textField("f_path", "Destination Directory Path", "", "存在しない、または空のディレクトリを指定してください。") + textField("f_name", "New Project Name (leave blank to keep current name)"),
+    bodyHtml:
+      textField("f_name", "New Project Name (leave blank to keep current name)") +
+      projectPlaceHtml(workspace, folder, "複製を作る場所。既定は基準フォルダです。"),
+    onMount: (box) => wireProjectPlace(box, workspace),
     buttons: [
       { label: "Cancel", onClick: closeModal },
       {
@@ -527,12 +637,9 @@ function actionSaveAs() {
         primary: true,
         onClick: async () => {
           const box = document.getElementById("modal-box");
-          const path = box.querySelector("#f_path").value.trim();
           const name = box.querySelector("#f_name").value.trim();
-          if (!path) {
-            fieldError(box, "f_path", "入力してください");
-            return;
-          }
+          const path = projectPlacePath(box, workspace);
+          if (!path) return;
           try {
             const info = await apiFetch(`/projects/${state.project.project_id}/save-as`, {
               method: "POST",
@@ -540,7 +647,7 @@ function actionSaveAs() {
             });
             setCurrentProject(info);
             closeModal();
-            showToast(`「${info.name}」として保存し、切り替えました`, "ok");
+            showToast(`「${info.name}」として ${info.path} に保存しました`, "ok");
           } catch (e) {
             showApiError(e);
           }
@@ -906,6 +1013,27 @@ async function actionOpenAiBuild() {
   await panel.load(state.project.project_id, state.selectedDramaturgyId);
 }
 
+// Edit > Reconcile from Script...: 手で直した台本に、上の工程(あらすじ・配役・人物・企画書)を合わせる(reconcile_panel.js)。
+async function actionOpenReconcile() {
+  if (!state.project) {
+    showToast("先にプロジェクトを開いてください", "error");
+    return;
+  }
+  if (!state.selectedDramaturgyId) {
+    showToast("先にTreeのDramaturgiesで作品を選択してください", "error");
+    return;
+  }
+  const mainArea = document.getElementById("main-area");
+  mainArea.innerHTML = "";
+  const panel = document.createElement("reconcile-panel");
+  panel.addEventListener("reconcile-saved", () => reloadGroupNode("dramaturgies"));
+  panel.addEventListener("reconcile-closed", () => {
+    mainArea.innerHTML = "";
+  });
+  mainArea.appendChild(panel);
+  await panel.load(state.project.project_id, state.selectedDramaturgyId);
+}
+
 // Edit > Dramaturgy Editor: Treeで選んだ作品を開く。
 function actionOpenDramaturgyEditor() {
   if (!state.project) {
@@ -959,11 +1087,14 @@ function buildMenus() {
       items: [
         { label: "Create New Project...", action: actionCreateNewProject },
         { label: "Open Project...", action: actionOpenProject },
+        { label: "Import Project...", action: actionImportProject },
+        { label: "Export Project...", action: actionExportProject },
         { separator: true },
         { label: "Save", action: actionSave },
         { label: "Save As...", action: actionSaveAs },
         { label: "Close Project", action: actionCloseProject },
         { separator: true },
+        { label: "Base Folder...", action: actionBaseFolder },
         { label: "Preferences...", action: actionOpenPreferences },
         { separator: true },
         { label: "Exit", action: actionExit },
@@ -980,6 +1111,7 @@ function buildMenus() {
         { label: "Character Editor", action: actionOpenCharacterEditor },
         { separator: true },
         { label: "Build with AI...", action: actionOpenAiBuild },
+        { label: "Reconcile from Script...", action: actionOpenReconcile },
       ],
     },
     {
