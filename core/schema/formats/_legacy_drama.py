@@ -6,11 +6,11 @@ docs/model_design.md)に移ったら削除する。
 
 import os
 import re
+from enum import Enum
+from pathlib import Path
+from typing import Optional, Union
 
 from pydantic import BaseModel, Field
-from enum import Enum
-from typing import Optional, List, Union
-from pathlib import Path
 
 
 class AudioTag(Enum):
@@ -118,21 +118,9 @@ class Actor(BaseModel):
     accent: str = Field(default="General English", description="Character's accent")
 
     @property
-    def character_name(self) -> str:
-        return self.character_name
-
-    @property
     def voice_name(self) -> str:
         # Access the voice_name property from the updated 3-item tuple Enum structure
         return self.voice.voice_name
-
-    @property
-    def label(self) -> str:
-        return self.label
-
-    @property
-    def gender(self) -> str:
-        return self.gender
 
     def get_character_map(self):
         return [self.character_name, self.label]
@@ -161,7 +149,7 @@ class Scene(BaseModel):
     # Required attributes
     scene_id: str = Field(..., description="Unique identifier for the scene")
     title: str = Field(..., description="Title of the scene")
-    transcript: List[Transcript] = Field(..., description="")
+    transcript: list[Transcript] = Field(..., description="")
 
     # Optional attributes
     # prompts: List[Transcript] = Field(default_factory=list, description="List of audio prompts in the scene")

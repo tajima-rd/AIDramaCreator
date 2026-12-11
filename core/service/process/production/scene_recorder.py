@@ -18,13 +18,13 @@ from typing import Optional
 
 from pydub import AudioSegment
 
+from core.infra.io.language_list_reader import read_languages
 from core.model.agent import Actor
 from core.model.drama import Cast, Dramaturgy, Scene
 from core.model.drama.script_element import Dialogue
 from core.project.project import Project
 from core.prompt.ai_build.direction import bare_text
 from core.prompt.recording import speech_prompt
-from core.infra.io.language_list_reader import read_languages
 from core.service.process.genai.generator_builder import build_actor_speech_generator
 
 TEXT = "text"

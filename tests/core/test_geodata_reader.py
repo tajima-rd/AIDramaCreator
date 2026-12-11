@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from core.infra.io.geodata_reader import read_geodata
 from core.gis.io.geopackage import read_feature_tables, write_feature_layers
+from core.infra.io.geodata_reader import read_geodata
 from tests.conftest import REPO_ROOT
 
 SAMPLE_KML = Path(REPO_ROOT) / "apps" / "sample_data" / "ハチ北スキー場ガイド" / "ハチ北スキー場.kml"

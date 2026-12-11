@@ -17,6 +17,7 @@ import yaml
 pytest.importorskip("google.genai")
 
 from core.genai import SpeechGenerator, TextGenerator  # noqa: E402
+from core.infra.io.agent_default_reader import USER_DEFAULT_ROLES, system_default  # noqa: E402
 from core.infra.store import secret_env_store  # noqa: E402
 from core.infra.store.project_file_store import read_project, write_project  # noqa: E402
 from core.project.project import LlmSetting, TtsSetting  # noqa: E402
@@ -24,13 +25,16 @@ from core.service.process.edit.project_editor import (  # noqa: E402
     create_project_files,
     touch_modified,
 )
-from core.infra.io.agent_default_reader import USER_DEFAULT_ROLES, system_default  # noqa: E402
 from core.service.process.genai.generator_builder import (  # noqa: E402
     build_speech_generator,
     build_task_text_generator,
     build_text_generator,
 )
-from core.service.process.genai.llm_role import TASK_LLM_ROLES, LlmRole, llm_role_for_task  # noqa: E402
+from core.service.process.genai.llm_role import (  # noqa: E402
+    TASK_LLM_ROLES,
+    LlmRole,
+    llm_role_for_task,
+)
 
 
 @pytest.fixture

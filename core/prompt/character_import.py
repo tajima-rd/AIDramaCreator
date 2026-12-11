@@ -15,7 +15,14 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
-from core.genai.prompt import BulletInstruction, ForbiddenRule, MandatoryRule, Prompt, PromptComponent, Section, TextBlock
+from core.genai.prompt import (
+    BulletInstruction,
+    ForbiddenRule,
+    MandatoryRule,
+    Prompt,
+    PromptComponent,
+    Section,
+)
 from core.model.agent.base_agent import BaseAgent
 from core.model.drama import Character
 from core.model.drama.proposal import Proposal, ProposalCharacter

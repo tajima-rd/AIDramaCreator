@@ -30,9 +30,9 @@ from core.model.drama import CastBilling, Dramaturgy, VoiceGender
 from core.prompt.ai_build.casting import BILLING_LABELS, CastDraft
 from core.prompt.ai_build.characters import CharacterDraft, GroupDraft, RelationshipDraft
 from core.prompt.ai_build.common import BuildMode
+from core.prompt.ai_build.direction import DialogueDirectionDraft, bare_text, remove_unknown_tags
 from core.prompt.ai_build.proposal import ProposalReply
 from core.prompt.ai_build.scene_synopsis import SceneSynopsisReply
-from core.prompt.ai_build.direction import DialogueDirectionDraft, bare_text, remove_unknown_tags
 from core.prompt.ai_build.script import LineDraft
 from core.prompt.ai_build.synopsis import SynopsisReply, ordered_acts, ordered_scenes
 from core.service.process.genai.voice_catalog import matches_language

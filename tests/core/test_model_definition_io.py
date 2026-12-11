@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from core.infra.io.agent_default_reader import system_default
 from core.infra.io.model_definition_reader import (
     build_dramaturgy_from_yaml,
     build_model_definition_from_yaml,
@@ -22,7 +23,6 @@ from core.infra.io.model_definition_writer import (
     write_dramaturgy,
     write_split_dramaturgy,
 )
-from core.infra.io.agent_default_reader import system_default
 from core.model.agent import Actor, Scriptwriter
 from core.model.drama import (
     Dialogue,

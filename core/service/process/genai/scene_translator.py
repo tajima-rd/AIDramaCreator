@@ -11,10 +11,10 @@
 from typing import Optional
 
 from core.genai import Message, TextConfig
+from core.infra.io.language_list_reader import read_languages
 from core.model.drama import Dramaturgy, Scene
 from core.project.project import Project
 from core.prompt import scene_translation as prompts
-from core.infra.io.language_list_reader import read_languages
 from core.prompt.ai_build.direction import ordered_lines, remove_unknown_tags
 from core.service.process.edit import drama_draft_editor
 from core.service.process.genai.ai_builder import role_agent

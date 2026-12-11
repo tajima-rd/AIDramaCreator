@@ -10,9 +10,9 @@ import subprocess
 
 import pytest
 
+from core.gis.io.geopackage import decode_geometry, encode_geometry
 from core.infra.io.model_definition_reader import build_model_definition_from_yaml
 from core.infra.io.model_definition_writer import model_definition_to_yaml
-from core.gis.io.geopackage import decode_geometry, encode_geometry
 from core.model.drama import SiteFlowDirection
 from core.service.process.edit import drama_draft_editor as editor
 

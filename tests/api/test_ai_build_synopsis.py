@@ -11,7 +11,7 @@ AI Editorのあらすじの工程(Synopsis)の結合テスト。生成AIは偽�
 import pytest
 
 from core.prompt.ai_build.synopsis import ActSynopsisDraft, SynopsisReply
-from tests.api.test_ai_build import _action, _FakeGenerator, _messages, _send, fake  # noqa: F401  (fakeはfixture)
+from tests.api.test_ai_build import _action, _FakeGenerator, _messages, _send
 from tests.conftest import parse_yaml
 
 WORLD = """

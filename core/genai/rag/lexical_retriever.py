@@ -51,7 +51,7 @@ class LexicalRetriever(Retriever):
     def scores(self, query: str) -> list[float]:
         terms = [t for t in set(self.tokenizer.tokenize(query)) if t in self.idf]
         result = []
-        for counts, length in zip(self.term_counts, self.lengths):
+        for counts, length in zip(self.term_counts, self.lengths, strict=True):
             norm = self.k1 * (1 - self.b + self.b * length / self.average_length) if self.average_length else self.k1
             result.append(sum(self.idf[t] * counts[t] * (self.k1 + 1) / (counts[t] + norm) for t in terms if t in counts))
         return result

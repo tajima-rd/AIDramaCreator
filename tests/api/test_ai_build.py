@@ -20,7 +20,6 @@ import yaml
 from core.genai import Message
 from core.prompt.ai_build.common import EvidenceItem
 from core.prompt.ai_build.proposal import ProposalCharacterDraft, ProposalDraft, ProposalReply
-from core.service.process.genai import ai_builder
 from tests.conftest import parse_yaml
 
 MODEL = """
@@ -93,18 +92,6 @@ class _FakeGenerator:
         if isinstance(self.reply, Exception):
             raise self.reply
         return self.reply
-
-
-@pytest.fixture
-def fake(monkeypatch):
-    state = {"tasks": [], "generator": None}
-
-    def build(project, task_code, config=None):
-        state["tasks"].append(task_code)
-        return state["generator"]
-
-    monkeypatch.setattr(ai_builder, "build_task_text_generator", build)
-    return state
 
 
 @pytest.fixture

@@ -474,6 +474,17 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
     Saveまでidが無く、シーンから参照できないため。Saveの後は名前で引き直す)。参照は`{ref: key}`で書き、keyは書き出すたびに振り直されるので、
     編集の直前に下書きの中身を読み、場所のidをkeyに引き直す(サーバーの地図の読み出しは変えない)。
 
+### GUIの動作確認(2026-12-12)
+
+- **画面を直したら`tests/gui`(`.venv/bin/python -m pytest tests/gui`)を通す**。APIのテストは画面のJSを通らないので、画面だけの誤り
+  (2026-12-11〜12、AI EditorのCharacters系のタブで「characterKey is not defined」)を見逃した。
+- テストはサーバーをテストの中で起動し(実レジストリに触れない)、インストール済みのChromeをplaywrightで動かす。台詞・原稿・配役のある作品を
+  開き、Edit・Tools・Projectの主なパネルとタブ(Dramaturgy Editor・Character Editor・AI Editor・Location Editor・Report Editor・Reconcile・
+  Preferences)を順に開いて、捕まえていない例外(pageerror)とエラーの通知(showToastのerror)が無いことを確かめる。生成AIを呼ぶボタンは押さず、
+  外部への通信(地図のタイル等)は止める。パネル・タブを足したら、このテストにも足す。
+- 見た目は、環境変数`AIDC_GUI_SCREENSHOT_DIR`にフォルダを指定して走らせると、開いた画面ごとの写真(PNG)が残るので、それを見て確かめる
+  (1366×768。小さい画面は必要に応じて別に確かめる)。playwrightかChromeが無ければskipする。
+
 ### GUI実装上の落とし穴(QIDMから引き継いだもの)
 
 - **`[hidden]`属性のCSS競合**: `app.css`冒頭の`[hidden] { display: none !important; }`を削除しない
@@ -758,6 +769,8 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   - 画面は`static/report_editor_panel.js`(`<report-editor-panel>`の中に`<production-report-view>`)。ボタンを押した時点の入力を先に取ってから描き直す(描き直すと入力が消えるため)。
     **画面の基本情報はMarkdownの文字列でなく項目と内容の表で出す**(2026-12-12ユーザー指摘「Markdownだと見にくい」。APIの`basic`=`[{label, value}]`。
     行は出力と同じ`production_report_writer.basic_rows`。Markdownは出力の形であって、画面の表示には使わない)。
+    各章のCollected Facts(集めた事実)も同じく、APIは出力と同じブロックの並び(`facts`=`ProductionReportBlock`の一覧。段落・小見出し・
+    箇条書き・表)を返し、画面は表・箇条書きで出す(2026-12-12)。
     基本情報の固定項目の編集は、Basic Infoの見出しの横の歯車(2026-12-12ユーザー指摘。一覧の下より分かりやすい)。
     **表記は他の画面と同じく英語**(見出し・項目名・ボタン・状態。Report N・Draft/Finalized等。章を生成AIに書かせるチェックは、生成AIのアイコン+Draft。2026-12-12ユーザー指摘)。
     報告書の中身(基本情報の表の行・事実・章の文章・出力)は日本語のまま。段階・章の英語名は画面の対応表(`RP_STAGE_LABELS`・

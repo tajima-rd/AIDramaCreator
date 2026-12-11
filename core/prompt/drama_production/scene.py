@@ -76,7 +76,7 @@ def generate_transcript_prompt(character_map: list[list[str]], dialog: str) -> s
 
         Section(title="変換・演出ルール", children=[
             StepInstruction(steps=[
-                f"キャラクターのマッピング:\n   原稿の登場人物を、以下のように機械的に置き換えてください。\n" + "\n".join([f"   - {line}" for line in mapping_lines]),
+                "キャラクターのマッピング:\n   原稿の登場人物を、以下のように機械的に置き換えてください。\n" + "\n".join([f"   - {line}" for line in mapping_lines]),
                 "音声感情タグの挿入:\n   セリフ（transcript）の適切だと思う場所（文頭や文末、感情の変化点）に、以下のタグを必ず散りばめてください。\n   [amazed], [crying], [curious], [excited], [sighs], [gasp], [giggles], [laughs], [mischievously], [panicked], [sarcastic], [serious], [shouting], [tired], [trembling], [whispers], [very_fast], [very_slow]\n   ※1つのセリフに複数入れても構いません。",
                 "演出指示（directors_note / scene）の補完:\n   原稿のトーンやセリフの内容から読み取れる「場所・状況（context）」「動き（scene）」「話し方（style）」「速度（pace: Moderate/Fast/Slow）」を推測し、英語で具体的に記述してください。",
                 "順序（order）:\n   1 から始まる連番にしてください。"

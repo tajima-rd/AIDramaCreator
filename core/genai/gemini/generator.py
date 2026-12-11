@@ -10,7 +10,6 @@ from collections.abc import Callable
 from typing import Any, Optional, Union
 
 import requests
-
 from google import genai
 from google.genai import errors, types
 

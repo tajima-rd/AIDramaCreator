@@ -233,7 +233,7 @@ customElements.define(
         </div>
         <div class="field">
           <label for="rc_intent">Intent(意図。書かなくてもよい。原文のまま、すべての工程のエージェントに渡します)</label>
-          <textarea id="rc_intent" rows="4" placeholder="例: シーン3の口論をシーン5へ移した。シーン3は再会の場面にとどめる。">${escapeHtml(this.intent)}</textarea>
+          <textarea id="rc_intent" placeholder="例: シーン3の口論をシーン5へ移した。シーン3は再会の場面にとどめる。">${escapeHtml(this.intent)}</textarea>
         </div>
         <div class="panel-actions rc-actions">
           <button type="button" class="btn btn-primary" data-rc="start" ${unsaved ? "disabled" : ""}>${iconLabel("play", "Start")}</button>
@@ -250,10 +250,10 @@ customElements.define(
         ${this.directionStale.length ? `<p class="field-warning field-hint">演出付きの原稿が台詞と食い違うシーン: ${escapeHtml(this.directionStale.join("、"))}(DirectionタブでClear Directionしてから付け直してください)</p>` : ""}
         <p class="field-hint">なぜ変えたかを、変更の記録(制作報告書の「企画からの変更」の材料)に残します。必要に応じて直してから記録してください(1行に1項目)。</p>
         <div class="field"><label for="rc_log_title">Title</label><input type="text" id="rc_log_title" value="${escapeAttr("台本の手直しに合わせた遡り修正")}"></div>
-        <div class="field"><label for="rc_log_intent">Intent(なぜ変えたか)</label><textarea id="rc_log_intent" rows="3">${escapeHtml(this.intent)}</textarea></div>
-        <div class="field"><label for="rc_log_scenes">Scenes</label><textarea id="rc_log_scenes" rows="2">${lines(labels)}</textarea></div>
-        <div class="field"><label for="rc_log_changes">Changes(反映した内容)</label><textarea id="rc_log_changes" rows="4">${lines(changes)}</textarea></div>
-        <div class="field"><label for="rc_log_points">Changes from Proposal(企画書との食い違い)</label><textarea id="rc_log_points" rows="3">${lines(this.proposalPoints)}</textarea></div>
+        <div class="field"><label for="rc_log_intent">Intent(なぜ変えたか)</label><textarea id="rc_log_intent">${escapeHtml(this.intent)}</textarea></div>
+        <div class="field"><label for="rc_log_scenes">Scenes</label><textarea id="rc_log_scenes">${lines(labels)}</textarea></div>
+        <div class="field"><label for="rc_log_changes">Changes(反映した内容)</label><textarea id="rc_log_changes">${lines(changes)}</textarea></div>
+        <div class="field"><label for="rc_log_points">Changes from Proposal(企画書との食い違い)</label><textarea id="rc_log_points">${lines(this.proposalPoints)}</textarea></div>
         <div class="panel-actions rc-actions">
           <button type="button" class="btn btn-primary" data-rc="record" ${this.busy ? "disabled" : ""}>${iconLabel("logging", "Add to Change Log")}</button>
           <button type="button" class="btn" data-rc="restart" ${this.busy ? "disabled" : ""}>${iconLabel("reset", "Start Over")}</button>
@@ -267,7 +267,7 @@ customElements.define(
       const text = (path, label, value, current) => `
         <div class="field"><label>${escapeHtml(label)}</label>
           ${current !== undefined ? `<div class="rc-current"><span class="field-hint">Current:</span> ${escapeHtml(current || "(None)")}</div>` : ""}
-          <textarea rows="${Math.min(8, Math.max(2, Math.ceil((value || "").length / 60)))}" data-rc-field="${path}">${escapeHtml(value || "")}</textarea></div>`;
+          <textarea data-rc-field="${path}">${escapeHtml(value || "")}</textarea></div>`;
       const item = (path, title, inner) => `
         <div class="rc-item"><label class="rc-item-head"><input type="checkbox" data-rc-item="${path}" checked> <b>${escapeHtml(title)}</b></label>${inner}</div>`;
       const readOnly = (obj) =>

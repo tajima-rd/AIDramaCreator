@@ -13,8 +13,8 @@
 import pytest
 
 from core.prompt.character_import import (
-    CharacteristicSketch,
     CharacterConflictResponse,
+    CharacteristicSketch,
     CharacterSketch,
     FeatureSketch,
 )

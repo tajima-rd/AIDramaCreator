@@ -14,9 +14,14 @@ from pydantic import BaseModel, Field
 from core.genai.prompt import BulletInstruction, ForbiddenRule, MandatoryRule, Prompt, Section
 from core.model.agent.base_agent import BaseAgent
 from core.model.drama import Act, Dramaturgy, Scene
-from core.prompt.ai_build.common import COMMON_RULES, BuildMode, EvidenceItem
-from core.prompt.ai_build.synopsis import dramaturgy_background, location_lines, ordered_acts, ordered_scenes
 from core.prompt.agent_instruction import agent_task_sections
+from core.prompt.ai_build.common import COMMON_RULES, BuildMode, EvidenceItem
+from core.prompt.ai_build.synopsis import (
+    dramaturgy_background,
+    location_lines,
+    ordered_acts,
+    ordered_scenes,
+)
 
 TASK = "write_synopsis"
 

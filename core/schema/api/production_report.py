@@ -21,12 +21,25 @@ class ProductionReportListResult(BaseModel):
     stages: dict[str, str]  # 段階の識別子 → 表示名(New Reportの選択肢)
 
 
+class ProductionReportBlock(BaseModel):
+    """
+    報告書の事実の1つのまとまり(画面に表・箇条書きとして出す。出力のMarkdown・PDFと同じ並び)。
+    kind: p=段落(text)・note=小見出し(text)・ul=箇条書き(items)・table=表(headersとrows)。
+    """
+
+    kind: Literal["p", "note", "ul", "table"]
+    text: str = ""
+    items: list[str] = []
+    headers: list[str] = []
+    rows: list[list[str]] = []
+
+
 class ProductionReportSectionInfo(BaseModel):
     key: str
     title: str
     source: Literal["manual", "ai"]
     text: str
-    facts_markdown: str  # システムが集めた事実(表・一覧)のMarkdown
+    facts: list[ProductionReportBlock]  # システムが集めた事実(表・一覧)
 
 
 class ProductionReportBasicItem(BaseModel):

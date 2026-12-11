@@ -12,7 +12,7 @@ import pytest
 import yaml
 
 from core.prompt.ai_build.script import LineDraft, ScriptReply
-from tests.api.test_ai_build import _action, _FakeGenerator, _send, fake  # noqa: F401  (fakeはfixture)
+from tests.api.test_ai_build import _action, _FakeGenerator
 from tests.conftest import parse_yaml
 
 WORLD = """

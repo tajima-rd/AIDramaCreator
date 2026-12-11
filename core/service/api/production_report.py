@@ -7,12 +7,15 @@ core.service.process.genai.report_writer)と、基本情報の固定項目の公
 生成AIの呼び出しの失敗はそのほかの例外。
 """
 
+from typing import Any
+
 from core.infra.io import production_report_writer as writer
 from core.infra.store import production_report_store
 from core.infra.store.project_file_store import read_project
 from core.infra.store.project_registry_store import resolve_layout
 from core.schema import (
     ProductionReportBasicItem,
+    ProductionReportBlock,
     ProductionReportCreateRequest,
     ProductionReportDeleteResult,
     ProductionReportGenerateRequest,
@@ -28,6 +31,22 @@ from core.schema import (
 from core.schema.formats.production_report import STAGES, ProductionReport
 from core.service.process.edit import production_report_editor as editor
 from core.service.process.genai import report_writer
+
+
+def _cell(value: Any) -> str:
+    return "" if value is None else str(value)
+
+
+def _block_info(block: writer.Block) -> ProductionReportBlock:
+    """出力のブロック(production_report_writer)を、画面に出す形にする。"""
+    kind = block[0]
+    if kind == "ul":
+        return ProductionReportBlock(kind="ul", items=[_cell(i) for i in block[1]])
+    if kind == "table":
+        return ProductionReportBlock(
+            kind="table", headers=[_cell(h) for h in block[1]], rows=[[_cell(c) for c in row] for row in block[2]]
+        )
+    return ProductionReportBlock(kind=kind, text=_cell(block[1]))
 
 
 def _info(layout, report: ProductionReport) -> ProductionReportInfo:
@@ -50,7 +69,7 @@ def _info(layout, report: ProductionReport) -> ProductionReportInfo:
                 title=writer.section_title(s.key, report),
                 source=s.source,
                 text=s.text,
-                facts_markdown=writer.to_markdown(writer.fact_blocks(s.key, report)),
+                facts=[_block_info(b) for b in writer.fact_blocks(s.key, report)],
             )
             for s in report.sections
         ],

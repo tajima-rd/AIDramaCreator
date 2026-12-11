@@ -13,7 +13,7 @@ import pytest
 import yaml
 
 from core.prompt.ai_build.direction import DialogueDirectionDraft, DirectionReply
-from tests.api.test_ai_build import _action, _FakeGenerator, fake  # noqa: F401  (fakeはfixture)
+from tests.api.test_ai_build import _action, _FakeGenerator
 from tests.conftest import parse_yaml
 
 WORLD = """

@@ -30,17 +30,18 @@ LANGUAGE_INSTRUCTIONS = [
     "Do not answer the queries.",
 ]
 
-# 生成AIは作業の依頼(「Featureを提案して」)を話題と取り違え、"feature proposal guidelines"のような
-# 資料と関係の無い検索語を作った(2026-09-29、Gemma 4)。それが資料の必要な表を文脈から押し出したため、
-# 作業の言葉を話題にしないこと・話題が無ければ返さないことを明示し、今探しているものを手がかりに渡す
+# 生成AIは作業の依頼(「〜を提案して」)を話題と取り違え、資料と関係の無い検索語を作った(2026-09-29、QIDMのGemma 4)。
+# それが資料の必要な箇所を文脈から押し出したため、作業の言葉・作っている作品の部分の名前を話題にしないこと・
+# 話題が無ければ返さないことを明示し、今探しているものを手がかりに渡す(2026-12-12、AIDCの作品作りの言葉に直した)
 SEARCH_TERMS_INSTRUCTIONS = [
-    "You receive a user's message to an assistant that builds a model from reference documents, what the "
-    "assistant is looking for in the documents in the current step, and a list of languages of the documents.",
-    "Requests about the assistant's work (for example to propose, check or revise something) and the names of "
-    "the parts of the model being built (for example Domain, Feature, Factor) are not topics of the documents. "
-    "Never write queries about them.",
-    "Find the topics of the documents that the message refers to (things, conditions, groups, measurements, "
-    "periods, tables). Combine them with what is being looked for in the current step.",
+    "You receive a user's message to an assistant that helps create an audio drama from reference documents, "
+    "what the assistant is looking for in the documents in the current step, and a list of languages of the documents.",
+    "Requests about the assistant's work (for example to propose, draft, check or revise something) and the names "
+    "of the parts of the drama being made (for example proposal, character, relationship, act, scene, synopsis, "
+    "script, line, cast, voice, direction, translation) are not topics of the documents. Never write queries about them.",
+    "Find the topics of the documents that the message refers to (places, sights, facilities, routes, history, "
+    "events, people, customs, local products, seasons, periods, numbers in tables). Combine them with what is "
+    "being looked for in the current step.",
     "For each language, write one to three short search queries in that language, using the terms a document "
     "in that language would use, not a literal translation. If the message refers to no topic of the "
     "documents, return no queries.",

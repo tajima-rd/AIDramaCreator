@@ -74,6 +74,6 @@
 - [ ] AI Editorの工程を足す(効果音・環境音・BGM等。モデルの属性から)
 - [x] 企画書のYAMLの読み込み(ProposalタブのImport from YAML。フォームに入れ、Saveで下書きへ。2026-10-01)
 - [ ] GUI: 準備の5項目(future_design.md「GUIで扱う制作の準備」)
-- [ ] GUIの検証の手順(QIDMの`.claude/skills/qidm-browser-verify/`を持ち込むか)
+- [x] GUIの検証の手順(`tests/gui`。playwrightとChromeで主なパネルとタブを開き、JSのエラーが無いことを確かめる。2026-12-12)
 - [ ] CLIの要否、`main.py`の扱い(保留)
 - [ ] 対話方式の制作(保留。パッケージの移行が終わってから)

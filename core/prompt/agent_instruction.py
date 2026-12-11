@@ -7,7 +7,14 @@
 
 from typing import Optional
 
-from core.genai.prompt import BulletInstruction, ForbiddenRule, MandatoryRule, PromptComponent, Section, TextBlock
+from core.genai.prompt import (
+    BulletInstruction,
+    ForbiddenRule,
+    MandatoryRule,
+    PromptComponent,
+    Section,
+    TextBlock,
+)
 from core.model.agent.agent_task import AgentTask
 from core.model.agent.base_agent import BaseAgent
 

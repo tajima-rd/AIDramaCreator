@@ -17,9 +17,8 @@ import pytest
 from core.genai import EmbeddingConfig, create_embedding_generator
 from core.genai.factory import EMBEDDING_CLIENTS, list_models
 from core.genai.gemini import model_lister
-from core.genai.openai_compatible import OpenAiCompatibleEmbeddingGenerator
+from core.genai.openai_compatible import OpenAiCompatibleEmbeddingGenerator, server_inspector
 from core.genai.openai_compatible import generator as openai_compatible_generator
-from core.genai.openai_compatible import server_inspector
 
 
 @pytest.fixture

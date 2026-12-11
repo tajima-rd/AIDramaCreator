@@ -9,13 +9,13 @@ from pathlib import Path
 
 import pytest
 
+from core.infra.io.agent_default_reader import system_default
 from core.infra.io.model_definition_reader import (
     build_model_definition_from_yaml,
     read_model_definition,
 )
 from core.infra.io.model_definition_writer import model_definition_to_yaml
 from core.infra.store.drama_version_store import DraftNotFoundError
-from core.infra.io.agent_default_reader import system_default
 from core.model.drama import Dialogue, SoundEffect
 from core.service.process.edit import drama_draft_editor as editor
 from core.service.process.edit.drama_draft_editor import DraftConflictError

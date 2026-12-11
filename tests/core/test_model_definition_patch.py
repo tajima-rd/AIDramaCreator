@@ -7,8 +7,8 @@ docs/database_design.md「部分YAMLの重ね合わせ」の規則ごと。tmp_p
 import pytest
 import yaml
 
-from core.infra.io.model_definition_patch import patch_spec
 from core.infra.io.agent_default_reader import system_default
+from core.infra.io.model_definition_patch import patch_spec
 from core.service.process.edit import drama_draft_editor as editor
 from tests.core.test_drama_draft_editor import PROJECT_MODEL
 

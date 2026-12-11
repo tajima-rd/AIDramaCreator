@@ -18,12 +18,7 @@ from core.prompt.ai_build.characters import (
     RelationshipDraft,
     RelationshipsReply,
 )
-from tests.api.test_ai_build import (
-    _action,
-    _FakeGenerator,
-    _send,
-    fake,
-)  # noqa: F401  (fakeはfixture)
+from tests.api.test_ai_build import _action, _FakeGenerator, _send
 from tests.conftest import parse_yaml
 
 WORLD = """

@@ -10,7 +10,7 @@ AI Editorのシーンのあらすじの工程(Scenes)の結合テスト。生成
 import pytest
 
 from core.prompt.ai_build.scene_synopsis import SceneSynopsisDraft, SceneSynopsisReply
-from tests.api.test_ai_build import _action, _FakeGenerator, _send, fake  # noqa: F401  (fakeはfixture)
+from tests.api.test_ai_build import _action, _FakeGenerator, _send
 from tests.conftest import parse_yaml
 
 WORLD = """

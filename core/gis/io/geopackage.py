@@ -153,7 +153,7 @@ def read_feature_tables(path: str) -> dict[str, list[Feature]]:
             select = ", ".join(_quote(c) for c in [geometry_column, *columns])
             features = []
             for row in conn.execute(f"SELECT {select} FROM {_quote(table)} ORDER BY rowid"):
-                features.append((decode_geometry(row[0]), dict(zip(columns, row[1:]))))
+                features.append((decode_geometry(row[0]), dict(zip(columns, row[1:], strict=True))))
             result[table] = features
         return result
     finally:

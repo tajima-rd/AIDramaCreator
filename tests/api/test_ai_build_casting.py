@@ -14,7 +14,7 @@ import pytest
 from core.genai import VoiceInfo
 from core.prompt.ai_build.casting import CastDraft, CastingReply
 from core.service.process.genai import voice_catalog
-from tests.api.test_ai_build import _action, _FakeGenerator, _send, fake  # noqa: F401  (fakeはfixture)
+from tests.api.test_ai_build import _action, _FakeGenerator, _send
 from tests.conftest import parse_yaml
 
 WORLD = """

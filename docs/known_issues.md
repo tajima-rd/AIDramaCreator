@@ -35,8 +35,3 @@
 - `core/prompt/drama_production/sound.py`が`core/schema/formats/_legacy_drama.py`(`Transcript`)をimportしている。`prompt`は
   `genai.prompt`と`model`だけを使う決まり([architecture.md](architecture.md) 1.1)に反する。旧モデルを削除するときに解消する。
 - `main.py`は、`system_instruction`と`TextConfig`(思考の深さ・temperature等)を直書きしている(接続先は`<root_dir>/project.yaml`の`genai`)。
-- `core/prompt/reference_search.py`の「発言から検索語を作る」指示(`SEARCH_TERMS_INSTRUCTIONS`)は、QIDMのモデル作成
-  (Domain・Feature・Factor)向けの文面のまま。使うのは対話方式の制作から(まだ使っていない)。
-- ruffの指摘が55件ある(`ruff check core api tests main.py scripts`、2026-12-12)。内訳: `F811`24件(テストがfixture`fake`等をimportして
-  引数で受ける形。実害は無い)・`I001`22件(importの並び。`--fix`で直る)・旧`lib/`から移したコード(`_legacy_drama.py`の`List`・同名のproperty)・
-  未使用のimport(`core/prompt/character_import.py`の`TextBlock`等)・QIDMにも元からあるもの(`B905`・`F541`・`UP042`)。

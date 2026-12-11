@@ -17,7 +17,7 @@ history[-1].updated_atから分かるため、別途「最終更新日時」フ�
 持たない。
 """
 
-from enum import Enum
+from enum import StrEnum
 from typing import Any, Optional
 
 from pydantic import BaseModel
@@ -28,7 +28,7 @@ class DatasetSourceRef(BaseModel):
     id: str
 
 
-class DatasetProvenanceProcess(str, Enum):
+class DatasetProvenanceProcess(StrEnum):
     """provenance.processの値。このDatasetがどういう機構でシステムに
     入ったか(だけ)を表す2値。「どんな種類のデータか」はDatasetInfo.
     dataset_category(DatasetCategory)側が持つ、完全に別軸の分類であり、
@@ -38,7 +38,7 @@ class DatasetProvenanceProcess(str, Enum):
     SYSTEM_DERIVED = "system_derived"  # 内部処理が自動生成した
 
 
-class DatasetCategory(str, Enum):
+class DatasetCategory(StrEnum):
     """DatasetInfo.dataset_categoryの値。このDatasetがどんな種類のデータかを
     表す分類で、処理が「自分が受け付けるのはこの種類のDatasetだけ」と絞り込むために使う想定。
     UNSPECIFIEDは分類しない(できない)場合の既定値。REFERENCEは参考資料(PDF・DOCX・XLSX等)で、

@@ -41,6 +41,23 @@ const RP_PROFILE_FIELDS = [
 const rpStageLabel = (key, fallback) => RP_STAGE_LABELS[key] || fallback || key;
 const rpStatusLabel = (status) => (status === "issued" ? "Finalized" : "Draft");
 
+// 集めた事実(ProductionReportBlockの並び)を、表・箇条書きのHTMLにする(Markdownの文字列では出さない)
+function rpFactsHtml(blocks) {
+  if (!blocks.length) return `<p class="field-hint">(集めた事実はありません)</p>`;
+  return blocks
+    .map((b) => {
+      if (b.kind === "note") return `<div class="rp-fact-note">${escapeHtml(b.text)}</div>`;
+      if (b.kind === "ul") return `<ul class="rp-fact-list">${b.items.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</ul>`;
+      if (b.kind === "table") {
+        const head = b.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("");
+        const rows = b.rows.map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join("")}</tr>`).join("");
+        return `<table class="rp-fact-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+      }
+      return `<p class="rp-fact-text">${escapeHtml(b.text)}</p>`;
+    })
+    .join("");
+}
+
 customElements.define(
   "production-report-view",
   class extends HTMLElement {
@@ -221,8 +238,8 @@ customElements.define(
               <span class="field-hint">${escapeHtml(s.title)}</span></h3>
             <label class="rp-ai" title="チェックした章は、Draft Checkedで生成AI(Researcher)に書かせます"><input type="checkbox" data-ai="${s.key}" ${s.source === "ai" ? "checked" : ""} ${lock}> ${iconSvg("ai_single")} Draft</label>
           </div>
-          <textarea rows="5" data-text="${s.key}" ${lock} placeholder="${draft ? "この章の文章(自分で書くか、チェックして生成AIに書かせる)。無ければ事実の表だけを載せます" : ""}">${escapeHtml(s.text)}</textarea>
-          <details class="rp-facts"><summary>Collected Facts <span class="field-hint">報告書に載る表・一覧</span></summary><pre>${escapeHtml(s.facts_markdown)}</pre></details>
+          <div class="field"><textarea class="prose" data-text="${s.key}" ${lock} placeholder="${draft ? "この章の文章(自分で書くか、チェックして生成AIに書かせる)。無ければ事実の表だけを載せます" : ""}">${escapeHtml(s.text)}</textarea></div>
+          <details class="rp-facts"><summary>Collected Facts <span class="field-hint">報告書に載る表・一覧</span></summary><div class="rp-facts-body">${rpFactsHtml(s.facts)}</div></details>
         </div>`
         )
         .join("");
@@ -250,7 +267,7 @@ ${draft ? "" : `<div class="field-hint">発行済みの報告書は、発行し�
         ${sections}
         <div class="rp-section">
           <h3 class="panel-section-title">Consultation Items <span class="field-hint">行政側への確認・協議事項</span></h3>
-          <textarea rows="4" id="rp_consultation" ${lock} placeholder="1行に1項目。無ければこの章は報告書から省きます">${escapeHtml(r.consultation.join("\n"))}</textarea>
+          <div class="field"><textarea class="prose" id="rp_consultation" ${lock} placeholder="1行に1項目。無ければこの章は報告書から省きます">${escapeHtml(r.consultation.join("\n"))}</textarea></div>
         </div>
         <div class="panel-actions panel-actions--sticky rp-actions">
           ${draft ? `<button type="button" class="btn btn-primary" data-rp="save" ${lock}>${iconLabel("save", "Save")}</button>
@@ -371,10 +388,10 @@ ${draft ? "" : `<div class="field-hint">発行済みの報告書は、発行し�
           <div class="rp-section-head"><b>${escapeHtml(e.created_at.slice(0, 10))}</b>
             <span class="field-hint">${e.source === "reconcile" ? "Reconcile(遡り修正)" : "Manual(手で記録)"}</span></div>
           <div class="field"><label>Title</label><input type="text" data-f="title" value="${escapeAttr(e.title)}"></div>
-          <div class="field"><label>Intent(なぜ変えたか)</label><textarea rows="2" data-f="intent">${escapeHtml(e.intent)}</textarea></div>
-          <div class="field"><label>Scenes(1行に1項目)</label><textarea rows="2" data-f="scenes">${lines(e.scenes)}</textarea></div>
-          <div class="field"><label>Changes(何を変えたか。1行に1項目)</label><textarea rows="2" data-f="changes">${lines(e.changes)}</textarea></div>
-          <div class="field"><label>Changes from Proposal(企画書との違い。1行に1項目)</label><textarea rows="2" data-f="proposal_points">${lines(e.proposal_points)}</textarea></div>
+          <div class="field"><label>Intent(なぜ変えたか)</label><textarea data-f="intent">${escapeHtml(e.intent)}</textarea></div>
+          <div class="field"><label>Scenes(1行に1項目)</label><textarea data-f="scenes">${lines(e.scenes)}</textarea></div>
+          <div class="field"><label>Changes(何を変えたか。1行に1項目)</label><textarea data-f="changes">${lines(e.changes)}</textarea></div>
+          <div class="field"><label>Changes from Proposal(企画書との違い。1行に1項目)</label><textarea data-f="proposal_points">${lines(e.proposal_points)}</textarea></div>
           <div class="panel-actions rp-actions">
             <button type="button" class="btn btn-primary" data-log-save="${escapeAttr(e.id)}">${iconLabel("save", "Save")}</button>
             <button type="button" class="btn" data-log-delete="${escapeAttr(e.id)}">${iconLabel("delete", "Delete")}</button>
@@ -426,9 +443,9 @@ ${draft ? "" : `<div class="field-hint">発行済みの報告書は、発行し�
         title: "Add Change Log Entry",
         bodyHtml:
           textField("rp_l_title", "Title") +
-          `<div class="field"><label for="rp_l_intent">Intent(なぜ変えたか)</label><textarea id="rp_l_intent" rows="3"></textarea></div>
-           <div class="field"><label for="rp_l_changes">Changes(何を変えたか。1行に1項目)</label><textarea id="rp_l_changes" rows="3"></textarea></div>
-           <div class="field"><label for="rp_l_points">Changes from Proposal(企画書との違い。1行に1項目)</label><textarea id="rp_l_points" rows="2"></textarea></div>
+          `<div class="field"><label for="rp_l_intent">Intent(なぜ変えたか)</label><textarea id="rp_l_intent"></textarea></div>
+           <div class="field"><label for="rp_l_changes">Changes(何を変えたか。1行に1項目)</label><textarea id="rp_l_changes"></textarea></div>
+           <div class="field"><label for="rp_l_points">Changes from Proposal(企画書との違い。1行に1項目)</label><textarea id="rp_l_points"></textarea></div>
            <div class="field-error" id="err_rp_l_title"></div>`,
         buttons: [
           { label: "Cancel", onClick: closeModal },

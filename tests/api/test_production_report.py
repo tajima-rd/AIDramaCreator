@@ -90,7 +90,10 @@ def test_create_collects_facts_from_confirmed_model(client, ctx):
     assert not fields["企画意図"]["changed"]
     assert report["facts"]["consistency"]["changes"][0]["intent"] == "周遊の目的をはっきりさせるため"
     assert [s["key"] for s in report["sections"]] == ["overview", "progress", "consistency", "diff"]
-    assert "前回の報告書はありません" in report["sections"][3]["facts_markdown"]
+    diff_facts = report["sections"][3]["facts"]  # 画面に出す事実は、Markdownではなく表・箇条書きの形
+    assert diff_facts[0]["kind"] == "ul" and "前回の報告書はありません" in diff_facts[0]["items"][0]
+    progress_table = report["sections"][1]["facts"][0]
+    assert progress_table["kind"] == "table" and progress_table["headers"] == ["工程", "状況", "割合"]
     assert _create(client, ctx).status_code == 400  # 下書きは1つだけ
 
 

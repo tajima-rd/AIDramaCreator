@@ -1601,7 +1601,7 @@ customElements.define(
         const actor = this.actorOf(cast);
         const item = document.createElement("div");
         item.className = "panel-master-item" + (cast.id === this.selectedCastId ? " selected" : "");
-        const facts = [cast.billing ? billingLabel[cast.billing] : null, actor && actor.voice_name ? `声: ${actor.voice_name}` : "声: 未定"];
+        const facts = [cast.billing ? billingLabel[cast.billing] : null, actor && actor.voice_name ? `Voice: ${actor.voice_name}` : "Voice: Not Set"];
         item.innerHTML =
           `<div class="item-alias">${escapeHtml(this.characterName(cast.character.ref))}</div>` +
           `<div class="item-name">${escapeHtml(facts.filter(Boolean).join(" · "))}</div>`;
