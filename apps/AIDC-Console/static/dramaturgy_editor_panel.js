@@ -9,20 +9,21 @@
  *
  * タブ: Properties(題・あらすじ・言語)・Proposal(企画書。作品の初期シードで、題・あらすじ・登場人物は作品と共有しない)・
  * Agents(作品作りに参加するエージェント。役割・性格づけ・厳守事項・禁止事項・タスクの文面を書き換える。足りない職能は
- * タブを開いたときにプロジェクトのユーザー既定から読み込む。Reset to Defaultはユーザー既定に戻し、空にした項目はシステム既定になる。
- * Save as User Default・Restore System Defaultでプロジェクトのユーザー既定を書き換える。Actorは出さない)・
+ * タブを開いたときにプロジェクトのユーザー既定から読み込む。Reset to User Defaultはユーザー既定に戻し、空にした項目はシステム既定になる。
+ * Save as User Default・Reset to System Defaultでプロジェクトのユーザー既定を書き換える。Actorは出さない)・
  * Casts(配役。人物ごとの役の重さ(主役・脇役・端役)・演じ方・声の条件と、演者(Actor)の声。声の一覧は音声合成の提供元から取る)・
  * Locations(作品で使う場所(Location)と、場所の間の移動(SiteFlow)。場所の実体はプロジェクトにあり、作品は参照で持つ。
- * Import Mapで地図(KML・KMZ・GeoPackage)を取り込み、Generate Scenesで、シーンの無い場所からシーンを機械的に作る)・Acts(幕の一覧と詳細。追加・削除)・
- * Scenes(すべての幕のシーンの一覧と詳細。追加・削除。詳細はPlot(題・あらすじ・場所)・Script(台詞の行の編集。+で上に行を挿入。台詞を消すと
- * その行の原稿も消す)・Direction(演出付きの原稿。Build with AIのDirectionと同じ)・Translation(言語を選び、原稿のその言語の訳文を編集。訳文は言語ごとにいくつでも持てる。Translateで生成AIが訳した文を欄に入れ、
+ * Import Mapで地図(KML・KMZ・GeoPackage)を取り込み、Make Scenesで、シーンの無い場所からシーンを機械的に作る)・Acts(幕の一覧と詳細。追加・削除)・
+ * Scenes(すべての幕のシーンの一覧と詳細。一覧はその中でスクロールし、下にAdd Scene・Move Up・Move Down(幕の中で1つずつ)。
+ * 挿入(Add Sceneで幕と位置を選ぶ。後ろのシーンのorderをずらす)・削除・Move To(詳細のPlotのOrder。幕をまたげる)。詳細はPlot(題・あらすじ・場所)・Script(台詞の行の編集。+で上に行を挿入。台詞を消すと
+ * その行の原稿も消す)・Direction(演出付きの原稿。AI EditorのDirectionと同じ)・Translation(言語を選び、原稿のその言語の訳文を編集。訳文は言語ごとにいくつでも持てる。Translateで生成AIが訳した文を欄に入れ、
  * 確かめて直してからSave))・Recording(言語を選び、演出付きの原稿からシーンごとの音声を作る。
  * Record Allは作れるシーンを順に作る。音声はプロジェクトのrecordings/に置き、生成し直すと上書き)。幕・シーンのorderは0から連番で、削除したら残りを詰める。
  *
- * 埋め込み(loadEmbedded): Build with AIの右側で、決まったタブだけを出す(ヘッダー・タブは隠し、編集用の下書きは埋め込む側の
+ * 埋め込み(loadEmbedded): AI Editorの右側で、決まったタブだけを出す(ヘッダー・タブは隠し、編集用の下書きは埋め込む側の
  * EditorDraftを共有する)。下書きを読み直したら"dramaturgy-editor-edited"を出す(埋め込む側がSave Versionの表示を直すため)。
  * 埋め込み専用のタブSynopsis(作品全体のあらすじと、幕ごとの題・あらすじをまとめて直す。幕の追加・削除はActsタブ)と
- * scene_synopsis(すべてのシーンの題・あらすじをまとめて直す。場所の変更・シーンの追加・削除はScenesタブ)と、
+ * scene_synopsis(すべてのシーンの題・あらすじをまとめて直す。上の欄で幕と位置を選んでシーンを挿入できる。場所の変更・シーンの削除はScenesタブ)と、
  * script(埋め込む側が選んだシーン(loadEmbeddedのsceneId)の台詞。話者は配役から選ぶ。行の追加・挿入・削除)と、
  * direction(選んだシーンの演出付きの原稿。台詞ごとに音声にする文・ト書き・演出・訳文。Clear Directionで原稿を消す)もある。
  */
@@ -59,6 +60,203 @@ function wktKind(wkt) {
   return m ? m[1].toUpperCase() : null;
 }
 
+// 場所(下書きの対応表。keyを持つ)を、移動(SiteFlow)を辿った順に並べる。移動の向き(direction)に従い(未設定はforward)、入ってくる移動が無く
+// 出ていく移動がある場所から深さ優先で辿る(分岐は移動の並びの順)。辿れなかった場所(環の中だけにあるもの)はそこから
+// 辿り直し、どの移動にもつながらない場所は末尾に置く(どちらも場所の並びの順)。Make Scenesと地図の画面の一括追加が使う。
+function siteFlowOrderedLocations(locations, flows) {
+  const keys = new Set(locations.map((l) => l.key));
+  const next = new Map(locations.map((l) => [l.key, []]));
+  const incoming = new Set();
+  const link = (from, to) => {
+    if (!keys.has(from) || !keys.has(to)) return;
+    next.get(from).push(to);
+    incoming.add(to);
+  };
+  for (const flow of flows) {
+    const origin = flow.origin.ref;
+    const destination = flow.destination.ref;
+    if (flow.direction === "backward") link(destination, origin);
+    else if (flow.direction === "both") {
+      link(origin, destination);
+      link(destination, origin);
+    } else link(origin, destination);
+  }
+  const ordered = [];
+  const visited = new Set();
+  const visit = (key) => {
+    if (visited.has(key)) return;
+    visited.add(key);
+    ordered.push(key);
+    for (const to of next.get(key)) visit(to);
+  };
+  const linked = (key) => incoming.has(key) || next.get(key).length > 0;
+  for (const l of locations) if (!incoming.has(l.key) && linked(l.key)) visit(l.key);
+  for (const l of locations) if (linked(l.key)) visit(l.key);
+  for (const l of locations) visit(l.key);
+  const byKey = new Map(locations.map((l) => [l.key, l]));
+  return ordered.map((key) => byKey.get(key));
+}
+
+// 幕のシーンを、orderの順に
+function orderedScenes(act) {
+  return [...((act && act.scenes) || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+}
+
+// 幕の中でシーンを入れる位置の選択肢([位置, 表示])。位置は、並びの中でシーンが入る添字(0=先頭、シーンの数=末尾)。
+// excludeSceneIdを渡すと、そのシーン(動かすシーン)を除いた並びでの位置にする(表示のScene nは今の番号のまま)
+function sceneInsertPositions(act, excludeSceneId = null) {
+  const others = orderedScenes(act)
+    .map((s, i) => ({ s, number: i + 1 }))
+    .filter(({ s }) => s.id !== excludeSceneId);
+  return [[0, "先頭"], ...others.map(({ s, number }, i) => [i + 1, `Scene ${number}${s.title ? `「${s.title}」` : ""}の後`])];
+}
+
+// 幕の表示名(Act n 題)
+function sceneActLabel(act) {
+  return `Act ${(act.order ?? 0) + 1}${act.title ? ` ${act.title}` : ""}`;
+}
+
+// 幕と挿入の位置の選択欄(#<prefix>_act・#<prefix>_positionのselect)を埋める。幕を変えると位置の選択肢を作り直す(既定は末尾)。
+// actsは作品の幕(orderの順)、act・indexは既定の幕と位置。戻り値は、選んでいる幕と位置を返す関数({act, index})。
+// excludeSceneIdは、動かすシーン(Move To。位置はそのシーンを除いた並びで数える)。
+// Dramaturgy EditorのScenesタブ・AI EditorのScenes・地図の画面が使う
+function wireSceneInsertFields(container, prefix, acts, act, index, excludeSceneId = null) {
+  const actSelect = container.querySelector(`#${prefix}_act`);
+  const positionSelect = container.querySelector(`#${prefix}_position`);
+  actSelect.innerHTML = acts
+    .map((a) => `<option value="${escapeAttr(a.id)}" ${act && a.id === act.id ? "selected" : ""}>${escapeHtml(sceneActLabel(a))}</option>`)
+    .join("");
+  const selectedAct = () => acts.find((a) => a.id === actSelect.value) || acts[acts.length - 1];
+  const fill = (at) => {
+    const positions = sceneInsertPositions(selectedAct(), excludeSceneId);
+    const chosen = Math.min(at, positions.length - 1);
+    positionSelect.innerHTML = positions
+      .map(([i, label]) => `<option value="${i}" ${i === chosen ? "selected" : ""}>${escapeHtml(label)}</option>`)
+      .join("");
+  };
+  fill(index);
+  actSelect.addEventListener("change", () => fill(Infinity));
+  return () => ({ act: selectedAct(), index: Number(positionSelect.value) });
+}
+
+// シーン(sceneId)を、幕targetActIdの並びの位置index(そのシーンを除いた並びでの添字)へ動かす部分YAML(acts[]の一覧)と、
+// 動かした後のorder。actsは作品の幕(下書きの対応表。シーンの中身を含む)。同じ幕なら後ろのシーンのorderを付け直すだけ。
+// 幕をまたぐときは、元の幕から消し、移す先の幕へ同じidで中身ごと足す(台詞・演出付きの原稿・訳文も一緒に動く)。
+// どちらの幕もorderを0からの連番に詰め直す。位置が変わらなければnull
+function sceneMovePatch(acts, sceneId, targetActId, index) {
+  const source = acts.find((a) => (a.scenes || []).some((s) => s.id === sceneId));
+  const target = acts.find((a) => a.id === targetActId);
+  if (!source || !target) return null;
+  const scene = source.scenes.find((s) => s.id === sceneId);
+  const renumber = (scenes) =>
+    scenes.flatMap((s, i) => ((s.order ?? 0) !== i ? [{ id: s.id, order: i }] : []));
+  const others = orderedScenes(target).filter((s) => s.id !== sceneId);
+  const at = Math.max(0, Math.min(Number(index) || 0, others.length));
+  if (source.id === target.id) {
+    const now = orderedScenes(source).findIndex((s) => s.id === sceneId);
+    if (now === at) return null;
+    const moved = [...others.slice(0, at), scene, ...others.slice(at)];
+    return { acts: [{ id: source.id, scenes: renumber(moved) }], order: at };
+  }
+  const copy = { ...structuredClone(scene), order: at };
+  const remaining = orderedScenes(source).filter((s) => s.id !== sceneId);
+  const after = [...others.slice(0, at), copy, ...others.slice(at)];
+  return {
+    acts: [
+      { id: source.id, scenes: [{ id: sceneId, delete: true }, ...renumber(remaining)] },
+      {
+        id: target.id,
+        scenes: [copy, ...after.flatMap((s, i) => (s === copy || (s.order ?? 0) === i ? [] : [{ id: s.id, order: i }]))],
+      },
+    ],
+    order: at,
+  };
+}
+
+// シーンの一覧の下に置く、Move Up・Move Downのボタン(幕の中で1つずつ動かす。幕の境目で止まる)。
+// シーンを選んでいなければ(act・sceneがnull)押せない。Dramaturgy EditorのScenesタブと地図の画面が使う
+function sceneMoveButtonsHtml(prefix, act, scene) {
+  const scenes = act ? orderedScenes(act) : [];
+  const at = scene ? scenes.findIndex((s) => s.id === scene.id) : -1;
+  const hint = "選んだシーンを幕の中で1つずつ動かします(幕の境目で止まります。幕をまたぐときはシーンの詳細のMove To)";
+  return `
+    <button type="button" class="btn btn-icon" id="${prefix}_move_up" title="${escapeAttr(`Move Up: ${hint}`)}" aria-label="Move Up" ${at > 0 ? "" : "disabled"}>${iconSvg("move_up")}</button>
+    <button type="button" class="btn btn-icon" id="${prefix}_move_down" title="${escapeAttr(`Move Down: ${hint}`)}" aria-label="Move Down" ${at >= 0 && at < scenes.length - 1 ? "" : "disabled"}>${iconSvg("move_down")}</button>`;
+}
+
+// Move Up・Move Downの操作をつなぐ。move(actId, index)は、そのシーンを除いた並びでの位置へ動かす処理
+function wireSceneMoveButtons(container, prefix, act, scene, move) {
+  const at = orderedScenes(act).findIndex((s) => s.id === scene.id);
+  for (const [id, index] of [["move_up", at - 1], ["move_down", at + 1]]) {
+    const el = container.querySelector(`#${prefix}_${id}`);
+    el.addEventListener("click", async () => {
+      el.disabled = true;
+      try {
+        await move(act.id, index);
+      } finally {
+        if (el.isConnected) el.disabled = false;
+      }
+    });
+  }
+}
+
+// シーンの詳細のOrderの欄(Move To。Act・Positionを選んで動かす。幕をまたげる)。prefixは要素のidの頭
+function sceneOrderSectionHtml(prefix) {
+  return `
+    <div class="panel-section-title">Order</div>
+    <div class="panel-form">
+      <div class="field-hint">選んだ幕・位置へシーンを動かします(幕をまたげます)。1つずつ動かすときは、一覧の下のMove Up・Move Downを使ってください。
+        台詞・演出はシーンと一緒に動きます。</div>
+      <div class="field"><label for="${prefix}_move_act">Act</label><select id="${prefix}_move_act"></select></div>
+      <div class="field"><label for="${prefix}_move_position">Position</label><select id="${prefix}_move_position"></select></div>
+      <div class="panel-actions"><button type="button" class="btn" id="${prefix}_move_to">${iconLabel("move_to", "Move To")}</button></div>
+    </div>`;
+}
+
+// Orderの欄の操作をつなぐ。move(actId, index)は、そのシーンを除いた並びでの位置へ動かす処理
+function wireSceneOrderSection(container, prefix, acts, act, scene, move) {
+  const at = orderedScenes(act).findIndex((s) => s.id === scene.id);
+  const position = wireSceneInsertFields(container, `${prefix}_move`, acts, act, at, scene.id);
+  const el = container.querySelector(`#${prefix}_move_to`);
+  el.addEventListener("click", async () => {
+    el.disabled = true;
+    try {
+      const { act: target, index } = position();
+      await move(target.id, index);
+    } finally {
+      if (el.isConnected) el.disabled = false;
+    }
+  });
+}
+
+// 幕actからシーン(sceneId)を消す部分YAML(acts[]の1要素)。同じ幕の残りのシーンのorderを0から詰め直す(1回の直接編集で)。
+// 台詞・演出付きの原稿はシーンの中にあるので、一緒に消える。Dramaturgy EditorのScenesタブと地図の画面が使う
+function sceneDeletePatch(act, sceneId) {
+  const patchScenes = [{ id: sceneId, delete: true }];
+  orderedScenes(act)
+    .filter((s) => s.id !== sceneId)
+    .forEach((s, i) => {
+      if ((s.order ?? 0) !== i) patchScenes.push({ id: s.id, order: i });
+    });
+  return { id: act.id, scenes: patchScenes };
+}
+
+// 幕actの並びの位置indexにシーンを挿入する部分YAML(acts[]の1要素)と、新しいシーンのorder。
+// 後ろのシーンのorderを1つずつずらす(幕のシーンのorderは0からの連番に詰め直す)。台詞・原稿はシーンの中にあるので、一緒に動く。
+// fieldsは新しいシーンの属性(題・あらすじ・場所等。空の値は書かない)。
+function sceneInsertPatch(act, index, fields) {
+  const scenes = orderedScenes(act);
+  const at = Math.max(0, Math.min(Number(index) || 0, scenes.length));
+  const patchScenes = [];
+  scenes.forEach((s, i) => {
+    const order = i < at ? i : i + 1;
+    if ((s.order ?? 0) !== order) patchScenes.push({ id: s.id, order });
+  });
+  const values = Object.fromEntries(Object.entries(fields || {}).filter(([, v]) => v !== null && v !== undefined && v !== ""));
+  patchScenes.push({ order: at, ...values });
+  return { patch: { id: act.id, scenes: patchScenes }, order: at };
+}
+
 // Agentsタブに出す職能([モデル定義YAMLのdramaturgy.agentsの区画名, 職能の名前, 表示名])。並びが一覧の順。
 // Actor(演者)は配役ごとに置くので出さない(置き場所は保留。docs/future_design.md)
 const AGENT_SECTIONS = [
@@ -70,7 +268,7 @@ const AGENT_SECTIONS = [
   ["sound_engineers", "sound_engineer", "Sound Engineer"],
 ];
 
-// 台詞の読み上げの時間の目安: この文字数で1分(Build with AIのScriptの長さの既定(台詞全体で350字程度)と同じ)
+// 台詞の読み上げの時間の目安: この文字数で1分(AI EditorのScriptの長さの既定(台詞全体で350字程度)と同じ)
 const SCRIPT_CHARS_PER_MINUTE = 350; // 台本のPDF(core/service/process/edit/script_pdf_exporter.pyのCHARS_PER_MINUTE)と揃える
 
 // 台詞の文字数(空白・改行は数えない。サロゲートペアも1字)
@@ -105,6 +303,7 @@ customElements.define(
       this.selectedActId = null;
       this.selectedLocationId = null;
       this.selectedSceneId = null;
+      this.sceneAdding = false; // Scenesタブの右の欄に、シーンの挿入のフォームを出している
       this.selectedCastId = null;
       this.embedded = false; // 他のパネルに埋め込んで、決まったタブだけを出す
       this.voiceLists = {}; // 言語→声の一覧の取得結果(VoiceListResult。失敗なら{error})
@@ -149,7 +348,7 @@ customElements.define(
       }
     }
 
-    // Build with AIの右側に、決まったタブ(tab)だけを出す。編集用の下書き(draft)は埋め込む側と共有する
+    // AI Editorの右側に、決まったタブ(tab)だけを出す。編集用の下書き(draft)は埋め込む側と共有する
     async loadEmbedded(projectId, dramaturgyId, draft, tab, sceneId = null) {
       this.embedded = true;
       this.selectedSceneId = sceneId; // scriptのタブの対象のシーン
@@ -216,15 +415,15 @@ customElements.define(
     }
 
     async withButtonBusy(button, label, fn) {
-      const original = button.textContent;
+      const original = buttonLabel(button);
       button.disabled = true;
-      button.textContent = label;
+      setButtonLabel(button, label);
       try {
         await fn();
       } finally {
         if (button.isConnected) {
           button.disabled = false;
-          button.textContent = original;
+          setButtonLabel(button, original);
         }
       }
     }
@@ -249,7 +448,7 @@ customElements.define(
           <span class="panel-header-title">Dramaturgy Editor — ${escapeHtml(title)}</span>
           <div class="panel-header-actions">
             <span class="panel-header-version">${escapeHtml(this.draft.versionLabel())}</span>
-            <button type="button" class="${this.draft.versionButtonClass()}" id="de_save_version">Save Version</button>
+            <button type="button" class="${this.draft.versionButtonClass()}" id="de_save_version">${iconLabel("version", "Save Version")}</button>
           </div>
         </div>
       `;
@@ -289,7 +488,6 @@ customElements.define(
         ["acts", "Acts"],
         ["scenes", "Scenes"],
         ["recording", "Recording"],
-        ["report", "Report"],
       ];
       for (const [key, label] of defs) {
         const btn = document.createElement("button");
@@ -317,7 +515,6 @@ customElements.define(
       else if (this.activeTab === "acts") this.renderActsTab(body);
       else if (this.activeTab === "scenes") this.renderScenesTab(body);
       else if (this.activeTab === "recording") this.renderRecordingTab(body);
-      else if (this.activeTab === "report") this.renderReportTab(body);
       else if (this.activeTab === "synopsis") this.renderSynopsisTab(body);
       else if (this.activeTab === "scene_synopsis") this.renderSceneSynopsisTab(body);
       else if (this.activeTab === "script") this.renderScriptTab(body);
@@ -327,14 +524,6 @@ customElements.define(
     // -------------------------------------------------------------------
     // Recording(言語を選び、シーンごとの音声を作る)
     // -------------------------------------------------------------------
-
-    // Report(制作報告書と変更の記録。report_tab.js)
-    renderReportTab(body) {
-      body.innerHTML = "";
-      const view = document.createElement("production-report-view");
-      body.appendChild(view);
-      view.load(this.projectId, this.dramaturgyId, this.draft);
-    }
 
     renderRecordingTab(body) {
       body.innerHTML = `<div class="dr-root" id="dr-root"><p class="placeholder">読み込んでいます…</p></div>`;
@@ -400,7 +589,7 @@ customElements.define(
               <div class="dr-scene"><b>${label}</b>${status}</div>
               <div class="dr-audio">${audio}</div>
               <div><button type="button" class="btn" data-record="${escapeAttr(s.scene_id)}" ${busy || s.problems.length ? "disabled" : ""}>
-                ${s.recorded ? "Re-record" : "Record"}</button></div>
+                ${iconLabel("mic", s.recorded ? "Re-record" : "Record")}</button></div>
             </div>`;
         })
         .join("");
@@ -411,8 +600,8 @@ customElements.define(
             <select id="dr_language" ${busy ? "disabled" : ""}>${options}</select>
           </div>
           <div class="panel-actions">
-            ${busy ? `<button type="button" class="btn btn-danger" id="dr_stop">Stop</button>` : ""}
-            <button type="button" class="btn btn-primary" id="dr_all" ${busy || !ready.length ? "disabled" : ""}>Record All (${ready.length})</button>
+            ${busy ? `<button type="button" class="btn btn-danger" id="dr_stop">${iconLabel("stop", "Stop")}</button>` : ""}
+            <button type="button" class="btn btn-primary" id="dr_all" ${busy || !ready.length ? "disabled" : ""}>${iconLabel("mic", `Record All (${ready.length})`)}</button>
           </div>
         </div>
         <div class="field-hint">演出付きの原稿から、台詞ごとに演者の声で音声合成し、シーンごとに1つの音声にします(台詞1行ごとに音声合成を呼ぶので課金を伴います)。
@@ -493,7 +682,7 @@ customElements.define(
     }
 
     // -------------------------------------------------------------------
-    // Synopsis(埋め込み専用。Build with AIのSynopsisの工程)
+    // Synopsis(埋め込み専用。AI EditorのSynopsisの工程)
     // -------------------------------------------------------------------
 
     renderSynopsisTab(body) {
@@ -517,9 +706,9 @@ customElements.define(
             <textarea id="dy_synopsis">${escapeHtml(d.synopsis || "")}</textarea>
             <div class="field-hint">作品全体のあらすじ(メタメタストーリー)。</div>
           </div>
-          ${actFields || `<p class="field-hint">幕がありません(Dramaturgy EditorのActsタブで足せます)。</p>`}
-          <div class="panel-actions">
-            <button type="button" class="btn btn-primary" id="dy_save">Save</button>
+          ${actFields || `<p class="field-hint">幕がありません(${this.embedded ? "Dramaturgy Editorの" : ""}Actsタブで足せます)。</p>`}
+          <div class="panel-actions panel-actions--sticky">
+            <button type="button" class="btn btn-primary" id="dy_save">${iconLabel("save", "Save")}</button>
           </div>
         </div>
       `;
@@ -529,7 +718,7 @@ customElements.define(
     }
 
     // -------------------------------------------------------------------
-    // scene_synopsis(埋め込み専用。Build with AIのScenesの工程)
+    // scene_synopsis(埋め込み専用。AI EditorのScenesの工程)
     // -------------------------------------------------------------------
 
     renderSceneSynopsisTab(body) {
@@ -553,39 +742,81 @@ customElements.define(
           return fields;
         })
         .join("");
+      const insertBar = acts.length
+        ? `
+          <div class="panel-form-row dz-insert">
+            <div class="field"><label for="dz_ins_act">Act</label><select id="dz_ins_act"></select></div>
+            <div class="field"><label for="dz_ins_position">Position</label><select id="dz_ins_position"></select></div>
+            <div class="field"><label for="dz_ins_title">Title</label><input type="text" id="dz_ins_title"></div>
+            <div class="field dz-insert-action"><button type="button" class="btn" id="dz_insert">${iconLabel("add", "Insert Scene")}</button></div>
+          </div>
+          <div class="field-hint">選んだ位置にシーンを挿入し、後ろのシーンの番号を1つずつずらします(台詞・演出はそれぞれのシーンに付いたまま動きます)。</div>`
+        : `<p class="field-hint">幕がありません(${this.embedded ? "Synopsisの工程かDramaturgy EditorのActsタブ" : "Actsタブ"}で幕を作ってから、シーンを挿入できます)。</p>`;
       body.innerHTML = `
         <div class="panel-form">
-          ${sections || `<p class="field-hint">シーンがありません(Dramaturgy EditorのScenesタブ・LocationsタブのGenerate Scenesで作れます)。</p>`}
-          <div class="panel-actions">
-            <button type="button" class="btn btn-primary" id="dz_save" ${sections ? "" : "disabled"}>Save</button>
+          ${insertBar}
+          ${sections}
+          <div class="panel-actions panel-actions--sticky">
+            <button type="button" class="btn btn-primary" id="dz_save" ${sections ? "" : "disabled"}>${iconLabel("save", "Save")}</button>
           </div>
         </div>
       `;
       body.querySelector("#dz_save").addEventListener("click", (ev) =>
         this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveSceneSynopsis(acts))
       );
+      if (acts.length) {
+        const last = acts[acts.length - 1];
+        const position = this.wireSceneInsertFields(body, "dz_ins", last, orderedScenes(last).length);
+        body.querySelector("#dz_insert").addEventListener("click", (ev) =>
+          this.withButtonBusy(ev.currentTarget, "Inserting...", async () => {
+            // 保存していない題・あらすじの入力は、描き直すと消えるので、同じ直接編集で一緒に保存する
+            const edits = this.sceneSynopsisDirty(acts) ? this.sceneSynopsisPatch(acts) : [];
+            if (edits.length && !confirm("保存していない題・あらすじの入力があります。一緒に下書きへ保存してから、シーンを挿入しますか?")) {
+              return;
+            }
+            const { act, index } = position();
+            const title = body.querySelector("#dz_ins_title").value.trim() || null;
+            await this.insertScene(act, index, { title }, edits);
+          })
+        );
+      }
+    }
+
+    // scene_synopsisの欄の値で、すべてのシーンの題・あらすじを書く部分YAML(acts[]。空の欄はその属性を消す)
+    sceneSynopsisPatch(acts) {
+      const body = this.querySelector("#de-body");
+      const value = (id) => body.querySelector(`#${id}`).value.trim() || null; // nullはその属性を消す
+      return acts
+        .filter((act) => (act.scenes || []).length)
+        .map((act) => {
+          const a = acts.indexOf(act);
+          return {
+            id: act.id,
+            scenes: orderedScenes(act).map((scene, i) => ({
+              id: scene.id,
+              title: value(`dz_title_${a}_${i}`),
+              synopsis: value(`dz_synopsis_${a}_${i}`),
+            })),
+          };
+        });
+    }
+
+    // scene_synopsisの欄に、下書きと違う(保存していない)入力があるか
+    sceneSynopsisDirty(acts) {
+      const body = this.querySelector("#de-body");
+      return acts.some((act, a) =>
+        orderedScenes(act).some((scene, i) =>
+          [
+            [`dz_title_${a}_${i}`, scene.title],
+            [`dz_synopsis_${a}_${i}`, scene.synopsis],
+          ].some(([id, saved]) => (body.querySelector(`#${id}`).value.trim() || "") !== (saved || "").trim())
+        )
+      );
     }
 
     async saveSceneSynopsis(acts) {
-      const body = this.querySelector("#de-body");
-      const value = (id) => body.querySelector(`#${id}`).value.trim() || null; // nullはその属性を消す
       try {
-        await this.editDramaturgy({
-          acts: acts
-            .filter((act) => (act.scenes || []).length)
-            .map((act) => {
-              const a = acts.indexOf(act);
-              const scenes = [...act.scenes].sort((x, y) => (x.order ?? 0) - (y.order ?? 0));
-              return {
-                id: act.id,
-                scenes: scenes.map((scene, i) => ({
-                  id: scene.id,
-                  title: value(`dz_title_${a}_${i}`),
-                  synopsis: value(`dz_synopsis_${a}_${i}`),
-                })),
-              };
-            }),
-        });
+        await this.editDramaturgy({ acts: this.sceneSynopsisPatch(acts) });
         showToast("下書きに保存しました(Save Versionで確定)", "ok");
       } catch (e) {
         showApiError(e);
@@ -593,7 +824,7 @@ customElements.define(
     }
 
     // -------------------------------------------------------------------
-    // script(埋め込み専用。Build with AIのScriptの工程。選んだシーンの台詞)
+    // script(埋め込み専用。AI EditorのScriptの工程。選んだシーンの台詞)
     // -------------------------------------------------------------------
 
     renderScriptTab(body) {
@@ -610,7 +841,7 @@ customElements.define(
       return SceneEdits.dialogues(scene);
     }
 
-    // 台詞の行の編集(Build with AIのScriptの工程・ScenesタブのScript)。原稿のある行は、文言が原稿と食い違えば示す
+    // 台詞の行の編集(AI EditorのScriptの工程・ScenesタブのScript)。原稿のある行は、文言が原稿と食い違えば示す
     renderScriptEditor(body, entry) {
       const casts = this.dramaturgy.casts || [];
       const dialogues = this.sceneDialogues(entry.scene);
@@ -631,8 +862,8 @@ customElements.define(
         body.innerHTML = `
           <div class="panel-form">
             <div class="ab-script-total" data-script-total></div>
-            ${casts.length ? "" : `<p class="field-hint">配役がありません(Castingの工程かCastsタブで作れます)。</p>`}
-            ${dialogues.size ? `<p class="field-hint">このシーンには演出付きの原稿があります。台詞を消すとその行の原稿も消えます。文言を変えた行は原稿と食い違うので、Build with AIのDirectionで作り直してください(Recordingでは食い違う行のあるシーンを作りません)。</p>` : ""}
+            ${casts.length ? "" : `<p class="field-hint">配役がありません(${this.embedded ? "Castingの工程" : "Castsタブ"}で作れます)。</p>`}
+            ${dialogues.size ? `<p class="field-hint">このシーンには演出付きの原稿があります。台詞を消すとその行の原稿も消えます。文言を変えた行は原稿と食い違うので、${this.embedded ? "Directionの工程" : "AI EditorのDirection"}で作り直してください(Recordingでは食い違う行のあるシーンを作りません)。</p>` : ""}
             <div class="ab-script-lines">
               ${rows
                 .map(
@@ -647,15 +878,15 @@ customElements.define(
                     ${stale(row) ? `<div class="field-error">原稿(演出・訳文)と食い違います</div>` : ""}
                   </div>
                   <div class="ab-script-line-buttons">
-                    <button type="button" class="btn" data-line-insert="${i}" title="この行の上に、新しい行を挿入する">+</button>
-                    <button type="button" class="btn" data-line-delete="${i}" title="この行を消す">×</button>
+                    <button type="button" class="btn btn-icon" data-line-insert="${i}" title="この行の上に、新しい行を挿入する" aria-label="この行の上に、新しい行を挿入する">${iconSvg("add")}</button>
+                    <button type="button" class="btn btn-icon" data-line-delete="${i}" title="この行を消す" aria-label="この行を消す">${iconSvg("delete")}</button>
                   </div>
                 </div>`
                 )
                 .join("") || `<p class="field-hint">台詞はまだありません。</p>`}
             </div>
-            <div class="panel-actions">
-              <button type="button" class="btn" id="dt_add">+ Add Line</button>
+            <div class="panel-actions panel-actions--sticky">
+              <button type="button" class="btn" id="dt_add">${iconLabel("add", "Add Line")}</button>
               ${this.sceneSaveHtml()}
             </div>
           </div>
@@ -707,8 +938,8 @@ customElements.define(
 
     // シーンごとのSave・Revertと、保存の状態(台詞・原稿で共通。未保存の入力はscene_edits.jsが覚える)
     sceneSaveHtml() {
-      return `<button type="button" class="btn" data-scene-revert title="Saveしていない入力を捨てて、下書きの内容に戻します">Revert</button>
-        <button type="button" class="btn btn-primary" data-scene-save>Save</button>
+      return `<button type="button" class="btn" data-scene-revert title="Saveしていない入力を捨てて、下書きの内容に戻します">${iconLabel("undo", "Revert")}</button>
+        <button type="button" class="btn btn-primary" data-scene-save>${iconLabel("save", "Save")}</button>
         <span class="field-hint" data-scene-status></span>`;
     }
 
@@ -752,7 +983,7 @@ customElements.define(
     }
 
     // -------------------------------------------------------------------
-    // direction(埋め込み専用。Build with AIのDirectionの工程。選んだシーンの演出付きの原稿)
+    // direction(埋め込み専用。AI EditorのDirectionの工程。選んだシーンの演出付きの原稿)
     // -------------------------------------------------------------------
 
     renderDirectionTab(body) {
@@ -764,7 +995,7 @@ customElements.define(
       this.renderDirectionEditor(body, entry);
     }
 
-    // 台詞ごとの演出付きの原稿の編集(Build with AIのDirectionの工程・ScenesタブのDirection)
+    // 台詞ごとの演出付きの原稿の編集(AI EditorのDirectionの工程・ScenesタブのDirection)
     renderDirectionEditor(body, entry) {
       const d = this.dramaturgy;
       const lines = [...((entry.scene.script || {}).lines || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
@@ -782,8 +1013,8 @@ customElements.define(
       }
       body.innerHTML = `
         <div class="panel-form">
-          <p class="field-hint">音声はこの原稿から作ります${this.embedded ? "" : "(演出はBuild with AIのDirectionで、生成AIにも付けさせられます)"}。ト書き・演出は音声合成への指示なので英語で書きます。
-            訳文はDramaturgy EditorのScenesタブのTranslationで、言語ごとに作ります。</p>
+          <p class="field-hint">音声はこの原稿から作ります${this.embedded ? "" : "(演出はAI EditorのDirectionで、生成AIにも付けさせられます)"}。ト書き・演出は音声合成への指示なので英語で書きます。
+            訳文は${this.embedded ? "Dramaturgy Editorの" : ""}ScenesタブのTranslationで、言語ごとに作ります。</p>
           ${lines
             .map((line, i) => {
               const row = rows[i];
@@ -803,8 +1034,8 @@ customElements.define(
             </div>`;
             })
             .join("")}
-          <div class="panel-actions">
-            <button type="button" class="btn btn-danger" id="dd_clear" ${dialogues.length ? "" : "disabled"}>Clear Direction</button>
+          <div class="panel-actions panel-actions--sticky">
+            <button type="button" class="btn btn-danger" id="dd_clear" ${dialogues.length ? "" : "disabled"}>${iconLabel("clear", "Clear Direction")}</button>
             ${this.sceneSaveHtml()}
           </div>
         </div>
@@ -895,9 +1126,9 @@ customElements.define(
             </div>`;
             })
             .join("")}
-          <div class="panel-actions">
-            <button type="button" class="btn" id="dtr_translate">Translate</button>
-            <button type="button" class="btn btn-primary" id="dtr_save">Save</button>
+          <div class="panel-actions panel-actions--sticky">
+            <button type="button" class="btn" id="dtr_translate">${iconLabel("languages", "Translate")}</button>
+            <button type="button" class="btn btn-primary" id="dtr_save">${iconLabel("save", "Save")}</button>
           </div>
         </div>
       `;
@@ -1018,12 +1249,12 @@ customElements.define(
             <div class="field">
               <label for="dp_output_language">Output Language</label>
               <select id="dp_output_language">${this.languageOptions(d.output_language || "")}</select>
-              <div class="field-hint">既定の音声の言語(Build with AIのCastingで声を選ぶ言語)。ほかの言語の訳文はScenesタブのTranslationでいくつでも作れます。</div>
+              <div class="field-hint">既定の音声の言語(AI EditorのCastingで声を選ぶ言語)。ほかの言語の訳文はScenesタブのTranslationでいくつでも作れます。</div>
             </div>
           </div>
-          <div class="panel-actions">
-            <button type="button" class="btn btn-primary" id="dp_save">Save</button>
-            <button type="button" class="btn btn-danger" id="dp_delete">Delete Dramaturgy</button>
+          <div class="panel-actions panel-actions--sticky">
+            <button type="button" class="btn btn-primary" id="dp_save">${iconLabel("save", "Save")}</button>
+            <button type="button" class="btn btn-danger" id="dp_delete">${iconLabel("delete", "Delete")}</button>
           </div>
         </div>
       `;
@@ -1203,13 +1434,13 @@ customElements.define(
           ${linesArea("ag_prohibitions", "Prohibitions", agent.prohibitions, "どのタスクでもしてはいけないこと(1行に1つ)")}
           <div class="panel-section-title">Tasks</div>
           ${taskHtml || `<p class="field-hint">(タスクはありません)</p>`}
-          <div class="panel-actions">
-            <button type="button" class="btn btn-primary" id="ag_save">Save</button>
-            <button type="button" class="btn" id="ag_reset">Reset to Default</button>
-            <button type="button" class="btn" id="ag_save_default">Save as User Default</button>
-            <button type="button" class="btn" id="ag_restore_system">Restore System Default</button>
+          <div class="panel-actions panel-actions--sticky">
+            <button type="button" class="btn btn-primary" id="ag_save">${iconLabel("save", "Save")}</button>
+            <button type="button" class="btn" id="ag_reset">${iconLabel("reset", "Reset to User Default")}</button>
+            <button type="button" class="btn" id="ag_save_default">${iconLabel("save", "Save as User Default")}</button>
+            <button type="button" class="btn" id="ag_restore_system">${iconLabel("reset", "Reset to System Default")}</button>
           </div>
-          <div class="field-hint">Reset to Default: この作品のエージェントを、プロジェクトの既定(ユーザー既定)に戻します。Save as User Default: 今の入力を、このプロジェクトの${escapeHtml(label)}の既定にします(以後の新しい作品とReset to Defaultで使います)。Restore System Default: このプロジェクトの${escapeHtml(label)}の既定を、システム既定に戻します(作品のエージェントは変えません)。</div>
+          <div class="field-hint">Reset to User Default: この作品のエージェントを、プロジェクトの既定(ユーザー既定)に戻します。Save as User Default: 今の入力を、このプロジェクトの${escapeHtml(label)}の既定にします(以後の新しい作品とReset to User Defaultで使います)。Reset to System Default: このプロジェクトの${escapeHtml(label)}の既定を、システム既定に戻します(作品のエージェントは変えません)。</div>
         </div>
       `;
       detail.querySelector("#ag_save").addEventListener("click", (ev) =>
@@ -1310,7 +1541,7 @@ customElements.define(
       if (!confirm(`このプロジェクトの${label}の既定を、システム既定に戻します。作品のエージェントは変わりません。よろしいですか?`)) return;
       try {
         await apiFetch(`/projects/${this.projectId}/agent-defaults/${roleName}/restore`, { method: "POST" });
-        showToast(`${label}の既定をシステム既定に戻しました(作品のエージェントに反映するにはReset to Default)`, "ok");
+        showToast(`${label}の既定をシステム既定に戻しました(作品のエージェントに反映するにはReset to User Default)`, "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -1360,9 +1591,9 @@ customElements.define(
           <div class="panel-detail" id="de-cast-detail"></div>
         </div>
       `;
-      const master = body.querySelector("#de-cast-master");
+      const { list, bar } = masterWithBar(body.querySelector("#de-cast-master"));
       const casts = this.dramaturgy.casts || [];
-      if (casts.length === 0) master.innerHTML = `<div class="panel-master-empty">(No Casts)</div>`;
+      if (casts.length === 0) list.innerHTML = `<div class="panel-master-empty">(No Casts)</div>`;
       const billingLabel = Object.fromEntries(CAST_BILLINGS);
       for (const cast of casts) {
         const actor = this.actorOf(cast);
@@ -1376,28 +1607,42 @@ customElements.define(
           this.selectedCastId = cast.id;
           this.renderBody();
         });
-        master.appendChild(item);
+        list.appendChild(item);
       }
       // 配役の無い登場人物から、配役を足す
       const castKeys = new Set(casts.map((c) => c.character.ref));
       const candidates = (this.dramaturgy.characters || []).map((r) => r.ref).filter((key) => !castKeys.has(key));
-      const add = document.createElement("div");
-      add.className = "panel-master-add-row";
-      add.innerHTML = candidates.length
-        ? `<select id="dc_add_character">${candidates
+      bar.innerHTML = candidates.length
+        ? `<select id="dc_add_character" title="配役を足す登場人物">${candidates
             .map((key) => `<option value="${escapeAttr(key)}">${escapeHtml(this.characterName(key))}</option>`)
-            .join("")}</select><button type="button" class="panel-master-add" id="dc_add">+ Add Cast</button>`
-        : `<div class="field-hint">登場人物はすべて配役済みです(人物はCharacter EditorかBuild with AIのCharactersで加えます)。</div>`;
-      master.appendChild(add);
-      const addButton = add.querySelector("#dc_add");
-      if (addButton) addButton.addEventListener("click", () => this.addCast(add.querySelector("#dc_add_character").value));
+            .join("")}</select><button type="button" class="btn btn-icon" id="dc_add" ${iconOnlyAttrs("Add Cast: 選んだ人物の配役を足します")}>${iconSvg("add")}</button>`
+        : `<div class="field-hint">登場人物はすべて配役済みです</div>`;
+      // 人物そのもの(名前・特徴・経歴等)はCharacter Editorで直す。配役を選んでいれば、その人物を選んだ状態で開く。
+      // AI Editorに埋め込んだとき(Castingの工程)は出さない(人物はAI EditorのCharactersの工程で直す)
+      if (!this.embedded) {
+        bar.insertAdjacentHTML(
+          "beforeend",
+          `<button type="button" class="btn" id="dc_open_character_editor" title="Character Editorを開きます(選んでいる配役の人物を選んだ状態で。この画面は閉じます)">${iconLabel("edit", "Open Editor")}</button>`
+        );
+        bar.querySelector("#dc_open_character_editor").addEventListener("click", () => {
+          const selected = casts.find((c) => c.id === this.selectedCastId);
+          this.dispatchEvent(
+            new CustomEvent("dramaturgy-editor-open-character-editor", {
+              bubbles: true,
+              detail: { characterKey: selected ? selected.character.ref : null },
+            })
+          );
+        });
+      }
+      const addButton = bar.querySelector("#dc_add");
+      if (addButton) addButton.addEventListener("click", () => this.addCast(bar.querySelector("#dc_add_character").value));
       this.renderCastDetail(body.querySelector("#de-cast-detail"));
     }
 
     renderCastDetail(detail) {
       const cast = (this.dramaturgy.casts || []).find((c) => c.id === this.selectedCastId);
       if (!cast) {
-        detail.innerHTML = `<p class="placeholder">左の一覧から配役を選択するか、配役の無い人物を選んで「+ Add Cast」で追加してください。</p>`;
+        detail.innerHTML = "";
         return;
       }
       const performance = cast.performance || {};
@@ -1434,9 +1679,9 @@ customElements.define(
           <div id="dc_voice"><p class="field-hint">声の一覧を読み込んでいます…</p></div>
           <div class="panel-section-title">Voices by Language(言語ごとの声)</div>
           <div id="dc_language_voices"><p class="field-hint">声の一覧を読み込んでいます…</p></div>
-          <div class="panel-actions">
-            <button type="button" class="btn btn-primary" id="dc_save">Save</button>
-            <button type="button" class="btn btn-danger" id="dc_delete">Delete Cast</button>
+          <div class="panel-actions panel-actions--sticky">
+            <button type="button" class="btn btn-primary" id="dc_save">${iconLabel("save", "Save")}</button>
+            <button type="button" class="btn btn-danger" id="dc_delete">${iconLabel("delete", "Delete")}</button>
           </div>
           <div class="field-hint">Saveで、配役・演者の声・言語ごとの声をまとめて下書きに保存します。</div>
         </div>
@@ -1686,42 +1931,9 @@ customElements.define(
       return new Set(this.sceneEntries().map(({ scene }) => scene.location && scene.location.ref).filter(Boolean));
     }
 
-    // 作品の場所を、移動(SiteFlow)を辿った順に並べる。移動の向き(direction)に従い(未設定はforward)、入ってくる移動が無く
-    // 出ていく移動がある場所から深さ優先で辿る(分岐は移動の並びの順)。辿れなかった場所(環の中だけにあるもの)はそこから
-    // 辿り直し、どの移動にもつながらない場所は末尾に置く(どちらも場所の並びの順)。
+    // 作品の場所を、移動(SiteFlow)を辿った順に並べる(siteFlowOrderedLocations)
     siteFlowOrder() {
-      const locations = this.dramaturgyLocations();
-      const keys = new Set(locations.map((l) => l.key));
-      const next = new Map(locations.map((l) => [l.key, []]));
-      const incoming = new Set();
-      const link = (from, to) => {
-        if (!keys.has(from) || !keys.has(to)) return;
-        next.get(from).push(to);
-        incoming.add(to);
-      };
-      for (const flow of this.dramaturgySiteFlows()) {
-        const origin = flow.origin.ref;
-        const destination = flow.destination.ref;
-        if (flow.direction === "backward") link(destination, origin);
-        else if (flow.direction === "both") {
-          link(origin, destination);
-          link(destination, origin);
-        } else link(origin, destination);
-      }
-      const ordered = [];
-      const visited = new Set();
-      const visit = (key) => {
-        if (visited.has(key)) return;
-        visited.add(key);
-        ordered.push(key);
-        for (const to of next.get(key)) visit(to);
-      };
-      const linked = (key) => incoming.has(key) || next.get(key).length > 0;
-      for (const l of locations) if (!incoming.has(l.key) && linked(l.key)) visit(l.key);
-      for (const l of locations) if (linked(l.key)) visit(l.key);
-      for (const l of locations) visit(l.key);
-      const byKey = new Map(locations.map((l) => [l.key, l]));
-      return ordered.map((key) => byKey.get(key));
+      return siteFlowOrderedLocations(this.dramaturgyLocations(), this.dramaturgySiteFlows());
     }
 
     renderLocationsTab(body) {
@@ -1735,21 +1947,9 @@ customElements.define(
             <label>Import Map</label>
             <div class="panel-form-row">
               <input type="file" id="dl_map_file" accept=".kml,.kmz,.gpkg,.xml" hidden>
-              <button type="button" class="btn" id="dl_import">Import KML / GeoPackage...</button>
+              <button type="button" class="btn" id="dl_import">${iconLabel("import", "Import KML / GeoPackage...")}</button>
             </div>
             <div class="field-hint">LocationとSiteFlowのフォルダ(層)を取り込み、この作品の場所・移動をファイルの内容で置き換えます。それ以外のフォルダ(層)は補助情報として、この作品のDatasetに保存します。</div>
-          </div>
-          <div class="field">
-            <label for="dl_act">Generate Scenes</label>
-            <div class="panel-form-row">
-              ${acts.length ? `<select id="dl_act" style="flex: 0 0 240px">${actOptions}</select>` : ""}
-              <button type="button" class="btn btn-primary" id="dl_generate" ${acts.length ? "" : "disabled"}>Generate Scenes</button>
-            </div>
-            <div class="field-hint">${
-              acts.length
-                ? "シーンの無い場所から、選んだ幕にシーンを1つずつ作ります(題=場所の名前、場所=その場所。生成AIは使いません)。並びは移動(SiteFlow)を辿った順です。"
-                : "先にActsタブで幕を追加してください。"
-            }</div>
           </div>
         </div>
         <div class="panel-master-detail panel-master-detail--fill">
@@ -1764,16 +1964,22 @@ customElements.define(
         fileInput.value = "";
         if (file) this.withButtonBusy(body.querySelector("#dl_import"), "Importing...", () => this.importMap(file));
       });
+      // 一覧はその中だけでスクロールし、下にMake Scenes(幕を選ぶ)の行を固定で置く(Scenesタブ・地図の画面と同じ方式)
+      const { list, bar } = masterWithBar(body.querySelector("#de-location-master"));
+      bar.innerHTML = acts.length
+        ? `<select id="dl_act" title="シーンを足す幕">${actOptions}</select>
+          <button type="button" class="btn" id="dl_generate"
+            title="シーンの無い場所から、選んだ幕にシーンを1つずつ作ります(題=場所の名前、場所=その場所。生成AIは使いません)。並びは移動(SiteFlow)を辿った順です">${iconLabel("add", "Make Scenes")}</button>`
+        : `<div class="field-hint">シーンを足すには、先にActsタブで幕を追加してください。</div>`;
       if (acts.length) {
-        body.querySelector("#dl_generate").addEventListener("click", (ev) =>
-          this.withButtonBusy(ev.currentTarget, "Generating...", () => this.generateScenes(body.querySelector("#dl_act").value))
+        bar.querySelector("#dl_generate").addEventListener("click", (ev) =>
+          this.withButtonBusy(ev.currentTarget, "Generating...", () => this.generateScenes(bar.querySelector("#dl_act").value))
         );
       }
-      const master = body.querySelector("#de-location-master");
       const locations = this.dramaturgyLocations();
       const used = this.usedLocationKeys();
       if (locations.length === 0) {
-        master.innerHTML = `<div class="panel-master-empty">(No Locations)</div>`;
+        list.innerHTML = `<div class="panel-master-empty">(No Locations)</div>`;
       }
       for (const location of locations) {
         const item = document.createElement("div");
@@ -1785,7 +1991,7 @@ customElements.define(
           this.selectedLocationId = location.id;
           this.renderBody();
         });
-        master.appendChild(item);
+        list.appendChild(item);
       }
       this.renderLocationDetail(body.querySelector("#de-location-detail"));
     }
@@ -1837,19 +2043,21 @@ customElements.define(
           <div class="field">
             <label>Geometry</label>
             <textarea readonly class="textarea-capped">${escapeHtml(location.geometry || "")}</textarea>
-            <div class="field-hint">形(WKT。WGS84、経度・緯度の順)。形はEdit > Edit Location on Mapで直すか、QGIS・Google マイマップ等で直してImport KML / GeoPackage...で取り込み直します。</div>
+            <div class="field-hint">形(WKT。WGS84、経度・緯度の順)。形はEdit > Location Editorで直すか、QGIS・Google マイマップ等で直してImport KML / GeoPackage...で取り込み直します。</div>
           </div>
-          <div class="panel-actions">
-            <button type="button" class="btn btn-primary" id="dl_save">Save</button>
+          <div class="panel-actions panel-actions--sticky">
+            <button type="button" class="btn btn-primary" id="dl_save">${iconLabel("save", "Save")}</button>
           </div>
-          <div class="panel-section-title">Site Flows</div>
+        </div>
+        <div class="panel-section-title">Site Flows</div>
+        <div class="panel-form panel-form--wide">
           ${
             flows.length
               ? `<div class="data-table-wrap"><table class="data-table">
                   <thead><tr><th>Name</th><th>Origin → Destination</th><th>Direction</th></tr></thead>
                   <tbody>${flowRows}</tbody>
                 </table></div>
-                <div class="panel-actions"><button type="button" class="btn" id="dl_save_flows">Save Directions</button></div>`
+                <div class="panel-actions panel-actions--sticky"><button type="button" class="btn" id="dl_save_flows">${iconLabel("save", "Save Site Flows")}</button></div>`
               : `<p class="field-hint">(この場所に出入りする移動はありません)</p>`
           }
         </div>
@@ -1865,28 +2073,10 @@ customElements.define(
 
     // 地図(KML・KMZ・GeoPackage)を、この作品に取り込む(下書きに入る。補助情報のDatasetはすぐに保存される)
     async importMap(file) {
-      const content = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        // data:<MIME>;base64,xxxx の base64 部分だけを送る
-        reader.onload = () => resolve(String(reader.result).split(",", 2)[1] || "");
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(file);
-      });
       try {
-        const result = await apiFetch(`/projects/${this.projectId}/drama-drafts/${this.draft.draftId}/import-geodata`, {
-          method: "POST",
-          bodyObj: { dramaturgy_id: this.dramaturgyId, filename: file.name, content_base64: content },
-        });
+        const result = await importMapFile(this.projectId, this.draft.draftId, this.dramaturgyId, file);
         this.draft.noteChange();
         await this.reloadContent();
-        const auxiliary = Object.values(result.auxiliary_layers || {}).reduce((a, b) => a + b, 0);
-        showToast(
-          `${file.name}を取り込みました(Location 新規${result.locations_created}・更新${result.locations_updated}、` +
-            `SiteFlow 新規${result.site_flows_created}・更新${result.site_flows_updated}` +
-            (result.auxiliary_filename ? `、補助情報${auxiliary}件をDataset「${result.auxiliary_filename}」に保存` : "") +
-            ")。Save Versionで確定してください",
-          "ok"
-        );
         if (result.auxiliary_file_id) {
           this.dispatchEvent(new CustomEvent("dramaturgy-editor-datasets-changed", { bubbles: true }));
         }
@@ -1983,7 +2173,7 @@ customElements.define(
 
     renderScenesTab(body) {
       body.innerHTML = `
-        <div class="script-csv-bar"><button type="button" class="btn btn-primary" id="ds_save_all">Save All</button>${ScriptCsv.buttonsHtml(!this.sceneEntries().length)}
+        <div class="script-csv-bar"><button type="button" class="btn btn-primary" id="ds_save_all">${iconLabel("save", "Save All")}</button>${ScriptCsv.buttonsHtml(!this.sceneEntries().length)}
           ${ScriptCsv.buttonsHtml(!this.sceneEntries().length, "direction")}${ScriptCsv.pdfButtonHtml(!this.sceneEntries().length)}
           <span class="field-hint">すべてのシーンの題・あらすじと台詞(CSV)、演出(Direction CSV)を、まとめて直せます。台本はPDFでも保存できます。</span></div>
         <div class="panel-master-detail panel-master-detail--fill">
@@ -2005,42 +2195,72 @@ customElements.define(
       const showSaveAll = () => {
         const count = SceneEdits.count(this.dramaturgyId);
         saveAll.disabled = !count;
-        saveAll.textContent = count ? `Save All (${count})` : "Save All";
+        setButtonLabel(saveAll, count ? `Save All (${count})` : "Save All");
       };
       saveAll.title = "Saveしていない台詞・原稿の入力を、すべてのシーンまとめて下書きに保存します";
       saveAll.addEventListener("click", () => this.withButtonBusy(saveAll, "Saving...", () => this.saveSceneEdits()));
       body.firstElementChild.nextElementSibling.addEventListener("input", showSaveAll); // 台詞の入力(覚えた後に届く)
       body.firstElementChild.nextElementSibling.addEventListener("click", showSaveAll); // 行の削除・Revert
       showSaveAll();
+      // 一覧はその中だけでスクロールし、下にAdd Scene・Move Up・Move Downの行を固定で置く
       const master = body.querySelector("#de-scene-master");
+      const { list } = masterWithBar(master, "de-scene");
       const entries = this.sceneEntries();
-      if (entries.length === 0) master.innerHTML = `<div class="panel-master-empty">(No Scenes)</div>`;
+      if (entries.length === 0) list.innerHTML = `<div class="panel-master-empty">(No Scenes)</div>`;
       const names = new Map((this.content.locations || []).map((l) => [l.key, l.name]));
       for (const { act, scene } of entries) {
         const item = document.createElement("div");
-        item.className = "panel-master-item" + (scene.id === this.selectedSceneId ? " selected" : "");
+        // あらすじ(Plotの節のSynopsis)がまだ無いシーンは薄いピンクにする(Make Scenesで作った直後のシーン等。書き足す所が分かるように)
+        const noSynopsis = !(scene.synopsis || "").trim();
+        item.className =
+          "panel-master-item" + (noSynopsis ? " item-incomplete" : "") + (scene.id === this.selectedSceneId ? " selected" : "");
+        if (noSynopsis) item.title = "Synopsis(あらすじ)がまだありません";
         const place = scene.location ? names.get(scene.location.ref) : null;
         item.innerHTML =
           `<div class="item-alias">${escapeHtml(scene.title || "(無題)")}</div>` +
           `<div class="item-name">Act ${(act.order ?? 0) + 1} · Scene ${(scene.order ?? 0) + 1}${place ? ` · ${escapeHtml(place)}` : ""}</div>`;
         item.addEventListener("click", () => {
           this.selectedSceneId = scene.id;
+          this.sceneAdding = false;
           this.renderBody();
         });
-        master.appendChild(item);
+        list.appendChild(item);
       }
-      const addBtn = document.createElement("button");
-      addBtn.className = "panel-master-add";
-      addBtn.textContent = "+ Add Scene";
-      addBtn.addEventListener("click", () => this.addScene());
-      master.appendChild(addBtn);
+
+      const selected = entries.find(({ scene }) => scene.id === this.selectedSceneId);
+      const bar = master.querySelector("#de-scene-bar");
+      bar.innerHTML = `
+        <button type="button" class="btn btn-icon" id="ds_add" ${iconOnlyAttrs("Add Scene: 幕と位置を選んで、シーンを挿入します")}>${iconSvg("add")}</button>
+        ${sceneMoveButtonsHtml("ds", selected ? selected.act : null, selected ? selected.scene : null)}`;
+      bar.querySelector("#ds_add").addEventListener("click", () => {
+        if (this.acts().length === 0) {
+          showToast("先にActsタブで幕を追加してください", "warn");
+          return;
+        }
+        this.sceneAdding = true;
+        this.renderSceneDetail(body.querySelector("#de-scene-detail"));
+      });
+      if (selected) {
+        wireSceneMoveButtons(bar, "ds", selected.act, selected.scene, (actId, index) => this.moveScene(selected.scene.id, actId, index));
+      }
       this.renderSceneDetail(body.querySelector("#de-scene-detail"));
+      // 描き直してもスクロールの位置を保ち、選んだシーンが見えなければ見える所まで送る
+      // (右の詳細を描いた後に行う。一覧の高さが決まる前に送ると、選んだ行がはみ出す)
+      list.scrollTop = this.sceneListScroll || 0;
+      const selectedItem = list.querySelector(".panel-master-item.selected");
+      if (selectedItem) selectedItem.scrollIntoView({ block: "nearest" });
+      this.sceneListScroll = list.scrollTop;
+      list.addEventListener("scroll", () => (this.sceneListScroll = list.scrollTop));
     }
 
     renderSceneDetail(detail) {
+      if (this.sceneAdding && this.acts().length) {
+        this.renderSceneAddForm(detail);
+        return;
+      }
       const entry = this.sceneEntries().find(({ scene }) => scene.id === this.selectedSceneId);
       if (!entry) {
-        detail.innerHTML = `<p class="placeholder">左の一覧からシーンを選択するか、「+ Add Scene」で追加してください(選んでいるシーンの幕、無ければ最後の幕に加えます)。</p>`;
+        detail.innerHTML = "";
         return;
       }
       const { act, scene } = entry;
@@ -2051,10 +2271,12 @@ customElements.define(
         ["translation", "Translation"],
       ];
       detail.innerHTML = `
-        <div class="panel-section-title">Act ${(act.order ?? 0) + 1} · Scene ${(scene.order ?? 0) + 1}${scene.title ? ` ${escapeHtml(scene.title)}` : ""}</div>
-        <div class="ds-subtabs">${subTabs
-          .map(([key, label]) => `<button type="button" class="panel-tab${this.sceneDetailTab === key ? " active" : ""}" data-scene-tab="${key}">${label}</button>`)
-          .join("")}</div>
+        <div class="ds-head">
+          <div class="panel-section-title">Act ${(act.order ?? 0) + 1} · Scene ${(scene.order ?? 0) + 1}${scene.title ? ` ${escapeHtml(scene.title)}` : ""}</div>
+          <div class="ds-subtabs">${subTabs
+            .map(([key, label]) => `<button type="button" class="panel-tab${this.sceneDetailTab === key ? " active" : ""}" data-scene-tab="${key}">${label}</button>`)
+            .join("")}</div>
+        </div>
         <div id="ds-sub"></div>`;
       detail.querySelectorAll("[data-scene-tab]").forEach((btn) =>
         btn.addEventListener("click", () => {
@@ -2095,16 +2317,34 @@ customElements.define(
               .map((o) => `<option value="${escapeAttr(o.key)}" ${o.key === current ? "selected" : ""}>${escapeHtml(o.name)}</option>`)
               .join("")}</select>
           </div>
-          <div class="panel-actions">
-            <button type="button" class="btn btn-primary" id="ds_save">Save</button>
-            <button type="button" class="btn btn-danger" id="ds_delete">Delete Scene</button>
+          <div class="panel-actions panel-actions--sticky">
+            <button type="button" class="btn btn-primary" id="ds_save">${iconLabel("save", "Save")}</button>
+            <button type="button" class="btn btn-danger" id="ds_delete">${iconLabel("delete", "Delete")}</button>
           </div>
         </div>
+        ${sceneOrderSectionHtml("ds")}
       `;
       detail.querySelector("#ds_save").addEventListener("click", (ev) =>
         this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveScene(act, scene))
       );
       detail.querySelector("#ds_delete").addEventListener("click", () => this.deleteScene(act, scene));
+      wireSceneOrderSection(detail, "ds", this.acts(), act, scene, (actId, index) => this.moveScene(scene.id, actId, index));
+    }
+
+    // シーンを、幕actIdの並びの位置index(そのシーンを除いた並びでの添字)へ動かす(1回の直接編集。sceneMovePatch)
+    async moveScene(sceneId, actId, index) {
+      const plan = sceneMovePatch(this.acts(), sceneId, actId, index);
+      if (!plan) {
+        showToast("位置は変わりません", "info");
+        return;
+      }
+      const target = this.acts().find((a) => a.id === actId);
+      try {
+        await this.editDramaturgy({ acts: plan.acts });
+        showToast(`${this.actLabel(target)}のScene ${plan.order + 1}へ動かしました(Save Versionで確定)`, "ok");
+      } catch (e) {
+        showApiError(e);
+      }
     }
 
     async saveScene(act, scene) {
@@ -2133,43 +2373,112 @@ customElements.define(
       }
     }
 
-    // 選んでいるシーンの幕(無ければ最後の幕)の末尾に、空のシーンを足す
-    async addScene() {
+    wireSceneInsertFields(container, prefix, act, index) {
+      return wireSceneInsertFields(container, prefix, this.acts(), act, index);
+    }
+
+    actLabel(act) {
+      return sceneActLabel(act);
+    }
+
+    // シーンの挿入の既定の位置: 選んでいるシーンの後(無ければ最後の幕の末尾)
+    defaultSceneInsertPosition() {
       const acts = this.acts();
-      if (acts.length === 0) {
-        showToast("先にActsタブで幕を追加してください", "warn");
-        return;
-      }
       const selected = this.sceneEntries().find(({ scene }) => scene.id === this.selectedSceneId);
-      const act = selected ? selected.act : acts[acts.length - 1];
-      const scenes = act.scenes || [];
-      const order = scenes.length === 0 ? 0 : Math.max(...scenes.map((s) => s.order ?? 0)) + 1;
+      if (selected) {
+        const index = orderedScenes(selected.act).findIndex((s) => s.id === selected.scene.id);
+        return { act: selected.act, index: index + 1 };
+      }
+      const last = acts[acts.length - 1];
+      return { act: last, index: orderedScenes(last).length };
+    }
+
+    // Scenesタブの右の欄: シーンの挿入のフォーム(幕・位置・題・あらすじ・場所)
+    renderSceneAddForm(detail) {
+      const locations = this.dramaturgyLocations();
+      detail.innerHTML = `
+        <div class="panel-section-title">Add Scene</div>
+        <div class="panel-form">
+          <div class="field">
+            <label for="dsa_act">Act</label>
+            <select id="dsa_act"></select>
+          </div>
+          <div class="field">
+            <label for="dsa_position">Position</label>
+            <select id="dsa_position"></select>
+            <div class="field-hint">選んだ位置にシーンを挿入し、後ろのシーンの番号を1つずつずらします(台詞・演出はそれぞれのシーンに付いたまま動きます)。</div>
+          </div>
+          ${textField("dsa_title", "Title", "")}
+          <div class="field">
+            <label for="dsa_synopsis">Synopsis</label>
+            <textarea id="dsa_synopsis"></textarea>
+          </div>
+          <div class="field">
+            <label for="dsa_location">Location</label>
+            <select id="dsa_location"><option value="">(なし)</option>${locations
+              .map((l) => `<option value="${escapeAttr(l.key)}">${escapeHtml(l.name)}</option>`)
+              .join("")}</select>
+          </div>
+          <div class="panel-actions panel-actions--sticky">
+            <button type="button" class="btn btn-primary" id="dsa_add">${iconLabel("add", "Add Scene")}</button>
+            <button type="button" class="btn" id="dsa_cancel">Cancel</button>
+          </div>
+        </div>
+      `;
+      const { act, index } = this.defaultSceneInsertPosition();
+      const position = this.wireSceneInsertFields(detail, "dsa", act, index);
+      detail.querySelector("#dsa_add").addEventListener("click", (ev) =>
+        this.withButtonBusy(ev.currentTarget, "Adding...", async () => {
+          const value = (id) => detail.querySelector(`#${id}`).value.trim() || null;
+          const location = detail.querySelector("#dsa_location").value;
+          const { act: target, index: at } = position();
+          const added = await this.insertScene(target, at, {
+            title: value("dsa_title"),
+            synopsis: value("dsa_synopsis"),
+            location: location ? { ref: location } : null,
+          });
+          if (added) {
+            this.sceneAdding = false;
+            this.selectedSceneId = added.id;
+            this.sceneDetailTab = "plot";
+            this.renderBody();
+          }
+        })
+      );
+      detail.querySelector("#dsa_cancel").addEventListener("click", () => {
+        this.sceneAdding = false;
+        this.renderSceneDetail(detail);
+      });
+    }
+
+    // 幕actの並びの位置indexにシーンを挿入する(後ろのシーンのorderをずらす。1回の直接編集)。
+    // extraActsは同じ直接編集で送る、ほかの幕の部分YAML(入力中の題・あらすじ等)。足したシーン(失敗ならnull)を返す
+    async insertScene(act, index, fields, extraActs = []) {
+      const { patch, order } = sceneInsertPatch(act, index, fields);
       try {
-        await this.editDramaturgy({ acts: [{ id: act.id, scenes: [{ order }] }] });
-        const added = this.acts()
-          .find((a) => a.id === act.id)
-          .scenes.find((s) => (s.order ?? 0) === order);
-        this.selectedSceneId = added ? added.id : null;
-        this.renderBody();
-        showToast(`Act ${(act.order ?? 0) + 1}にScene ${order + 1}を追加しました(Save Versionで確定)`, "ok");
+        await this.editDramaturgy({ acts: [...extraActs, patch] });
       } catch (e) {
         showApiError(e);
+        return null;
       }
+      const updated = this.acts().find((a) => a.id === act.id);
+      const added = updated ? (updated.scenes || []).find((s) => (s.order ?? 0) === order) : null;
+      const shifted = orderedScenes(updated).length - 1 - order;
+      showToast(
+        `${this.actLabel(act)}のScene ${order + 1}にシーンを挿入しました` +
+          (shifted > 0 ? `(後ろの${shifted}シーンの番号を1つずつずらしました)` : "") +
+          "。Save Versionで確定してください",
+        "ok"
+      );
+      return added || null;
     }
 
     // シーンを消し、同じ幕の残りのシーンのorderを0から詰め直す(1回の直接編集で)。
     async deleteScene(act, scene) {
       const label = `Act ${(act.order ?? 0) + 1} · Scene ${(scene.order ?? 0) + 1}${scene.title ? `「${scene.title}」` : ""}`;
       if (!confirm(`${label}を削除します。台詞・原稿も削除されます。よろしいですか?`)) return;
-      const remaining = [...(act.scenes || [])]
-        .filter((s) => s.id !== scene.id)
-        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-      const patchScenes = [{ id: scene.id, delete: true }];
-      remaining.forEach((s, i) => {
-        if ((s.order ?? 0) !== i) patchScenes.push({ id: s.id, order: i });
-      });
       try {
-        await this.editDramaturgy({ acts: [{ id: act.id, scenes: patchScenes }] });
+        await this.editDramaturgy({ acts: [sceneDeletePatch(act, scene.id)] });
         this.selectedSceneId = null;
         this.renderBody();
         showToast(`${label}を削除しました(Save Versionで確定)`, "ok");
@@ -2189,10 +2498,10 @@ customElements.define(
           <div class="panel-detail" id="de-act-detail"></div>
         </div>
       `;
-      const master = body.querySelector("#de-act-master");
+      const { list, bar } = masterWithBar(body.querySelector("#de-act-master"));
       const acts = this.acts();
       if (acts.length === 0) {
-        master.innerHTML = `<div class="panel-master-empty">(No Acts)</div>`;
+        list.innerHTML = `<div class="panel-master-empty">(No Acts)</div>`;
       }
       for (const act of acts) {
         const item = document.createElement("div");
@@ -2204,20 +2513,17 @@ customElements.define(
           this.selectedActId = act.id;
           this.renderBody();
         });
-        master.appendChild(item);
+        list.appendChild(item);
       }
-      const addBtn = document.createElement("button");
-      addBtn.className = "panel-master-add";
-      addBtn.textContent = "+ Add Act";
-      addBtn.addEventListener("click", () => this.addAct());
-      master.appendChild(addBtn);
+      bar.innerHTML = `<button type="button" class="btn btn-icon" id="da_add" ${iconOnlyAttrs("Add Act: 幕を足します")}>${iconSvg("add")}</button>`;
+      bar.querySelector("#da_add").addEventListener("click", () => this.addAct());
       this.renderActDetail(body.querySelector("#de-act-detail"));
     }
 
     renderActDetail(detail) {
       const act = this.acts().find((a) => a.id === this.selectedActId);
       if (!act) {
-        detail.innerHTML = `<p class="placeholder">左の一覧から幕を選択するか、「+ Add Act」で追加してください。</p>`;
+        detail.innerHTML = "";
         return;
       }
       detail.innerHTML = `
@@ -2230,9 +2536,9 @@ customElements.define(
             <textarea id="da_synopsis">${escapeHtml(act.synopsis || "")}</textarea>
             <div class="field-hint">この幕のあらすじ(メタストーリー)。</div>
           </div>
-          <div class="panel-actions">
-            <button type="button" class="btn btn-primary" id="da_save">Save</button>
-            <button type="button" class="btn btn-danger" id="da_delete">Delete Act</button>
+          <div class="panel-actions panel-actions--sticky">
+            <button type="button" class="btn btn-primary" id="da_save">${iconLabel("save", "Save")}</button>
+            <button type="button" class="btn btn-danger" id="da_delete">${iconLabel("delete", "Delete")}</button>
           </div>
         </div>
       `;

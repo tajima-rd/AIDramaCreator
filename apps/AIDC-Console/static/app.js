@@ -147,7 +147,7 @@ function openModal({ title, bodyHtml, onMount, buttons }) {
   const backdrop = document.getElementById("modal-backdrop");
   const box = document.getElementById("modal-box");
   const buttonsHtml = buttons
-    .map((b, i) => `<button type="button" class="btn ${b.primary ? "btn-primary" : ""}" data-btn-index="${i}">${b.label}</button>`)
+    .map((b, i) => `<button type="button" class="btn ${b.primary ? "btn-primary" : ""}" data-btn-index="${i}">${b.icon ? iconLabel(b.icon, b.label) : b.label}</button>`)
     .join("");
   box.innerHTML = `
     <div class="modal-header">${title}</div>
@@ -292,16 +292,84 @@ function escapeHtml(str) {
 }
 
 // ---------------------------------------------------------------------------
+// アイコン(static/vendor/lucide/icons.svgのsymbol。scripts/console/build_icon_sprite.pyが作る)
+// ボタンは「アイコン+文字」が基本(iconLabel)。アイコンだけのボタン(iconOnly)は、titleとaria-labelで意味を示す。
+// 処理中に文字を差し替えるときは、アイコンを残すためにsetButtonLabel・buttonLabelを使う(textContentに代入しない)。
+// ---------------------------------------------------------------------------
+
+const ICON_SPRITE_URL = "static/vendor/lucide/icons.svg";
+
+function iconSvg(name) {
+  return `<svg class="icon" aria-hidden="true" focusable="false"><use href="${ICON_SPRITE_URL}#${name}"></use></svg>`;
+}
+
+// labelはHTMLとして埋め込む(利用者の入力を入れるときは呼ぶ側でescapeHtmlする)
+function iconLabel(name, label) {
+  return `${iconSvg(name)}<span class="btn-label">${label}</span>`;
+}
+
+// アイコンだけのボタンの属性。例: `<button type="button" class="btn btn-icon" ${iconOnlyAttrs("この行を消す")}>${iconSvg("delete")}</button>`
+function iconOnlyAttrs(hint) {
+  return `title="${escapeAttr(hint)}" aria-label="${escapeAttr(hint)}"`;
+}
+
+// 一覧(左の.panel-master)を、一覧の中だけでスクロールし、下にボタンの行を固定で置く形にする(Dramaturgy EditorのScenesタブの方式。
+// 項目が増えても追加等のボタンが隠れない)。idPrefixを渡すと、一覧と行に`${idPrefix}-list`・`${idPrefix}-bar`のidを付ける
+function masterWithBar(master, idPrefix = "") {
+  master.classList.add("panel-master--with-bar");
+  const ids = idPrefix ? [` id="${idPrefix}-list"`, ` id="${idPrefix}-bar"`] : ["", ""];
+  master.innerHTML = `<div class="panel-master-list"${ids[0]}></div><div class="panel-master-bar"${ids[1]}></div>`;
+  return { list: master.querySelector(".panel-master-list"), bar: master.querySelector(".panel-master-bar") };
+}
+
+// 地図(KML・KMZ・GeoPackage)のファイルを作品の下書きに取り込み、結果をトーストで知らせる(Dramaturgy EditorのLocationsタブと
+// Location Editorのツールバー)。作品の場所・移動はファイルの内容で置き換わり、補助情報の層はすぐにDatasetに保存される。
+// 結果(MapImportResult)を返す。失敗したら例外(呼ぶ側でshowApiError)
+async function importMapFile(projectId, draftId, dramaturgyId, file) {
+  const content = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    // data:<MIME>;base64,xxxx の base64 部分だけを送る
+    reader.onload = () => resolve(String(reader.result).split(",", 2)[1] || "");
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+  const result = await apiFetch(`/projects/${projectId}/drama-drafts/${draftId}/import-geodata`, {
+    method: "POST",
+    bodyObj: { dramaturgy_id: dramaturgyId, filename: file.name, content_base64: content },
+  });
+  const auxiliary = Object.values(result.auxiliary_layers || {}).reduce((a, b) => a + b, 0);
+  showToast(
+    `${file.name}を取り込みました(Location 新規${result.locations_created}・更新${result.locations_updated}、` +
+      `SiteFlow 新規${result.site_flows_created}・更新${result.site_flows_updated}` +
+      (result.auxiliary_filename ? `、補助情報${auxiliary}件をDataset「${result.auxiliary_filename}」に保存` : "") +
+      ")。Save Versionで確定してください",
+    "ok"
+  );
+  return result;
+}
+
+function setButtonLabel(button, text) {
+  const label = button.querySelector(".btn-label");
+  if (label) label.textContent = text;
+  else button.textContent = text;
+}
+
+function buttonLabel(button) {
+  const label = button.querySelector(".btn-label");
+  return label ? label.textContent : button.textContent;
+}
+
+// ---------------------------------------------------------------------------
 // Connection
 // ---------------------------------------------------------------------------
 
 function renderBadges() {
   const serverBadge = document.getElementById("server-badge");
   if (state.serverBaseUrl) {
-    serverBadge.textContent = `Server: ${state.serverBaseUrl}`;
+    serverBadge.innerHTML = iconLabel("connected", escapeHtml(`Server: ${state.serverBaseUrl}`));
     serverBadge.classList.add("set");
   } else {
-    serverBadge.textContent = "Server: not connected";
+    serverBadge.innerHTML = iconLabel("disconnected", "Server: not connected");
     serverBadge.classList.remove("set");
   }
 
@@ -322,7 +390,7 @@ function actionConnectToServer() {
     buttons: [
       { label: "Cancel", onClick: closeModal },
       {
-        label: "Connect",
+        label: "Connect", icon: "connected",
         primary: true,
         onClick: async () => {
           const box = document.getElementById("modal-box");
@@ -370,7 +438,8 @@ async function testServerHealth(baseUrl) {
   }
 }
 
-async function actionUpdateProjectPath() {
+// ProjectパネルのOverviewタブのUpdate Path...が呼ぶ。付け替えたらonUpdated(新しいProjectInfo)
+async function updateProjectPath(onUpdated) {
   if (!state.project) {
     showToast("先にプロジェクトを開いてください", "error");
     return;
@@ -383,13 +452,13 @@ async function actionUpdateProjectPath() {
     return;
   }
   openModal({
-    title: "Update Project Path",
+    title: "Update Path",
     bodyHtml: folderFieldHtml("f_path", "New Path", state.project.path, "project.yamlが実際に置かれているフォルダ。Browse...で選べます。"),
     onMount: (box) => wireFolderField(box, "f_path", { mode: "project", workspace }),
     buttons: [
       { label: "Cancel", onClick: closeModal },
       {
-        label: "Update",
+        label: "Update", icon: "folder",
         primary: true,
         onClick: async () => {
           const box = document.getElementById("modal-box");
@@ -406,6 +475,7 @@ async function actionUpdateProjectPath() {
             setCurrentProject(info);
             closeModal();
             showToast("パスを更新しました", "ok");
+            if (onUpdated) onUpdated(info);
           } catch (e) {
             showApiError(e);
           }
@@ -502,7 +572,7 @@ async function actionCreateNewProject() {
     buttons: [
       { label: "Cancel", onClick: closeModal },
       {
-        label: "Create",
+        label: "Create", icon: "new",
         primary: true,
         onClick: async () => {
           const box = document.getElementById("modal-box");
@@ -550,7 +620,7 @@ async function actionOpenProject() {
       if (e instanceof ApiError && e.status === 409) {
         openConflictModal("Open Project", e.detail, [
           {
-            label: "Open This One",
+            label: "Open This One", icon: "folder_open",
             primary: true,
             onClick: () => open(path, true),
           },
@@ -581,7 +651,7 @@ async function actionOpenProject() {
     buttons: [
       { label: "Cancel", onClick: closeModal },
       {
-        label: "Open",
+        label: "Open", icon: "folder_open",
         primary: true,
         onClick: () => {
           const box = document.getElementById("modal-box");
@@ -633,7 +703,7 @@ async function actionSaveAs() {
     buttons: [
       { label: "Cancel", onClick: closeModal },
       {
-        label: "Save As",
+        label: "Save As", icon: "save",
         primary: true,
         onClick: async () => {
           const box = document.getElementById("modal-box");
@@ -673,14 +743,14 @@ function actionOpenPreferences() {
     showToast("開いているプロジェクトがありません", "error");
     return;
   }
-  openProjectOverview(state.project.project_id, "genai");
+  openProjectOverview(state.project.project_id, "overview");
 }
 
 function actionExit() {
   openModal({
     title: "Exit",
     bodyHtml: `<p>Web版のため、アプリケーションを直接終了することはできません。このタブを閉じてください。</p>`,
-    buttons: [{ label: "OK", primary: true, onClick: closeModal }],
+    buttons: [{ label: "OK", icon: "check", primary: true, onClick: closeModal }],
   });
 }
 
@@ -838,7 +908,7 @@ function mountDataViewerPanel(projectId, fileId, filename, fileFormat) {
   panel.run(projectId, fileId, filename, fileFormat);
 }
 
-// main-areaに開いているパネル(直下だけ。Build with AIの中に埋め込んだ同じ種類のパネルは含めない)。無ければnull
+// main-areaに開いているパネル(直下だけ。AI Editorの中に埋め込んだ同じ種類のパネルは含めない)。無ければnull
 function openedPanel(tagName) {
   return document.querySelector(`#main-area > ${tagName}`);
 }
@@ -856,6 +926,10 @@ async function mountOrUpdateDramaturgyEditor(projectId, dramaturgyId) {
   panel = document.createElement("dramaturgy-editor-panel");
   panel.addEventListener("dramaturgy-editor-saved", () => reloadGroupNode("dramaturgies"));
   panel.addEventListener("dramaturgy-editor-datasets-changed", () => reloadGroupNode("datasets"));
+  // CastsタブのOpen Editor: Character Editorを開く(配役を選んでいれば、その人物を選んだ状態で)
+  panel.addEventListener("dramaturgy-editor-open-character-editor", (ev) =>
+    mountCharacterEditor(panel.projectId, { characterKey: ev.detail.characterKey })
+  );
   panel.addEventListener("dramaturgy-editor-closed", () => {
     if (state.selectedDramaturgyId === panel.dramaturgyId) state.selectedDramaturgyId = null;
     mainArea.innerHTML = "";
@@ -865,7 +939,8 @@ async function mountOrUpdateDramaturgyEditor(projectId, dramaturgyId) {
 }
 
 // 人物パネル(プロジェクト全体。作品を選ばなくても開ける)。既に開いていればそのまま(入力中のタブ等を保つ)。
-async function mountCharacterEditor(projectId) {
+// characterKeyを渡すと、その人物を選んだ状態で開く(Dramaturgy EditorのCastsタブのOpen Editor)
+async function mountCharacterEditor(projectId, { characterKey = null } = {}) {
   const mainArea = document.getElementById("main-area");
   let panel = openedPanel("character-editor-panel");
   if (panel && panel.projectId === projectId) return;
@@ -875,7 +950,7 @@ async function mountCharacterEditor(projectId) {
     mainArea.innerHTML = "";
   });
   mainArea.appendChild(panel);
-  await panel.load(projectId);
+  await panel.load(projectId, { characterKey });
 }
 
 // ---------------------------------------------------------------------------
@@ -916,7 +991,7 @@ async function actionNewDramaturgy() {
     buttons: [
       { label: "Cancel", onClick: closeModal },
       {
-        label: "Create",
+        label: "Create", icon: "new",
         primary: true,
         onClick: async () => {
           const box = document.getElementById("modal-box");
@@ -965,7 +1040,7 @@ async function actionNewDramaturgy() {
             closeModal();
             showToast(`作品「${title}」を作成しました`, "ok");
             await reloadGroupNode("dramaturgies");
-            // 開いているDramaturgy Editor・人物パネル・地図・Build with AIは古い版の下書きを持っているので、新しい版から開き直す
+            // 開いているDramaturgy Editor・人物パネル・地図・AI Editorは古い版の下書きを持っているので、新しい版から開き直す
             const panel = openedPanel("dramaturgy-editor-panel");
             if (panel) await panel.load(projectId, panel.dramaturgyId);
             const characterPanel = openedPanel("character-editor-panel");
@@ -992,7 +1067,7 @@ function actionOpenCharacterEditor() {
   mountCharacterEditor(state.project.project_id);
 }
 
-// Edit > Build with AI...: Treeで選んだ作品を、生成AIと相談しながら作るパネル(ai_build_panel.js)を開く。
+// Edit > AI Editor: Treeで選んだ作品を、生成AIと相談しながら作るパネル(ai_build_panel.js)を開く。
 async function actionOpenAiBuild() {
   if (!state.project) {
     showToast("先にプロジェクトを開いてください", "error");
@@ -1013,7 +1088,7 @@ async function actionOpenAiBuild() {
   await panel.load(state.project.project_id, state.selectedDramaturgyId);
 }
 
-// Edit > Reconcile from Script...: 手で直した台本に、上の工程(あらすじ・配役・人物・企画書)を合わせる(reconcile_panel.js)。
+// Tools > Reconcile from Script...: 手で直した台本に、上の工程(あらすじ・配役・人物・企画書)を合わせる(reconcile_panel.js)。
 async function actionOpenReconcile() {
   if (!state.project) {
     showToast("先にプロジェクトを開いてください", "error");
@@ -1034,6 +1109,39 @@ async function actionOpenReconcile() {
   await panel.load(state.project.project_id, state.selectedDramaturgyId);
 }
 
+// Edit > Report Editor: Treeで選んだ作品の制作報告書と変更の記録のパネル(report_editor_panel.js)を開く。
+async function actionOpenReportEditor() {
+  if (!state.project) {
+    showToast("先にプロジェクトを開いてください", "error");
+    return;
+  }
+  if (!state.selectedDramaturgyId) {
+    showToast("先にTreeのDramaturgiesで作品を選択してください", "error");
+    return;
+  }
+  const projectId = state.project.project_id;
+  const opened = openedPanel("report-editor-panel");
+  if (opened && opened.projectId === projectId && opened.dramaturgyId === state.selectedDramaturgyId) return;
+  const mainArea = document.getElementById("main-area");
+  mainArea.innerHTML = "";
+  const panel = document.createElement("report-editor-panel");
+  mainArea.appendChild(panel);
+  await panel.load(projectId, state.selectedDramaturgyId, dramaturgyTitle(state.selectedDramaturgyId));
+}
+
+// Treeに出ている作品の題(Treeの作品のノードの表示名。見つからなければ空)
+function dramaturgyTitle(dramaturgyId) {
+  const visit = (nodes) => {
+    for (const node of nodes || []) {
+      if (node.dramaturgyId === dramaturgyId) return node.label || "";
+      const found = visit(node.children);
+      if (found !== null) return found;
+    }
+    return null;
+  };
+  return visit(state.treeRoots) || "";
+}
+
 // Edit > Dramaturgy Editor: Treeで選んだ作品を開く。
 function actionOpenDramaturgyEditor() {
   if (!state.project) {
@@ -1047,7 +1155,7 @@ function actionOpenDramaturgyEditor() {
   mountOrUpdateDramaturgyEditor(state.project.project_id, state.selectedDramaturgyId);
 }
 
-// Edit > Edit Location on Map: Treeで選んだ作品の場所・移動を地図の上で編集する(location_map_panel.js)。
+// Edit > Location Editor: Treeで選んだ作品の場所・移動を地図の上で編集する(location_map_panel.js)。
 // 既に同じ作品の地図が開いていれば、そのまま(保存していない変更を保つ)。
 async function actionOpenLocationMap() {
   if (!state.project) {
@@ -1065,6 +1173,7 @@ async function actionOpenLocationMap() {
   mainArea.innerHTML = "";
   const panel = document.createElement("location-map-panel");
   panel.addEventListener("location-map-saved", () => reloadGroupNode("dramaturgies"));
+  panel.addEventListener("location-map-datasets-changed", () => reloadGroupNode("datasets"));
   panel.addEventListener("location-map-closed", () => {
     mainArea.innerHTML = "";
   });
@@ -1085,19 +1194,19 @@ function buildMenus() {
       label: "Project",
       enabled: true,
       items: [
-        { label: "Create New Project...", action: actionCreateNewProject },
-        { label: "Open Project...", action: actionOpenProject },
-        { label: "Import Project...", action: actionImportProject },
-        { label: "Export Project...", action: actionExportProject },
+        { label: "Create New Project...", icon: "new", action: actionCreateNewProject },
+        { label: "Open Project...", icon: "folder_open", action: actionOpenProject },
+        { label: "Import Project...", icon: "import", action: actionImportProject },
+        { label: "Export Project...", icon: "export", action: actionExportProject },
         { separator: true },
-        { label: "Save", action: actionSave },
-        { label: "Save As...", action: actionSaveAs },
-        { label: "Close Project", action: actionCloseProject },
+        { label: "Save", icon: "save", action: actionSave },
+        { label: "Save As...", icon: "save", action: actionSaveAs },
+        { label: "Close Project", icon: "folder_close", action: actionCloseProject },
         { separator: true },
-        { label: "Base Folder...", action: actionBaseFolder },
-        { label: "Preferences...", action: actionOpenPreferences },
+        { label: "Base Folder...", icon: "folder", action: actionBaseFolder },
+        { label: "Preferences...", icon: "setting", action: actionOpenPreferences },
         { separator: true },
-        { label: "Exit", action: actionExit },
+        { label: "Exit", icon: "exit", action: actionExit },
       ],
     },
     {
@@ -1105,26 +1214,33 @@ function buildMenus() {
       label: "Edit",
       enabled: true,
       items: [
-        { label: "New Dramaturgy...", action: actionNewDramaturgy },
-        { label: "Dramaturgy Editor", action: actionOpenDramaturgyEditor },
-        { label: "Edit Location on Map", action: actionOpenLocationMap },
-        { label: "Character Editor", action: actionOpenCharacterEditor },
+        // 作品を作る・開くを並べ、区切り線の下に場所・人物・報告書の画面を置く
+        { label: "New Dramaturgy...", icon: "new", action: actionNewDramaturgy },
+        { label: "Dramaturgy Editor", icon: "edit", action: actionOpenDramaturgyEditor },
         { separator: true },
-        { label: "Build with AI...", action: actionOpenAiBuild },
-        { label: "Reconcile from Script...", action: actionOpenReconcile },
+        { label: "Location Editor", icon: "map", action: actionOpenLocationMap },
+        { label: "Character Editor", icon: "edit", action: actionOpenCharacterEditor },
+        { label: "Report Editor", icon: "file", action: actionOpenReportEditor },
+        { separator: true },
+        { label: "AI Editor", icon: "ai_all", action: actionOpenAiBuild },
       ],
+    },
+    // Editは作品を開いて直す画面(○○ Editor)、Toolsは決まった手順で処理を進める道具(2026-12-11ユーザー決定)
+    {
+      id: "tools",
+      label: "Tools",
+      enabled: true,
+      items: [{ label: "Reconcile from Script...", icon: "replace_all", action: actionOpenReconcile }],
     },
     {
       id: "connection",
       label: "Connection",
       enabled: true,
       items: [
-        { label: "Connect to Server...", action: actionConnectToServer },
-        { label: "Test Connection", action: actionTestConnection },
+        { label: "Connect to Server...", icon: "connected", action: actionConnectToServer },
+        { label: "Test Connection", icon: "connected", action: actionTestConnection },
         { separator: true },
-        { label: "Update Project Path...", action: actionUpdateProjectPath },
-        { separator: true },
-        { label: "Disconnect", action: actionDisconnect },
+        { label: "Disconnect", icon: "disconnected", action: actionDisconnect },
       ],
     },
   ];
@@ -1168,7 +1284,8 @@ function renderMenuBar() {
         } else {
           const mi = document.createElement("button");
           mi.className = "menu-item";
-          mi.textContent = item.label;
+          // アイコンの無い項目も、文字の位置をそろえるため同じ幅の空きを置く
+          mi.innerHTML = item.icon ? iconLabel(item.icon, escapeHtml(item.label)) : `<span class="icon"></span>${escapeHtml(item.label)}`;
           mi.addEventListener("click", () => {
             closeAllMenus();
             item.action();
@@ -1200,8 +1317,10 @@ function renderMenuBar() {
 // ---------------------------------------------------------------------------
 
 // 左右の区画の境目(handle)を、ドラッグ・左右の矢印キーで動かせるようにする。左の区画の幅をCSSの変数(variable)に入れ、
-// ブラウザに覚える。ダブルクリックで既定の幅に戻す。toValueは、左の区画の幅(px)と全体の幅(px)から変数の値を作る
-function attachSplitter(handle, variable, toValue) {
+// ブラウザに覚える。ダブルクリックで既定の幅に戻す。toValueは、左の区画の幅(px)と全体の幅(px)から変数の値を作る。
+// axisを"y"にすると上下の区画の境目になり(上下の矢印キー)、toValueには上の区画の高さ(px)と全体の高さ(px)を渡す
+function attachSplitter(handle, variable, toValue, axis = "x") {
+  const vertical = axis === "y";
   const root = document.documentElement;
   const key = `aidc.splitter.${variable}`;
   const set = (value) => {
@@ -1217,11 +1336,12 @@ function attachSplitter(handle, variable, toValue) {
   if (saved) root.style.setProperty(variable, saved);
   handle.tabIndex = 0;
   handle.setAttribute("role", "separator");
-  handle.setAttribute("aria-orientation", "vertical");
-  handle.title = "ドラッグで幅を変える(ダブルクリックで元に戻す)";
-  const moveTo = (x) => {
+  handle.setAttribute("aria-orientation", vertical ? "horizontal" : "vertical");
+  handle.title = vertical ? "ドラッグで高さを変える(ダブルクリックで元に戻す)" : "ドラッグで幅を変える(ダブルクリックで元に戻す)";
+  const moveTo = (position) => {
     const box = handle.parentElement.getBoundingClientRect();
-    set(toValue(Math.max(0, x - box.left), box.width));
+    if (vertical) set(toValue(Math.max(0, position - box.top), box.height));
+    else set(toValue(Math.max(0, position - box.left), box.width));
   };
   handle.addEventListener("pointerdown", (ev) => {
     ev.preventDefault();
@@ -1229,17 +1349,18 @@ function attachSplitter(handle, variable, toValue) {
     handle.classList.add("dragging");
   });
   handle.addEventListener("pointermove", (ev) => {
-    if (handle.classList.contains("dragging")) moveTo(ev.clientX);
+    if (handle.classList.contains("dragging")) moveTo(vertical ? ev.clientY : ev.clientX);
   });
   const end = () => handle.classList.remove("dragging");
   handle.addEventListener("pointerup", end);
   handle.addEventListener("pointercancel", end);
   handle.addEventListener("dblclick", () => set(null));
   handle.addEventListener("keydown", (ev) => {
-    const step = { ArrowLeft: -20, ArrowRight: 20 }[ev.key];
+    const step = (vertical ? { ArrowUp: -20, ArrowDown: 20 } : { ArrowLeft: -20, ArrowRight: 20 })[ev.key];
     if (!step) return;
     ev.preventDefault();
-    moveTo(handle.getBoundingClientRect().left + step);
+    const rect = handle.getBoundingClientRect();
+    moveTo((vertical ? rect.top : rect.left) + step);
   });
 }
 

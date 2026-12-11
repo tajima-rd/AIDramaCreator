@@ -1,6 +1,6 @@
 "use strict";
 /*
- * <ai-build-panel> — Edit > Build with AI... が開く、生成AIと相談しながら作品を作るパネル(docs/architecture.md 10節。
+ * <ai-build-panel> — Edit > AI Editor が開く、生成AIと相談しながら作品を作るパネル(docs/architecture.md 10節。
  * QIDMのBuild Domain from Referencesと同じ構成)。Treeで選んだ作品が対象。
  * - 左側: 参照する資料(Dataset)と、チャット。チャットは右側で開いている工程(タブ)に結び付き、相談相手のエージェントと
  *   タスクは工程で決まる(サーバーの対応表 GET .../ai-build/steps)。モードは「対話」と「ワンショット下書き」
@@ -234,8 +234,8 @@ customElements.define(
           ${busy ? `<div class="field-hint ab-busy">${escapeHtml(this.busy)}</div>` : ""}
           <textarea id="ab_input" rows="3" placeholder="${escapeAttr(placeholder)}" ${busy || !step ? "disabled" : ""}>${escapeHtml(this.chatInput)}</textarea>
           <div class="panel-actions">
-            <button type="button" class="btn" id="ab_clear" ${busy || !step ? "disabled" : ""}>Clear</button>
-            <button type="button" class="btn btn-primary" id="ab_send" ${busy || !step ? "disabled" : ""}>Send</button>
+            <button type="button" class="btn" id="ab_clear" ${busy || !step ? "disabled" : ""}>${iconLabel("clear", "Clear")}</button>
+            <button type="button" class="btn btn-primary" id="ab_send" ${busy || !step ? "disabled" : ""}>${iconLabel("send", "Send")}</button>
           </div>
         </div>`;
       this.wire(this);
@@ -249,10 +249,10 @@ customElements.define(
       const title = this.dramaturgy ? this.dramaturgy.title : "";
       header.innerHTML = `
         <div class="panel-header-row">
-          <span class="panel-header-title">Build with AI — ${escapeHtml(title)}</span>
+          <span class="panel-header-title">AI Editor — ${escapeHtml(title)}</span>
           <div class="panel-header-actions">
             <span class="panel-header-version">${escapeHtml(this.draft ? this.draft.versionLabel() : "")}</span>
-            <button type="button" class="${this.draft ? this.draft.versionButtonClass() : "btn"}" id="ab_save_version" ${this.busy ? "disabled" : ""}>Save Version</button>
+            <button type="button" class="${this.draft ? this.draft.versionButtonClass() : "btn"}" id="ab_save_version" ${this.busy ? "disabled" : ""}>${iconLabel("version", "Save Version")}</button>
           </div>
         </div>
       `;
@@ -356,11 +356,11 @@ customElements.define(
         items.length ? `<div>${title}</div><ul>${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>` : "";
       const batchButtons = () =>
         this.batch
-          ? `<button type="button" class="btn" id="ab_batch_stop" ${this.batch.stop ? "disabled" : ""}>Stop</button>`
+          ? `<button type="button" class="btn" id="ab_batch_stop" ${this.batch.stop ? "disabled" : ""}>${iconLabel("stop", "Stop")}</button>`
           : `<button type="button" class="btn btn-primary" id="ab_batch" ${targets && !this.busy ? "" : "disabled"}
-              title="${batchStep.noun}の無いシーンを、1シーンずつ順に書いて下書きに保存します(左の入力欄の要望と、選んだ資料を使います)">${batchStep.button}</button>
+              title="${batchStep.noun}の無いシーンを、1シーンずつ順に書いて下書きに保存します(左の入力欄の要望と、選んだ資料を使います)">${iconLabel("ai_all", batchStep.button)}</button>
             <button type="button" class="btn btn-primary" id="ab_save_all" ${unsaved && !this.busy ? "" : "disabled"}
-              title="Saveしていない台詞・演出の入力を、すべてのシーンまとめて下書きに保存します">Save All${unsaved ? ` (${unsaved})` : ""}</button>`;
+              title="Saveしていない台詞・演出の入力を、すべてのシーンまとめて下書きに保存します">${iconLabel("save", `Save All${unsaved ? ` (${unsaved})` : ""}`)}</button>`;
       tools.innerHTML = `
         ${batchStep ? batchButtons() : ""}
         ${ScriptCsv.buttonsHtml(!entries.length || !!this.busy, csvKind)}
@@ -531,7 +531,7 @@ customElements.define(
            <select id="ab_scene" ${this.busy ? "disabled" : ""}>${entries
              .map((e) => `<option value="${escapeAttr(e.scene.id)}" ${e.scene.id === this.sceneId ? "selected" : ""}>${escapeHtml(e.label)}</option>`)
              .join("")}</select>`
-        : `<span class="field-hint">シーンがありません(Dramaturgy EditorのScenesタブ・LocationsタブのGenerate Scenesで作れます)。</span>`;
+        : `<span class="field-hint">シーンがありません(Scenesの工程のInsert Scene・Dramaturgy EditorのScenesタブ・LocationsタブのMake Scenesで作れます)。</span>`;
       const select = box.querySelector("#ab_scene");
       if (select) {
         select.addEventListener("change", async () => {
@@ -596,9 +596,9 @@ customElements.define(
         .join("");
       const button =
         m.proposal_status === "pending"
-          ? `<button type="button" class="btn btn-primary" data-apply="${m.id}" ${busy}>Apply</button>`
+          ? `<button type="button" class="btn btn-primary" data-apply="${m.id}" ${busy}>${iconLabel("check", "Apply")}</button>`
           : m.proposal_status === "applied"
-            ? `<button type="button" class="btn" data-undo="${m.id}" ${busy}>Undo</button>`
+            ? `<button type="button" class="btn" data-undo="${m.id}" ${busy}>${iconLabel("undo", "Undo")}</button>`
             : "";
       return `<div class="ab-proposal">
           <div class="ab-proposal-head">Proposal <span class="dataset-badge">${AI_BUILD_STATUS_LABELS[m.proposal_status] || ""}</span>

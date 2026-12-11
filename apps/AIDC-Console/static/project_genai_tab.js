@@ -144,8 +144,8 @@ class ProjectGenaiTab {
           ${this.settingFieldsHtml("embedding")}
           ${this.connectionTestHtml("embedding")}
         </div>
-        <div class="panel-actions">
-          <button type="button" class="btn btn-primary" id="pf_save">Save</button>
+        <div class="panel-actions panel-actions--sticky">
+          <button type="button" class="btn btn-primary" id="pf_save">${iconLabel("save", "Save")}</button>
         </div>
       `;
       for (const kind of PREFERENCE_KINDS) this.wireSettingFields(body, kind);
@@ -201,7 +201,7 @@ class ProjectGenaiTab {
           <label for="pf_${kind}_api_url">API URL</label>
           <div class="panel-form-row">
             <input type="text" id="pf_${kind}_api_url" list="pf_${kind}_api_url_list" value="${escapeAttr(f.api_url)}" placeholder="http://localhost:8080">
-            <button type="button" class="btn" id="pf_${kind}_detect_url" ${a.urlState === "loading" ? "disabled" : ""}>Detect</button>
+            <button type="button" class="btn btn-icon" id="pf_${kind}_detect_url" ${a.urlState === "loading" ? "disabled" : ""} ${iconOnlyAttrs("Detect: 応答するサーバーの接続先を探します")}>${iconSvg("search")}</button>
           </div>
           <datalist id="pf_${kind}_api_url_list">${options}</datalist>
           <div class="field-hint">${hint}</div>
@@ -234,13 +234,13 @@ class ProjectGenaiTab {
         statusHtml = `
           <div class="panel-form-row">
             <div class="field-hint">設定済み ${escapeHtml(info.masked || "")}(${need})</div>
-            <button type="button" class="btn" id="pf_${kind}_key_change">Change Key</button>
+            <button type="button" class="btn" id="pf_${kind}_key_change">${iconLabel("key", "Change Key")}</button>
           </div>`;
       } else if (!info.available && !info.required && !a.keyEditing) {
         statusHtml = `
           <div class="panel-form-row">
             <div class="field-hint">未設定(${need})。サーバーがAPIキーを求める場合だけ設定します。</div>
-            <button type="button" class="btn" id="pf_${kind}_key_change">Set Key</button>
+            <button type="button" class="btn" id="pf_${kind}_key_change">${iconLabel("key", "Set Key")}</button>
           </div>`;
       } else {
         const prompt = info.available
@@ -253,7 +253,7 @@ class ProjectGenaiTab {
           <div class="panel-form-row">
             <input type="password" id="pf_${kind}_key_value" value="${escapeAttr(a.keyInput)}" placeholder="APIキー" autocomplete="off">
             <button type="button" class="btn btn-primary" id="pf_${kind}_key_save" ${a.keySaving ? "disabled" : ""}>
-              ${a.keySaving ? "Saving..." : "Save Key"}
+              ${iconLabel("key", a.keySaving ? "Saving..." : "Save Key")}
             </button>
             ${info.available || !info.required ? `<button type="button" class="btn" id="pf_${kind}_key_cancel">Cancel</button>` : ""}
           </div>`;
@@ -269,7 +269,7 @@ class ProjectGenaiTab {
     modelFieldHtml(kind) {
       const f = this.form[kind];
       const a = this.assist[kind];
-      const reload = `<button type="button" class="btn" id="pf_${kind}_models_reload" ${a.modelsState === "loading" ? "disabled" : ""}>Reload</button>`;
+      const reload = `<button type="button" class="btn btn-icon" id="pf_${kind}_models_reload" ${a.modelsState === "loading" ? "disabled" : ""} ${iconOnlyAttrs("Reload: 使えるモデルの一覧を取り直します")}>${iconSvg("reload")}</button>`;
       let control;
       let hint;
       if (a.modelsState === "ok" && a.models.length && !a.manualModel) {
@@ -514,7 +514,7 @@ class ProjectGenaiTab {
       return `
         <div class="panel-actions">
           <button type="button" class="btn" id="pf_${kind}_test" ${testing ? "disabled" : ""}>
-            ${testing ? "Testing..." : "Test Connection"}
+            ${iconLabel("connected", testing ? "Testing..." : "Test Connection")}
           </button>
         </div>
         ${this.testResultHtml(kind)}`;
@@ -562,7 +562,7 @@ class ProjectGenaiTab {
       if (!this.validateForm(body, PREFERENCE_KINDS)) return;
       const saveBtn = body.querySelector("#pf_save");
       saveBtn.disabled = true;
-      saveBtn.textContent = "Saving...";
+      setButtonLabel(saveBtn, "Saving...");
       try {
         const info = await apiFetch(`/projects/${this.projectId}/preferences`, {
           method: "PUT",
@@ -576,7 +576,7 @@ class ProjectGenaiTab {
       } catch (e) {
         showApiError(e);
         saveBtn.disabled = false;
-        saveBtn.textContent = "Save";
+        setButtonLabel(saveBtn, "Save");
       }
     }
 }

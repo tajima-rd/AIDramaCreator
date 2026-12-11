@@ -1,5 +1,5 @@
 # core/prompt/ai_build/common.py
-"""Build with AIの全工程に共通する、モード・応答の部品・規則。"""
+"""AI Editorの全工程に共通する、モード・応答の部品・規則。"""
 
 from enum import StrEnum
 

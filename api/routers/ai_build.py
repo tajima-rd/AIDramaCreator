@@ -1,6 +1,6 @@
 # api/routers/ai_build.py
 """
-Build with AIのエンドポイント(core.service.api.ai_build)。発言の送信は生成AIを呼ぶので数秒〜数分かかる(スレッドで動かす)。
+AI Editorのエンドポイント(core.service.api.ai_build)。発言の送信は生成AIを呼ぶので数秒〜数分かかる(スレッドで動かす)。
 入力・状態の誤りと生成AIの未設定は400、発言が無ければ404、生成AIの呼び出しの失敗は502(発言は記録しない)。
 プロジェクト・下書き・資料の不在はapi/main.pyの共通の例外ハンドラが404にする。
 """

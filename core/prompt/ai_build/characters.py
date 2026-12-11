@@ -1,6 +1,6 @@
 # core/prompt/ai_build/characters.py
 """
-Build with AIの人物の工程(Characters・Groups・Relationships。docs/architecture.md 10節)。相談相手はScriptwriter。
+AI Editorの人物の工程(Characters・Groups・Relationships。docs/architecture.md 10節)。相談相手はScriptwriter。
 
 - Characters(create_character): 企画書とプロジェクトの人物から、この作品の人物の一覧を作る。まとまりと人物関係も大まかに作る
 - Groups(create_character_group): 人物のまとまりの詳細を固める

@@ -1,9 +1,12 @@
 "use strict";
 /*
- * Dramaturgy EditorのReportタブ(<production-report-view>。docs/architecture.md 12節)。
+ * <report-editor-panel> — Edit > Report Editor が開く、Treeで選んだ作品の制作報告書と変更の記録のパネル(docs/architecture.md 12節)。
+ * 中身は<production-report-view>(下)。報告書・変更の記録は下書きを通らずにすぐ保存されるので、Save Versionは置かない。
+ *
+ * <production-report-view>:
  * 左: 報告書の一覧(第1報・第2報…)・New Report(段階を選ぶ)・Basic Info(基本情報の固定項目)・Change Log(変更の記録)。
  * 右: 選んだ報告書の編集(章ごとに「生成AIに書かせる」を選び、文章を書く/書かせる。協議事項)・PDF/Markdownの出力・Issue(発行)。
- * - 事実(表・一覧)は確定した正本から集める。未確定の変更は入らないので、Refresh Factsの前にSave Versionする
+ * - 事実(表・一覧)は確定した正本から集める。未確定の変更は入らないので、Reload Factsの前にSave Versionする
  * - 発行した報告書は直せない(出力だけ)。発行の前でもPDFを下書きとして出せる
  * apiFetch/rawApiFetch/withRateLimitRetry/openModal/closeModal/saveBlobToFile/showToast/showApiError/escapeHtml/escapeAttrをグローバル利用する。
  */
@@ -83,7 +86,7 @@ customElements.define(
       const hasDraft = this.reports.some((r) => r.status === "draft");
       const items = this.reports
         .map(
-          (r) => `<div class="panel-master-item ${this.selected === r.number ? "active" : ""}" data-report="${r.number}">
+          (r) => `<div class="panel-master-item ${this.selected === r.number ? "selected" : ""}" data-report="${r.number}">
             <b>第${r.number}報</b> ${escapeHtml(r.stage_label)}
             <span class="rp-status rp-status--${r.status}">${r.status === "issued" ? "発行済み" : "下書き"}</span>
             <div class="field-hint">${escapeHtml(r.report_date)}</div></div>`
@@ -93,18 +96,19 @@ customElements.define(
       const options = Object.entries(this.stages)
         .map(([key, label]) => `<option value="${escapeAttr(key)}">${escapeHtml(label)}</option>`)
         .join("");
-      master.innerHTML = `
-        <div class="rp-new">
-          <select id="rp_stage" title="報告の段階" ${hasDraft ? "disabled" : ""}>${options}</select>
-          <button type="button" class="btn btn-primary" id="rp_new" ${hasDraft ? "disabled" : ""}
-            title="${hasDraft ? "発行していない報告書があります。先にIssueするか削除してください" : "今の作品(確定した版)から、次の報告書を作ります"}">New Report</button>
-        </div>
-        <div class="rp-tools">
-          <button type="button" class="btn" id="rp_profile">Basic Info...</button>
-          <div class="panel-master-item ${this.selected === "log" ? "active" : ""}" data-report="log"><b>Change Log</b>
-            <div class="field-hint">変更の記録(企画からの変更の理由)</div></div>
-        </div>
-        ${items || `<p class="field-hint">報告書はまだありません。</p>`}`;
+      // 一覧はその中だけでスクロールし、下に作る・基本情報のボタンの行を固定で置く(Scenesタブと同じ方式)
+      const scrollTop = master.querySelector(".panel-master-list") ? master.querySelector(".panel-master-list").scrollTop : 0;
+      const { list, bar } = masterWithBar(master);
+      list.innerHTML = `
+        <div class="panel-master-item ${this.selected === "log" ? "selected" : ""}" data-report="log"><b>Change Log</b>
+          <div class="field-hint">変更の記録(企画からの変更の理由)</div></div>
+        ${items || `<div class="panel-master-empty">報告書はまだありません。</div>`}`;
+      list.scrollTop = scrollTop;
+      bar.innerHTML = `
+        <select id="rp_stage" title="報告の段階" ${hasDraft ? "disabled" : ""}>${options}</select>
+        <button type="button" class="btn btn-primary btn-icon" id="rp_new" ${hasDraft ? "disabled" : ""}
+          ${iconOnlyAttrs(`New Report: ${hasDraft ? "発行していない報告書があります。先にFinalizeするか削除してください" : "今の作品(確定した版)から、次の報告書を作ります"}`)}>${iconSvg("new_file")}</button>
+        <button type="button" class="btn btn-icon" id="rp_profile" ${iconOnlyAttrs("Basic Info...: 業務名・発注者など、報告書の基本情報を入れます")}>${iconSvg("setting")}</button>`;
       master.querySelector("#rp_new").addEventListener("click", () => this.create());
       master.querySelector("#rp_profile").addEventListener("click", () => this.editProfile());
       master.querySelectorAll("[data-report]").forEach((el) =>
@@ -147,7 +151,7 @@ customElements.define(
         buttons: [
           { label: "Cancel", onClick: closeModal },
           {
-            label: "Save",
+            label: "Save", icon: "save",
             primary: true,
             onClick: async () => {
               const box = document.getElementById("modal-box");
@@ -177,7 +181,7 @@ customElements.define(
       if (this.selected === "log") return this.renderLog(detail);
       const r = this.report;
       if (!r) {
-        detail.innerHTML = `<p class="placeholder">報告書を選ぶか、New Reportで作ってください。</p>`;
+        detail.innerHTML = "";
         return;
       }
       const draft = r.status === "draft";
@@ -207,27 +211,27 @@ customElements.define(
             <label>報告日 <input type="date" id="rp_date" value="${escapeAttr(r.report_date)}" ${lock}></label>
             <span class="field-hint">事実の集計: ${escapeHtml((r.collected_at || "").slice(0, 16).replace("T", " "))}(確定した版から)</span>
           </div>
-          ${draft && unconfirmed ? `<p class="field-warning field-hint">Dramaturgy Editorに未確定の変更があります。報告書の事実は確定した版から集めるので、Save Versionしてから「Refresh Facts」を押してください。</p>` : ""}
-          <div class="panel-actions rp-actions">
-            ${draft ? `<button type="button" class="btn btn-primary" data-rp="save" ${lock}>Save</button>
-              <button type="button" class="btn" data-rp="generate" ${lock} title="チェックした章の文章を、Researcherに書かせます(生成AIを呼びます。書いた文章で置き換えます)">Write Checked with AI</button>
-              <button type="button" class="btn" data-rp="refresh" ${lock} title="今の作品(確定した版)から事実を集め直します(文章は残ります)">Refresh Facts</button>` : ""}
-            <button type="button" class="btn" data-rp="pdf" ${this.busy ? "disabled" : ""}>${draft ? "Download PDF (Draft)" : "Download PDF"}</button>
-            <button type="button" class="btn" data-rp="md" ${this.busy ? "disabled" : ""}>Download Markdown</button>
-            ${draft ? `<button type="button" class="btn" data-rp="issue" ${lock} title="発行すると直せなくなり、次の報告書の比較元になります">Issue</button>
-              <button type="button" class="btn" data-rp="delete" ${lock}>Delete</button>` : ""}
-          </div>
-          ${this.busy ? `<p class="rc-busy">${escapeHtml(this.busy)}</p>` : ""}
+          ${draft && unconfirmed ? `<p class="field-warning field-hint">編集中の作品に未確定の変更があります(Save Versionで確定します)。報告書の事実は確定した版から集めるので、Save Versionしてから「Reload Facts」を押してください。</p>` : ""}
         </div>
         <div class="rp-section">
           <h3 class="panel-section-title">基本情報</h3>
           <pre class="rp-basic">${escapeHtml(r.basic_markdown)}</pre>
-          <div class="field-hint">業務名・発注者などは左の「Basic Info...」で入れます。</div>
+          <div class="field-hint">業務名・発注者などは、左の一覧の下のBasic Info...(歯車のアイコン)で入れます。</div>
         </div>
         ${sections}
         <div class="rp-section">
           <h3 class="panel-section-title">行政側への確認・協議事項</h3>
           <textarea rows="4" id="rp_consultation" ${lock} placeholder="1行に1項目。無ければこの章は報告書から省きます">${escapeHtml(r.consultation.join("\n"))}</textarea>
+        </div>
+        <div class="panel-actions panel-actions--sticky rp-actions">
+          ${draft ? `<button type="button" class="btn btn-primary" data-rp="save" ${lock}>${iconLabel("save", "Save")}</button>
+            <button type="button" class="btn" data-rp="generate" ${lock} title="チェックした章の文章を、Researcherに書かせます(生成AIを呼びます。書いた文章で置き換えます)">${iconLabel("generate", "Draft Checked")}</button>
+            <button type="button" class="btn" data-rp="refresh" ${lock} title="今の作品(確定した版)から事実を集め直します(文章は残ります)">${iconLabel("reload", "Reload Facts")}</button>` : ""}
+          <button type="button" class="btn" data-rp="pdf" ${this.busy ? "disabled" : ""}>${iconLabel("download", draft ? "Download PDF (Draft)" : "Download PDF")}</button>
+          <button type="button" class="btn" data-rp="md" ${this.busy ? "disabled" : ""}>${iconLabel("download", "Download Markdown")}</button>
+          ${draft ? `<button type="button" class="btn" data-rp="issue" ${lock} title="発行すると直せなくなり、次の報告書の比較元になります">${iconLabel("stamp", "Finalize")}</button>
+            <button type="button" class="btn" data-rp="delete" ${lock}>${iconLabel("delete", "Delete")}</button>` : ""}
+          ${this.busy ? `<span class="rc-busy">${escapeHtml(this.busy)}</span>` : ""}
         </div>`;
       detail.querySelectorAll("[data-rp]").forEach((b) => b.addEventListener("click", () => this.action(b.dataset.rp)));
     }
@@ -342,15 +346,15 @@ customElements.define(
           <div class="field"><label>Changes(何を変えたか。1行に1項目)</label><textarea rows="2" data-f="changes">${lines(e.changes)}</textarea></div>
           <div class="field"><label>Changes from Proposal(企画書との違い。1行に1項目)</label><textarea rows="2" data-f="proposal_points">${lines(e.proposal_points)}</textarea></div>
           <div class="panel-actions rp-actions">
-            <button type="button" class="btn btn-primary" data-log-save="${escapeAttr(e.id)}">Save</button>
-            <button type="button" class="btn" data-log-delete="${escapeAttr(e.id)}">Delete</button>
+            <button type="button" class="btn btn-primary" data-log-save="${escapeAttr(e.id)}">${iconLabel("save", "Save")}</button>
+            <button type="button" class="btn" data-log-delete="${escapeAttr(e.id)}">${iconLabel("delete", "Delete")}</button>
           </div>
         </div>`;
       detail.innerHTML = `
         <div class="rp-head"><h2>Change Log</h2>
           <p class="field-hint">作品作りの途中で方針を変えたことと、その理由の記録です。報告書の「企画書との整合性」「制作工程の実施実績」に載ります。
-            遡り修正(Edit > Reconcile from Script...)のDoneで自動で足されます。</p>
-          <div class="panel-actions rp-actions"><button type="button" class="btn btn-primary" id="rp_log_add">Add Entry</button></div>
+            遡り修正(Tools > Reconcile from Script...)のDoneで自動で足されます。</p>
+          <div class="panel-actions rp-actions"><button type="button" class="btn btn-primary" id="rp_log_add">${iconLabel("logging", "Add Entry")}</button></div>
         </div>
         ${this.log.length ? [...this.log].reverse().map(entry).join("") : `<p class="field-hint">記録はまだありません。</p>`}`;
       const values = (box) => {
@@ -399,7 +403,7 @@ customElements.define(
         buttons: [
           { label: "Cancel", onClick: closeModal },
           {
-            label: "Add",
+            label: "Add", icon: "logging",
             primary: true,
             onClick: async () => {
               const box = document.getElementById("modal-box");
@@ -425,6 +429,42 @@ customElements.define(
           },
         ],
       });
+    }
+  }
+);
+
+customElements.define(
+  "report-editor-panel",
+  class extends HTMLElement {
+    constructor() {
+      super();
+      this.projectId = null;
+      this.dramaturgyId = null;
+    }
+
+    connectedCallback() {
+      this.innerHTML = `
+        <div class="panel-header"><div class="panel-header-row"><span class="panel-header-title" id="re-title">Report Editor</span></div></div>
+        <div class="panel-body" id="re-body"><p class="placeholder">読み込んでいます…</p></div>
+      `;
+    }
+
+    // titleは作品の題(見出しに出す)。報告書の事実は確定した版から集めるので、編集用の下書きに未確定の変更があれば知らせる
+    // (下書きは作らない。変更の数だけを見る)
+    async load(projectId, dramaturgyId, title) {
+      this.projectId = projectId;
+      this.dramaturgyId = dramaturgyId;
+      this.querySelector("#re-title").textContent = title ? `Report Editor — ${title}` : "Report Editor";
+      const body = this.querySelector("#re-body");
+      try {
+        const { changeCount } = await findEditorDraft(projectId);
+        body.innerHTML = "";
+        const view = document.createElement("production-report-view");
+        body.appendChild(view);
+        await view.load(projectId, dramaturgyId, { changeCount });
+      } catch (e) {
+        showApiError(e);
+      }
     }
   }
 );

@@ -136,7 +136,7 @@
 KML・GeoPackageの雛形は`apps/AIDC-Console/templates/`(Location・SiteFlowのフォルダ/層、それ以外はすべて補助情報。補助情報の仕様は決めない)。
 
 - 取り込み(Import)は実装した([architecture.md](architecture.md) 7節「場所の地図の取り込み」)。保留: **書き出し(Export)**。
-- 地図の上での編集(Edit Location on Map)は決めて実装した([architecture.md](architecture.md) 8節)。保留: **補助情報の地図の上での編集**(今は表示だけ)。
+- 地図の上での編集(Location Editor)は決めて実装した([architecture.md](architecture.md) 8節)。保留: **補助情報の地図の上での編集**(今は表示だけ)。
 - 未決定: 1つのLocationを複数のシーン(時刻等の条件違い)が使う場合、SiteFlowに方向以外の属性(手段・条件等)を持たせるか、
   補助情報(リフト・施設等。作品のDatasetのGeoPackage)を生成AIに渡す方法、補助情報のDatasetの分類(今はunspecified)。
 

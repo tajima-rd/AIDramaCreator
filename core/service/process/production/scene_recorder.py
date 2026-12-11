@@ -130,7 +130,7 @@ def _takes(dramaturgy: Dramaturgy, scene: Scene, language: RecordingLanguage) ->
     problems: list[str] = []
     lines = sorted(scene.script.lines, key=lambda line: line.order)
     if not lines:
-        return [], ["台詞がありません(Build with AIのScriptの工程で書けます)。"]
+        return [], ["台詞がありません(AI EditorのScriptの工程で書けます)。"]
     dialogues = {e.line_id: e for e in scene.elements if isinstance(e, Dialogue)}
     casts = {c.id: c for c in dramaturgy.casts}
     actors = {a.casting_id: a for a in dramaturgy.agents if isinstance(a, Actor)}
@@ -140,12 +140,12 @@ def _takes(dramaturgy: Dramaturgy, scene: Scene, language: RecordingLanguage) ->
     for number, line in enumerate(lines, start=1):
         dialogue = dialogues.get(line.id)
         if dialogue is None:
-            problems.append(f"台詞{number}に演出付きの原稿がありません(Build with AIのDirectionの工程で作れます)。")
+            problems.append(f"台詞{number}に演出付きの原稿がありません(AI EditorのDirectionの工程で作れます)。")
             continue
         if bare_text(dialogue.text) != bare_text(line.text):
             # 原稿を作った後に台詞の文言を変えた(Scenesタブ)。原稿・訳文は古い台詞のもの
             problems.append(
-                f"台詞{number}の原稿が、今の台詞と食い違います(Build with AIのDirectionか、ScenesタブのScriptで直せます)。"
+                f"台詞{number}の原稿が、今の台詞と食い違います(AI EditorのDirectionか、ScenesタブのScriptで直せます)。"
             )
         text = (dialogue.text if language.source == TEXT else translation_text(dialogue, language.code)).strip()
         if not text:
@@ -164,7 +164,7 @@ def _takes(dramaturgy: Dramaturgy, scene: Scene, language: RecordingLanguage) ->
             problems.append(f"{numbers}に{language.code}の訳文がありません(ScenesタブのTranslationで作れます)。")
         else:
             problems.append(f"{numbers}に{language.code}の音声にする文がありません。")
-    problems += [f"「{name}」の声が決まっていません(Build with AIのCasting・Castsタブで選べます)。" for name in no_voice]
+    problems += [f"「{name}」の声が決まっていません(AI EditorのCasting・Castsタブで選べます)。" for name in no_voice]
     return takes, problems
 
 

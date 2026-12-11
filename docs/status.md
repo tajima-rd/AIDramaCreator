@@ -76,19 +76,35 @@
 
 - 場所と移動(2026-10-02): `Location.geometry`(WKT)と`SiteFlow`(場所の間の移動)、作品の`locations`・`site_flows`(参照)。
   project.dbはGeoPackageとしても読め、`location`・`site_flow`をQGIS・GDALで開ける(テストでogrinfoから確かめる)。
-  Dramaturgy EditorにLocations(場所の編集・移動の向き・Generate Scenes)とScenes(シーンの一覧・編集・追加・削除)のタブ。
+  Dramaturgy EditorにLocations(場所の編集・移動の向き・Make Scenes)とScenes(シーンの一覧・編集・挿入・削除)のタブ。
+  Scenesタブと地図の画面のシーンの一覧は、あらすじ(Synopsis)の無いシーンを薄いピンクで示す。
   テストは`tests/core/test_site_flow.py`。ハチ北のサンプルは`drama/locations.yaml`(Location 11・SiteFlow 7)を作品が参照する。
 - 配役と声(2026-10-02): `Cast.billing`(主役・脇役・端役)、`Actor`の`tts_provider`・`tts_model`、声の一覧(`core/genai`の
   `SpeechGenerator.list_voices`、`GET /projects/{id}/voices`)。Dramaturgy EditorのCastsタブ(配役・演じ方・声の条件・演者の声)と、
-  Build with AIのCastingの工程(`cast_character`・`assign_voice`。配役と声を1回の提案で決める。2026-12-08にAuditionの工程を統合)。テストは`tests/api/test_ai_build_casting.py`・`tests/core/test_cast_actor.py`。
+  AI EditorのCastingの工程(`cast_character`・`assign_voice`。配役と声を1回の提案で決める。2026-12-08にAuditionの工程を統合)。テストは`tests/api/test_ai_build_casting.py`・`tests/core/test_cast_actor.py`。
 - 場所の地図の取り込み(2026-10-02): KML・KMZ・GeoPackageを作品ごとに取り込む(LocationsタブのImport KML / GeoPackage...、
   `POST .../drama-drafts/{draft_id}/import-geodata`)。補助情報は作品に割り当てたDataset(GeoPackage)になる。書き出しはまだ無い。
   テストは`tests/api/test_geodata_import.py`・`tests/core/test_geodata_reader.py`。
-- 地図の上での場所の編集(2026-10-02): Edit > Edit Location on Map(`apps/AIDC-Console/static/location_map_panel.js`。Leaflet 1.9.4・
+- 地図の上での場所の編集(2026-10-02): Edit > Location Editor(`apps/AIDC-Console/static/location_map_panel.js`。Leaflet 1.9.4・
   Leaflet-Geoman(無料版)2.20.2を`static/vendor/`にベンダリング。背景は地理院タイル(標準・淡色・写真)とOpenStreetMap)。面を描くとLocation、
   線を描くとSiteFlow(頂点をクリックして描く)、形の編集・移動・削除、属性の入力、移動の向きの矢印、形の無い場所への面の描き足し(Draw Shape)。
-  補助情報のDatasetは表示だけ。保存は`GET`・`POST .../drama-drafts/{draft_id}/map`(地図の取り込みと同じ規則で下書きに入る)。
+  補助情報のDatasetは表示だけ(ピンク。面はConvert to LocationでLocationにできる。2026-12-11)。保存は`GET`・`POST .../drama-drafts/{draft_id}/map`(地図の取り込みと同じ規則で下書きに入る)。
   テストは`tests/api/test_location_map.py`(画面はPlaywrightで確かめた。自動テストは無い)。
+  2026-12-11: 右の欄のLocations/Site Flowsの切り替え(プルダウン)、「シーンの順」(場所の無いシーンを含む)と「シーンの無い場所」の一覧、
+  シーンの無い場所の灰色の点線、一括追加(Make Scenes)・個別追加(挿入か、場所の無いシーンへの割り当て)・シーンから外す
+  ([architecture.md](architecture.md) 8節)。headless Chromeで、各操作の結果の下書き、未保存の変更(名前の変更・描いたばかりの場所)の先のSave、
+  一括追加の並び(移動を辿った順)、地物を選んだときの一覧の切り替えを確かめた。
+  同日、画面を「左の一覧 | 地図 | 右の詳細」の3列にし(左右の幅はドラッグで変える)、開いている間はアプリのTreeを隠す(Show Treeで出せる)。
+  シーンの行を選ぶと右にScene(題・あらすじの編集、場所の割り当て・付け替え・外す)。headless Chromeで、Treeの隠す・戻す、境目のドラッグ、
+  シーンの題・あらすじの保存、場所の付け替えと地図での強調を確かめた。
+  同日、ヘッダーの下にツールバー(アイコンだけのImport KML / GeoPackage...・Fit All)。ツールバーの見た目と構文はheadless Chromeで確かめた(取り込みの操作は画面では未確認)。
+  同日、SceneとLocationの行き来を英語のボタン(Edit Location・Edit Scene)にし、左の列の一覧をそれぞれスクロールさせ、上下の境目のドラッグで高さを
+  分けるようにした。headless Chromeで、シーン29件で左の列がスクロールしないこと、境目のドラッグ、描き直しでスクロールの位置が保たれることを確かめた。
+  同日、SceneにDelete(Dramaturgy Editorと同じ規則)。headless Chromeで、場所の有無それぞれのシーンの削除と番号の詰め直しを確かめた。
+- シーンの並べ替え(2026-12-11): Move Up / Move Down(幕の中だけ)はシーンの一覧の直下(ScenesタブはAdd Sceneと並べ、一覧はその中でスクロール。
+  地図の画面は「シーンの無い場所」との境目の手前)、Move To(幕をまたげる)はシーンの詳細(ScenesタブのPlot・地図の画面のScene)。
+  [architecture.md](architecture.md) 8節。headless Chromeで、両方の画面での上下・幕をまたぐ移動、幕の先頭・末尾でボタンが押せないこと、
+  幕をまたいでも台詞・演出付きの原稿・訳文がシーンに付いたまま動くこと、動かしたシーンが選ばれたままであることを確かめた。
 - GISの汎用ライブラリ`core/gis/`(2026-10-02): `core/infra/io`の`geometry_wkt.py`・`geopackage.py`と、`geodata_reader.py`のKMLの読み取りを移し、
   GeoJSONとの変換と点を含む面の判定を足した。テストは`tests/core/test_gis_geometry.py`・`tests/core/test_gis_independence.py`。
 - 場所の雛形(2026-10-02): `apps/AIDC-Console/templates/location_template.kml`・`location_template.gpkg`(Location=面・SiteFlow=線・それ以外=補助情報。
@@ -96,9 +112,17 @@
 
 - `apps/AIDC-Console/`(ビルド不要の素のHTML/CSS/JS)。APIサーバーが`/app/`で配信する(`scripts/server/start.sh`の後に
   `http://127.0.0.1:8100/app/`。`/`は`/app/`へ転送する)。QIDM Consoleの共通部分を複製して直したもの([qidm_reuse.md](qidm_reuse.md))。
-- 画面: 上にメニューバー(`Project`・`Edit`・`Connection`)、左にTree、右にパネルの入れ物(main-area)。QIDMにあったPropertiesの区画は置かない。
-- メニュー: Project(作成・開く・保存・別名で保存・閉じる・Preferences・Exit)、Edit(New Dramaturgy・Dramaturgy Editor・Edit Location on Map・Character Editor・Build with AI)、
-  Connection(接続・接続テスト・パスの更新・切断)。
+- 画面: 上にメニューバー(`Project`・`Edit`・`Tools`・`Connection`)、左にTree、右にパネルの入れ物(main-area)。QIDMにあったPropertiesの区画は置かない。
+- メニュー: Project(作成・開く・取り込み・書き出し・保存・別名で保存・閉じる・Base Folder・Preferences(ProjectパネルのOverviewタブ)・Exit)、
+  Edit(New Dramaturgy・Dramaturgy Editor | Location Editor・Character Editor・Report Editor | AI Editor。|は区切り線)、Tools(Reconcile from Script)、
+  Connection(接続・接続テスト・切断)。2026-12-11: Build with AIをAI Editorに改名、Report EditorをDramaturgy EditorのReportタブから独立させ、
+  Toolsを新設してReconcile from Scriptを移し、パスの更新をProjectパネルのOverviewタブ(Path・Update Path...)に移した。
+- ボタンとメニューのアイコン(2026-12-11): Lucideのアイコン(`static/vendor/lucide/`。用途の名前のSVGを
+  `scripts/console/build_icon_sprite.py`で`icons.svg`にまとめる)。ボタン・メニューの項目・確認の画面のボタン・接続状態のバッジは
+  アイコン+文字、行の「×」「+」とMove Up / Move Downはアイコンだけ。同時にボタンの表示名を用語のきまりに揃えた([architecture.md](architecture.md) 8節)。
+  headless Chromeで、各パネルを開いてJSのエラーが無いこと、スプライトに無いアイコン名が無いことを確かめた。
+- 一覧の下のボタンの行(2026-12-11): Dramaturgy EditorのCasts・Locations・Acts・Reportの一覧を、Scenesタブと同じく一覧の中だけで
+  スクロールし、追加等のボタンを下の行に固定する形に揃えた(`masterWithBar`。AI EditorのCastingも同じ部品なので揃う)。Report Editor、Character Editor(AI EditorのCharacters・Groups・Relationshipsも)、ProjectパネルのDatasetも同じ。
 - Tree: `Project`(Project Overviewを開く)・`Dramaturgies`(正本の作品の一覧。選ぶとDramaturgy Editor)・`Datasets`
   (Datasetの一覧。選ぶとData Viewer)。作品の中(Act→Scene・人物等)の並びはまだ無い。
 - Dramaturgy Editor(`dramaturgy_editor_panel.js`、2026-10-01): Propertiesタブ(題・あらすじ・入力/出力の言語・作品の削除)と
@@ -106,7 +130,7 @@
   保存の仕組みは[architecture.md](architecture.md) 8節。
   Proposalタブ(企画書。題・キャッチコピー・ログライン・企画意図・対象地域・あらすじ・登場人物(名前と説明の行を追加・削除))も置いた。
   Agentsタブ(2026-10-02改訂): 作品のエージェント(Actor以外)の一覧と、名前・役割・性格づけ・厳守事項・禁止事項・タスクごとの文面の編集。
-  足りない職能はタブを開いたときにユーザー既定から読み込む。Reset to Default・Save as User Default・Restore System Default。
+  足りない職能はタブを開いたときにユーザー既定から読み込む。Reset to User Default・Save as User Default・Reset to System Default。
   New Dramaturgyはユーザー既定の6職能を必ず入れる。
   Proposalタブの`Import from YAML`は、企画書のYAML(最上位の`proposal:`か、モデル定義YAMLの`dramaturgy.proposal`)をフォームに読み込む
   (下書きにはSaveで入る。知らない項目があれば断る)。
@@ -121,7 +145,7 @@
   プロンプトは`core/prompt/character_import.py`、APIは`POST /projects/{id}/drama-drafts/{draft_id}/character-import`(と`/check`)。矛盾の理由は今は保存しない。
   headless Chromeで、手元のllama.cpp(Gemma 4 26B-A4B)による取り込み・矛盾の確認・キャンセル、名前だけの人物の追加、同名の拒否、まとまり・人物関係の表示、
   使われている人物関係の削除の拒否、Save Versionを確かめた(手元の生成AIでは1回に約3分かかった。[known_issues.md](known_issues.md))。
-- Build with AI(`ai_build_panel.js`、Edit > Build with AI...、2026-10-02): 生成AIと相談しながら作品を作るパネル([architecture.md](architecture.md) 10節)。
+- AI Editor(`ai_build_panel.js`、Edit > AI Editor、2026-10-02): 生成AIと相談しながら作品を作るパネル([architecture.md](architecture.md) 10節)。
   左に参照する資料・チャット(Dialogue/One-shot Draft)、右に工程のタブ(Proposal・Characters・Groups・Relationships・Synopsis・Scenes・Casting・Script・Direction)と
   その内容(企画書のフォーム、人物パネル・Dramaturgy Editorの該当タブを埋め込んだもの)。人物の工程(2026-10-02)は追加と更新だけで削除しない。
   Gemma(`gemma-4-31b-it`)で、企画書から人物4人・まとまり・向きのある関係6つを作れることを確かめた(約90秒)。
@@ -130,27 +154,30 @@
   APIは`ai_build`(`GET /projects/{id}/ai-build/steps`、`GET|POST|DELETE .../ai-build/{工程}/messages`、`POST .../ai-build/messages/{id}/apply|undo`)。
   企画書のフォームはDramaturgy Editorと共通(`proposal_form.js`)。headless Chromeで、生成AIを決まった応答に差し替えたサーバーにより、
   対話・ワンショット・Apply・Undo・フォームの直接の保存・Save Version・開き直し・Clearを確かめた。
-- Build with AIのSynopsisの工程(2026-10-05): Scriptwriterの`write_synopsis`で、作品全体のあらすじと、今ある幕の題・あらすじを書く
+- AI EditorのSynopsisの工程(2026-10-05): Scriptwriterの`write_synopsis`で、作品全体のあらすじと、今ある幕の題・あらすじを書く
   (幕は番号で指し、増減しない。空の値では消さない)。右側はDramaturgy Editorの埋め込み専用のSynopsis([architecture.md](architecture.md) 10節)。
   テストは`tests/api/test_ai_build_synopsis.py`。headless Chromeで、生成AIを決まった応答に差し替えたサーバーにより、タブの切り替え・ワンショット・
   提案の表示・Apply(右側のフォームに反映)・フォームの直接の保存を確かめた。本物の生成AIではまだ確かめていない。
-- Build with AIのScenesの工程(2026-10-05): Scriptwriterの`write_synopsis`で、今あるシーンの題・あらすじを書く(幕・シーンの番号で指し、増減しない。
+- AI EditorのScenesの工程(2026-10-05): Scriptwriterの`write_synopsis`で、今あるシーンの題・あらすじを書く(幕・シーンの番号で指し、増減しない。
   場所・時期・状況は変えない。空の値では消さない)。右側はDramaturgy Editorの埋め込み専用の`scene_synopsis`([architecture.md](architecture.md) 10節)。
   テストは`tests/api/test_ai_build_scenes.py`。headless Chromeで、Synopsisと同じ手順を確かめた。本物の生成AIではまだ確かめていない。
-- Build with AIのScriptの工程(読み上げ台本。2026-10-05): Scriptwriterの`write_dialogue`で、選んだ1シーンの台詞の全体を書く(話者は配役済みの人物だけ。
+- AI EditorのScriptの工程(読み上げ台本。2026-10-05): Scriptwriterの`write_dialogue`で、選んだ1シーンの台詞の全体を書く(話者は配役済みの人物だけ。
   演出付きの原稿があるシーン・配役の無い作品は断る)。会話はシーンごと(`ai_build_message.scene_id`、APIの`scene_id`)。右側はシーンの選択と、
   Dramaturgy Editorの埋め込み専用の`script`(行の話者・台詞の編集、追加・削除)。[architecture.md](architecture.md) 10節。
   テストは`tests/api/test_ai_build_script.py`。headless Chromeで、シーンの切り替え(会話も切り替わる)・ワンショット・配役の無い人物の除外・Apply・
   行の追加と削除の保存を確かめた。本物の生成AIではまだ確かめていない。
-- 制作報告書と変更の記録の画面(2026-12-11): Dramaturgy EditorのReportタブ。New Report(段階を選ぶ)・Basic Info(業務名等)・章ごとに自分で書くか生成AIに書かせるかを選ぶ・協議事項・Refresh Facts・PDF(下書き)/Markdownの出力・Issue(発行して固定、次の報告書の差分の比較元)・Change Logの一覧と編集。テスト(`tests/api/test_production_report.py`)と、偽の生成AIでheadless Chromeを通して確かめた。[architecture.md](architecture.md) 12節。
+- 制作報告書と変更の記録の画面(2026-12-11): Edit > Report Editor(当初はDramaturgy EditorのReportタブ)。New Report(段階を選ぶ)・Basic Info(業務名等)・章ごとに自分で書くか生成AIに書かせるかを選ぶ・協議事項・Reload Facts・PDF(下書き)/Markdownの出力・Finalize(発行して固定、次の報告書の差分の比較元)・Change Logの一覧と編集。テスト(`tests/api/test_production_report.py`)と、偽の生成AIでheadless Chromeを通して確かめた。[architecture.md](architecture.md) 12節。
 - 生成AIの上限への備え・第1段階(2026-12-10): 最小間隔2秒・上限なら待って送り直す(最大3回・60秒まで、1日の上限は送り直さない)・送った量の記録(`server.log`の`GENAI`の行)・HTTPの429と画面での待ち直し(Draft All・Record All・遡り修正)・遡り修正の送信量の削減(Scenesを1シーンずつ。ハチ北で1回あたり約3.3万字→約3.4千字、Checkは約2.2万字→約1.1万字)。テスト(`tests/core/test_genai_rate_limit.py`等)と、偽の生成AIでわざと429を返してheadless Chromeで確かめた。[architecture.md](architecture.md) 2.3節。
-- 台本からの遡り修正と変更の記録(2026-12-10): Edit > Reconcile from Script...(直したシーンと意図 → シーンのあらすじ → 幕・作品のあらすじ → Researcherの確かめ → 配役・人物系・企画書のうち食い違う所だけ、1工程ずつ提案・手で直してApply)と、変更の記録(`reports/<作品のid>/change_log.json`、`/change-log`)。テスト(`tests/api/test_reconcile.py`)と、偽の生成AIを使ったheadless Chromeで一連の流れを確かめた。[architecture.md](architecture.md) 11節・12節。
-- プロジェクトの場所と持ち運び(2026-12-10): Create・Open・Save As・Update Project PathのBrowse...(サーバーのPCのフォルダを一覧で選ぶ。USB等も起点に出る)、Project > Base Folder...(既定`~/AIDC_Projects`)、Import/Export Project(zip)。同じプロジェクトの取り込み・開き直しは、置き換えか別のプロジェクトかを選ぶ。テスト(`tests/api/test_project_archive.py`)と、headless Chromeで各ダイアログの操作を確かめた。[architecture.md](architecture.md) 8節。
-- 台本のPDF(2026-12-10): Build with AIのScriptとScenesタブのDownload PDFで、全シーンの台本をA4のPDFに(`script-pdf`、reportlab)。テスト(`tests/api/test_script_pdf.py`)と、headless Chromeでボタン・未保存時の断り・PDFの見た目を確かめた。
+- 台本からの遡り修正と変更の記録(2026-12-10): Tools > Reconcile from Script...(直したシーンと意図 → シーンのあらすじ → 幕・作品のあらすじ → Researcherの確かめ → 配役・人物系・企画書のうち食い違う所だけ、1工程ずつ提案・手で直してApply)と、変更の記録(`reports/<作品のid>/change_log.json`、`/change-log`)。テスト(`tests/api/test_reconcile.py`)と、偽の生成AIを使ったheadless Chromeで一連の流れを確かめた。[architecture.md](architecture.md) 11節・12節。
+- シーンの挿入(2026-12-11): Dramaturgy EditorのScenesタブ(Add Sceneのフォーム)とAI EditorのScenes(Insert Scene)で、幕と位置を選んでシーンを挿入する
+  (後ろのシーンの番号をずらす。台詞・演出はシーンと一緒に動く)。[architecture.md](architecture.md) 8節・10節。headless Chromeで、既定の位置、
+  途中・先頭・シーンの無い幕への挿入、台詞が元のシーンに残ること、AI Editorで保存していない題の入力が一緒に保存されることを確かめた。
+- プロジェクトの場所と持ち運び(2026-12-10): Create・Open・Save As・Update Path(ProjectパネルのOverviewタブ)のBrowse...(サーバーのPCのフォルダを一覧で選ぶ。USB等も起点に出る)、Project > Base Folder...(既定`~/AIDC_Projects`)、Import/Export Project(zip)。同じプロジェクトの取り込み・開き直しは、置き換えか別のプロジェクトかを選ぶ。テスト(`tests/api/test_project_archive.py`)と、headless Chromeで各ダイアログの操作を確かめた。[architecture.md](architecture.md) 8節。
+- 台本のPDF(2026-12-10): AI EditorのScriptとScenesタブのDownload PDFで、全シーンの台本をA4のPDFに(`script-pdf`、reportlab)。テスト(`tests/api/test_script_pdf.py`)と、headless Chromeでボタン・未保存時の断り・PDFの見た目を確かめた。
 - 台詞の文字数と時間の目安(2026-12-10): ScriptのタブとScenesタブのScriptに、シーン全体と行ごとの文字数・分(350字=1分)。headless Chromeで、入力に合わせて変わることと、狭い画面の並びを確かめた。
 - 台詞の行の挿入、ScenesタブのDirection、演出付きの原稿のCSV、古い提案のApplyの差し止め(2026-12-10): [architecture.md](architecture.md) 8節・10節。
   テストは`tests/api/test_script_csv.py`(Direction CSV)・`tests/api/test_ai_build_script.py`(古い提案)。headless Chromeで、行の挿入と保存
-  (既存の行の演出が元の行に残る)、ScenesタブのDirectionでの編集がBuild with AIのDirectionに出ること、Build with AIで保存していない台詞の入力が
+  (既存の行の演出が元の行に残る)、ScenesタブのDirectionでの編集がAI EditorのDirectionに出ること、AI Editorで保存していない台詞の入力が
   ScenesタブのScriptに出てSave Allで保存できること、台詞を挿入した後の古い提案のApplyが断られること、Direction CSVの往復を確かめた。
 - DirectionのDraft All Scenesと、Save All(2026-12-08): [architecture.md](architecture.md) 10節。headless Chromeで、生成AIを決まった応答に差し替えた
   サーバーにより確かめた(DirectionのDraft All Scenesは、本物の生成AIではまだ確かめていない)。
@@ -160,7 +187,7 @@
   あらすじと台詞をCSVで書き出し、直して取り込む([architecture.md](architecture.md) 8節・10節)。テストは`tests/api/test_script_csv.py`。headless Chromeで、
   生成AIを決まった応答に差し替えたサーバーにより、一括の下書き(途中で止める・失敗したシーンを飛ばす・続きから書く)とCSVの往復を確かめた。
   本物の生成AIではまだ確かめていない。
-- Build with AIのDirectionの工程(演出付きの原稿。音声合成の直前。2026-10-05): Directorの`direct_scene`で、選んだシーンの台詞ごとに、音声にする文
+- AI EditorのDirectionの工程(演出付きの原稿。音声合成の直前。2026-10-05): Directorの`direct_scene`で、選んだシーンの台詞ごとに、音声にする文
   (感情タグ入り。文言は変えない)・ト書き・演出を作る(訳文は作らない。2026-10-06)。右側はDramaturgy Editorの埋め込み専用の`direction`
   (Clear Directionで原稿を消す)。[architecture.md](architecture.md) 10節。テストは`tests/api/test_ai_build_direction.py`。headless Chromeで、
   ワンショット・Apply・直接の保存・Clear Directionを確かめた。本物の生成AIではまだ確かめていない。
@@ -176,14 +203,14 @@
 - 作品の言語と多言語の訳文(2026-10-06): Input Language・Output Language(とNew Dramaturgy)を言語の一覧(`core/default/languages.yaml`、
   `GET /languages`)のプルダウンにした。原稿の台詞の訳文を言語ごとにいくつでも持てるようにした(`Dialogue.translations`、DBは
   `script_element_translation`)。ScenesタブのTranslationは言語を選んで訳す・直す(ほかの言語の訳文は残る)。Recordingは訳文のある言語を
-  すべて選べる。Build with AIのDirectionは訳文を作らない。headless Chromeで、プルダウン・韓国語への翻訳と保存(中国語の訳文が残る)・
+  すべて選べる。AI EditorのDirectionは訳文を作らない。headless Chromeで、プルダウン・韓国語への翻訳と保存(中国語の訳文が残る)・
   Recordingの言語の一覧・Output Languageの保存・New Dramaturgyのダイアログを確かめた。
 - 言語ごとの声と、音声合成への指示の修正(2026-10-06): 訳文の言語の録音で、日本語専用の声が台本ではなく人物設定を日本語で読む不具合を
   実験で特定して直した。CastsタブにVoices by Language(配役ごと・言語ごとの声。`Actor.voices`、DBは`agent_voice`)を足し、Recordingは読む言語の
   声を使う(無ければ既定の声で読むことを知らせる)。音声合成への指示は、利用者の書いた設定を渡さず、英語の演出と「TRANSCRIPTだけを読む」に
   した。配役のLanguageもプルダウンにした。本物の音声合成と文字起こしで、英語(日本語の声・英語の声)・日本語とも台本どおりに読むことを確かめた。
 - Castsタブの言語ごとの声を足せない不具合の修正(2026-11-26): 配役の詳細のSaveを1つにまとめ(配役・既定の声・言語ごとの声)、足した言語を
-  描き直しても残すようにした。Build with AIのCastingが配役の言語に複数の言語(`ja, en, zh`)を書いた場合は外して注意する
+  描き直しても残すようにした。AI EditorのCastingが配役の言語に複数の言語(`ja, en, zh`)を書いた場合は外して注意する
   (`tests/api/test_ai_build_casting.py`)。Castsタブは一覧に無い配役の言語を警告し、作品の言語として扱う。
   Recordingの言語に、演者に言語ごとの声のある言語も並べるようにした(訳文がまだ無ければ、シーンに訳文が無いことをまとめて示す。
   `tests/api/test_recording.py`)。

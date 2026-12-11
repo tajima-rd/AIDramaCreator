@@ -1,6 +1,6 @@
 # tests/api/test_ai_build_casting.py
 """
-Build with AIの配役の工程(Casting。声の選択も担う)と、声の一覧(GET /projects/{id}/voices)の結合テスト。
+AI Editorの配役の工程(Casting。声の選択も担う)と、声の一覧(GET /projects/{id}/voices)の結合テスト。
 生成AIと声の一覧の取得は偽物に差し替える(提供元を呼ばない)。
 
 - Casting: 配役を人物の名前で対応付けて追加・更新する(削除しない、空の値では消さない)。いない人物・決まりに無い値は外して注意。

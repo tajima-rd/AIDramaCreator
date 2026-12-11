@@ -1,6 +1,6 @@
 # core/service/process/genai/ai_builder.py
 """
-Build with AI(生成AIと相談しながら作品を作るパネル。docs/architecture.md 10節)の処理。
+AI Editor(生成AIと相談しながら作品を作るパネル。docs/architecture.md 10節)の処理。
 
 - 工程(タブ)ごとに、相談相手のエージェントとタスクが決まる(core.prompt.ai_build.step)。シーンごとの工程(Script)は、選んだシーン
   (scene_id)が対象で、会話の履歴もそのシーンの発言だけ。エージェントは作品のもの

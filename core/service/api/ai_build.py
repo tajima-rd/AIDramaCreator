@@ -1,6 +1,6 @@
 # core/service/api/ai_build.py
 """
-Build with AIの公開API(docs/architecture.md 10節)。生成AIの提案はApplyするまで作品に入らず、Applyは編集用の下書きに重ねる
+AI Editorの公開API(docs/architecture.md 10節)。生成AIの提案はApplyするまで作品に入らず、Applyは編集用の下書きに重ねる
 (確定はSave Version)。
 
 エラーは例外で返す: project_idが未登録ならProjectNotFoundError、下書きが無ければDraftNotFoundError、資料が無ければ

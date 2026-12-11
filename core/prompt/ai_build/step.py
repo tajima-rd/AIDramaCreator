@@ -1,6 +1,6 @@
 # core/prompt/ai_build/step.py
 """
-Build with AIの工程(右側のタブ)と、相談相手のエージェント・タスクの対応表(QIDMのSTEP_PROMPTSにあたる)。
+AI Editorの工程(右側のタブ)と、相談相手のエージェント・タスクの対応表(QIDMのSTEP_PROMPTSにあたる)。
 チャットは今開いているタブの工程に結び付く。プロンプトの無い工程(available=False)は、タブを並べるが選べない。
 シーンごとの工程(per_scene=True。Script)は、右側で選んだシーンが対象で、会話もシーンごとに分ける。
 """

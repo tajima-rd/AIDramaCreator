@@ -1,6 +1,6 @@
 # core/service/process/edit/location_map_editor.py
 """
-地図の画面(Edit > Edit Location on Map)で、作品の場所(Location)・移動(SiteFlow)を編集する(2026-10-02ユーザー決定)。
+地図の画面(Edit > Location Editor)で、作品の場所(Location)・移動(SiteFlow)を編集する(2026-10-02ユーザー決定)。
 形は画面とGeoJSONでやり取りし、モデルにはWKTで入れる(core.gis.geometry)。
 
 - 読み出し(read_map): 下書きの作品が参照する場所・移動と、作品に割り当てた補助情報のDataset(GeoPackage)の地物。

@@ -1,7 +1,7 @@
 "use strict";
 /*
  * SceneEdits — シーンごとの台詞(script)・演出付きの原稿(direction)の、まだSaveしていない入力。
- * Build with AIのScript・Directionと、Dramaturgy EditorのScenesタブのScriptで共通。
+ * AI EditorのScript・Directionと、Dramaturgy EditorのScenesタブのScriptで共通。
  * - 入力はシーンごとに覚えておき、シーン・タブ・パネルを切り替えても消さない(ページを閉じるまで)
  * - save()で、覚えている入力をまとめて下書きに保存する(Save All。1シーンだけのSaveも同じ処理)
  * - 入力を始めた後に、下書きの同じ所が別の操作(提案のApply・CSV等)で変わっていたら、古い入力は使わずに捨てて知らせる

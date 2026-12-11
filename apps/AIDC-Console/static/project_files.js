@@ -30,7 +30,7 @@ function folderFieldHtml(id, label, value = "", hint = "") {
       <label for="${id}">${label}</label>
       <div class="field-row">
         <input type="text" id="${id}" value="${escapeAttr(value)}">
-        <button type="button" class="btn" data-folder-browse="${id}">Browse...</button>
+        <button type="button" class="btn" data-folder-browse="${id}">${iconLabel("folder_search", "Browse...")}</button>
       </div>
       ${hint ? `<div class="field-hint">${hint}</div>` : ""}
       <div class="field-error" id="err_${id}"></div>
@@ -141,9 +141,9 @@ async function actionBaseFolder() {
     onMount: (box) => wireFolderField(box, "f_base", { workspace }),
     buttons: [
       { label: "Cancel", onClick: closeModal },
-      { label: "Use Default", onClick: () => save(null) },
+      { label: "Use Default", icon: "reset", onClick: () => save(null) },
       {
-        label: "Save",
+        label: "Save", icon: "save",
         primary: true,
         onClick: () => {
           const box = document.getElementById("modal-box");
@@ -218,8 +218,8 @@ async function actionImportProject() {
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         openConflictModal("Import Project", e.detail, [
-          { label: "Import as Separate Project", onClick: () => send(file, "copy") },
-          { label: "Replace Registration", primary: true, onClick: () => send(file, "replace") },
+          { label: "Import as Separate Project", icon: "import", onClick: () => send(file, "copy") },
+          { label: "Replace Registration", icon: "replace_one", primary: true, onClick: () => send(file, "replace") },
         ]);
       } else {
         showApiError(e);
@@ -241,7 +241,7 @@ async function actionImportProject() {
     buttons: [
       { label: "Cancel", onClick: closeModal },
       {
-        label: "Import",
+        label: "Import", icon: "import",
         primary: true,
         onClick: () => {
           const box = document.getElementById("modal-box");

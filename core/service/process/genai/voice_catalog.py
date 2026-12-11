@@ -1,6 +1,6 @@
 # core/service/process/genai/voice_catalog.py
 """
-音声合成の声(話者)の一覧(Build with AIのCasting・Castsタブの声の選択に使う。docs/architecture.md 9節)。
+音声合成の声(話者)の一覧(AI EditorのCasting・Castsタブの声の選択に使う。docs/architecture.md 9節)。
 
 声の一覧はプロジェクトの音声合成の設定(project.yamlのgenai.tts)の提供元から取得する(core.genai.SpeechGenerator.list_voices)。
 提供元は言語ごとの声を含めて数千件を返すことがあるので、取得した一覧を提供元・モデルごとに1時間だけ覚えておき、

@@ -1,6 +1,6 @@
 "use strict";
 /*
- * ProposalForm — 企画書(Proposal)のフォーム。Dramaturgy EditorのProposalタブと、Build with AIのProposalタブで共通に使う。
+ * ProposalForm — 企画書(Proposal)のフォーム。Dramaturgy EditorのProposalタブと、AI EditorのProposalタブで共通に使う。
  * 題・キャッチコピー・ログライン・企画意図・対象地域・あらすじ・登場人物(名前と説明の行を追加・削除)を編集し、Saveで
  * 呼び出し側(onSave)に、下書きへ重ねる企画書の値(空の項目はnull=消す。登場人物は一覧ごと)を渡す。
  * withImportならImport from YAML(企画書のYAMLをフォームに読み込む。下書きにはSaveで入る)を置く。
@@ -11,7 +11,7 @@
 const PROPOSAL_FIELDS = ["title", "catchphrase", "logline", "intent", "target_area", "synopsis", "characters"];
 const PROPOSAL_TEXT_FIELDS = ["title", "catchphrase", "logline", "intent", "target_area", "synopsis"];
 const PROPOSAL_CHARACTER_FIELDS = ["name", "description"];
-// 項目の表示名(Build with AIの提案の表示にも使う)
+// 項目の表示名(AI Editorの提案の表示にも使う)
 const PROPOSAL_FIELD_LABELS = {
   title: "Title",
   catchphrase: "Catchphrase",
@@ -80,11 +80,11 @@ class ProposalForm {
           <label>Characters</label>
           <div id="pp_characters"></div>
           <div class="field-hint">登場人物(仮の設定)。正式な人物は後で作ります。</div>
-          <div><button type="button" class="btn" id="pp_add_character">+ Add Character</button></div>
+          <div><button type="button" class="btn" id="pp_add_character">${iconLabel("add", "Add Character")}</button></div>
         </div>
-        <div class="panel-actions">
-          ${this.withImport ? `<button type="button" class="btn" id="pp_import">Import from YAML</button>` : ""}
-          <button type="button" class="btn btn-primary" id="pp_save">Save</button>
+        <div class="panel-actions panel-actions--sticky">
+          ${this.withImport ? `<button type="button" class="btn" id="pp_import">${iconLabel("import", "Import from YAML")}</button>` : ""}
+          <button type="button" class="btn btn-primary" id="pp_save">${iconLabel("save", "Save")}</button>
           ${this.withImport ? `<input type="file" id="pp_import_file" accept=".yaml,.yml" hidden>` : ""}
         </div>
       </div>
@@ -105,13 +105,13 @@ class ProposalForm {
     this.container.querySelector("#pp_save").addEventListener("click", async (ev) => {
       const button = ev.currentTarget;
       button.disabled = true;
-      button.textContent = "Saving...";
+      setButtonLabel(button, "Saving...");
       try {
         await this.onSave(this.values());
       } finally {
         if (button.isConnected) {
           button.disabled = false;
-          button.textContent = "Save";
+          setButtonLabel(button, "Save");
         }
       }
     });
@@ -150,7 +150,7 @@ class ProposalForm {
         <div class="field">
           <input type="text" class="pc-description" placeholder="説明" value="${escapeAttr(c.description || "")}">
         </div>
-        <button type="button" class="btn pc-remove" title="この登場人物を消す">×</button>
+        <button type="button" class="btn btn-icon pc-remove" title="この登場人物を消す" aria-label="この登場人物を消す">${iconSvg("delete")}</button>
       </div>`
       )
       .join("");

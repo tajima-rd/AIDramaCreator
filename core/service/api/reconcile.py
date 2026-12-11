@@ -1,6 +1,6 @@
 # core/service/api/reconcile.py
 """
-台本からの遡り修正(Edit > Reconcile from Script...。処理はcore.service.process.genai.script_reconciler)の公開API。
+台本からの遡り修正(Tools > Reconcile from Script...。処理はcore.service.process.genai.script_reconciler)の公開API。
 提案は記録しない(画面が持ち、Applyで送り返す)。Applyは編集用の下書きに入り、確定はSave Version。
 
 エラーは例外で返す: project_idが未登録ならProjectNotFoundError、下書きが無ければDraftNotFoundError、入力・状態の誤りはValueError。

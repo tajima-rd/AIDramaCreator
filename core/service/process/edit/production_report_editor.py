@@ -243,7 +243,7 @@ def create_report(layout: ProjectLayout, dramaturgy_id: str, stage: str) -> Prod
         raise ValueError(f"段階 '{stage}' はありません。")
     reports = list_reports(layout, dramaturgy_id)
     if any(r.status == "draft" for r in reports):
-        raise ValueError("発行していない報告書があります。先にIssueするか、削除してください。")
+        raise ValueError("発行していない報告書があります。先にFinalizeするか、削除してください。")
     number = (reports[-1].number if reports else 0) + 1
     now = _now()
     report = ProductionReport(

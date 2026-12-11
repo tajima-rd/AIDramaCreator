@@ -1,6 +1,6 @@
 # core/prompt/ai_build/direction.py
 """
-Build with AIの演出付きの原稿の工程(Direction。docs/architecture.md 10節)。相談相手はDirector、タスクはdirect_scene。
+AI Editorの演出付きの原稿の工程(Direction。docs/architecture.md 10節)。相談相手はDirector、タスクはdirect_scene。
 
 右側で選んだ1つのシーンの台詞(Scene.script)の1行ごとに、演出付きの台詞(Scene.elementsのDialogue)を作る: 音声にする文
 (台詞の文言は変えず、音声合成の感情タグだけを挿む)・ト書き・演出(話し方・速さ・強弱・感情・後の間)。音声合成はこの原稿から作る。

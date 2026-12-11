@@ -17,6 +17,7 @@
   --hover-bg: #f2f2f2;
   --control-hover-bg: #e2e2e2;
   --control-active-bg: #dcdcdc;
+  --control-readonly-bg: #eeeeee; /* 読み取り専用(disabled)の入力部品の背景 */
   --text: #1a1a1a;
   --text-muted: #6b6b6b;
   --text-disabled: #aaa;
@@ -37,6 +38,7 @@
   --warn-badge-bg-hover: #ffcc80;
   --warn-flash: #ffb74d;
   --info: #2f5fa8; /* 報告(トースト等) */
+  --incomplete-bg: #fdecef; /* 書き足す所が残っている一覧の項目(あらすじの無いシーン等) */
 
   /* ---- タイポグラフィスケール ---- */
   --fs-2xs: 0.68rem;  /* 小さなバッジ・注記 */
@@ -46,6 +48,10 @@
   --fs-md: 0.95rem;   /* モーダルタイトル等、やや強調したい見出し */
   --fs-heading: 1rem; /* panel-section-title等、本文中の章見出し */
   --fs-lg: 1.7rem;    /* 統計カードの大きな数値 */
+
+  /* ---- 操作部品の高さ(ボタン・プルダウンで共通。並べたときにそろうように) ---- */
+  --control-height: 34px;    /* 既定 */
+  --control-height-sm: 24px; /* 小さいボタンの行(.panel-master-bar・.folder-picker-bar) */
 
   /* ---- 角丸スケール ---- */
   --radius-sm: 4px;   /* 小要素(ボタン・入力欄・バッジ等) */
@@ -266,7 +272,7 @@ body {
 
 .field { display: flex; flex-direction: column; gap: 3px; }
 .field label { font-size: var(--fs-sm); font-weight: 600; }
-.field input[type=text], .field input[type=number], .field select, .field textarea {
+.field input[type=text], .field input[type=number], .field textarea {
   font-family: inherit;
   font-size: var(--fs-base);
   padding: 5px 7px;
@@ -274,6 +280,8 @@ body {
   border-radius: var(--radius-sm);
   width: 100%;
 }
+/* selectの見た目は下の「プルダウン」の既定のまま。幅だけ欄に合わせる */
+.field select { width: 100%; }
 .field textarea { resize: vertical; min-height: 80px; font-family: "SFMono-Regular", Consolas, monospace; }
 .field-hint { font-size: var(--fs-xs); color: var(--text-muted); }
 .field-hint.field-warning { color: var(--warn-text); }
@@ -294,6 +302,8 @@ body {
 .field-end { justify-content: flex-end; }
 
 .btn {
+  box-sizing: border-box;
+  min-height: var(--control-height); /* 文字が折り返すボタンは伸びる */
   border: 1px solid var(--border);
   background: var(--surface);
   padding: 6px 16px;
@@ -304,6 +314,84 @@ body {
 }
 .btn-primary { background: var(--accent); color: var(--surface); border-color: var(--accent); }
 .btn:disabled { opacity: 0.5; cursor: default; }
+
+/* ---------------- プルダウン(select) ---------------- */
+/* どこに置いても同じ見た目にする既定。ボタンと横に並べることが多いので、
+   上下の余白・文字の大きさ・枠を.btnと同じにして高さをそろえる(文字の種類も
+   .btnと同じ、Chromeの部品の既定のまま)。背景は編集できるとき白、読み取り
+   専用(disabled)のとき灰色。枠を指定するとChromeは部品としての描画をやめ、
+   背景を指定しないと灰色(#efefef)になるので、背景は必ず明示する。
+   高さは.btnと共通の--control-heightで固定する(余白と文字から決まる高さは、
+   選択肢の日本語が.btnの文字(Arial)に無く代わりの文字で描かれる分や、画面の
+   拡大率による丸めでボタンと1〜2pxずれるため)。小さいボタンの行では、行ごと
+   --control-heightを--control-height-smに替える。 */
+select {
+  box-sizing: border-box;
+  height: var(--control-height);
+  font-size: var(--fs-base);
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface);
+  color: var(--text);
+}
+select:disabled { background-color: var(--control-readonly-bg); color: var(--text-muted); cursor: default; }
+/* 日付(Report Editorの報告日等)も、プルダウンと同じ高さ・文字・枠・背景にする(横に並べるため)。
+   Chromeの既定は日付だけ等幅の文字になるので、selectと同じ部品の既定の文字(-webkit-small-control)に戻す */
+input[type=date] {
+  box-sizing: border-box;
+  height: var(--control-height);
+  font: -webkit-small-control;
+  font-size: var(--fs-base);
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface);
+  color: var(--text);
+}
+input[type=date]:disabled { background-color: var(--control-readonly-bg); color: var(--text-muted); cursor: default; }
+/* ファイルの欄(Datasetの追加・zipの取り込み)。Chromeが描く「Choose File」のボタンを.btnと同じ高さ・文字・枠・背景にし、
+   横のファイル名の文字も同じ大きさにする */
+input[type=file] { font-size: var(--fs-base); color: var(--text); }
+input[type=file]::file-selector-button {
+  box-sizing: border-box;
+  height: var(--control-height);
+  margin-right: 8px;
+  padding: 0 16px;
+  font-size: var(--fs-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+input[type=file]:disabled::file-selector-button { opacity: 0.5; cursor: default; } /* .btn:disabledと同じ */
+
+/* アイコン(app.jsのiconSvg)。文字の大きさ・色に合わせる。線の描き方はLucideの既定 */
+.icon {
+  width: 1.15em;
+  height: 1.15em;
+  flex: 0 0 auto;
+  vertical-align: -0.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* アイコン+文字のボタン(iconLabel)。文字だけのボタンの見た目は変えない */
+.btn:has(> .icon),
+.menu-item:has(> .icon),
+.status-badge:has(> .icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.menu-item:has(> .icon) { display: flex; }
+/* ボタンが中身より広いとき(並べて幅を揃えたとき等)も、アイコンと文字はボタンの中央に置く。メニューは左揃えのまま */
+.btn:has(> .icon) { justify-content: center; }
+/* アイコンだけのボタン(iconOnlyAttrs)。行の中で場所を取らないよう、四角く詰める */
+.btn-icon { padding: 4px 6px; line-height: 1; }
 .btn-link {
   border: none;
   background: none;
@@ -361,9 +449,9 @@ body {
 
 /* フォルダの選択(project_files.js)。一覧はrecent-listの見た目を使う */
 .folder-picker { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
-.folder-picker-bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.folder-picker-bar select { flex: 0 0 auto; max-width: 45%; font: inherit; font-size: var(--fs-sm); padding: 3px 5px; }
-.folder-picker-bar .btn { padding: 3px 10px; }
+.folder-picker-bar { display: flex; align-items: center; gap: 6px; min-width: 0; --control-height: var(--control-height-sm); }
+.folder-picker-bar select { flex: 0 0 auto; max-width: 45%; }
+.folder-picker-bar .btn { padding: 0 10px; }
 .folder-picker-path { flex: 1 1 auto; min-width: 0; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .folder-picker-list { max-height: 220px; }
 .folder-picker-list li.is-project { font-weight: 600; }
@@ -487,6 +575,9 @@ body {
 .proposal-character-row > .field { gap: 0; }
 .panel-form-row { display: flex; gap: 10px; }
 .panel-form-row > .field { flex: 1 1 0; }
+/* AI EditorのScenes: シーンの挿入の欄(Act・Position・Titleとボタン)。ボタンは入力欄の下端に揃える */
+.dz-insert { align-items: flex-end; flex-wrap: wrap; }
+.dz-insert > .dz-insert-action { flex: 0 0 auto; }
 .panel-actions { display: flex; gap: 8px; padding-top: 4px; }
 .panel-actions .btn-danger { background: var(--danger); color: var(--surface); border-color: var(--danger); }
 
@@ -496,11 +587,12 @@ body {
   height: 100%;
   min-height: 0;
 }
-/* 一覧の下の、選んで追加する行(CastsタブのAdd Cast等) */
+/* 一覧と一覧の間の、選んで追加する行(地図の画面の「シーンの無い場所」のMake Scenes) */
 .panel-master-add-row { display: flex; gap: 6px; align-items: center; padding: 6px 8px; }
-.panel-master-add-row select { flex: 1 1 auto; min-width: 0; }
-.panel-master-add-row .panel-master-add { flex: 0 0 auto; width: auto; }
-/* 上に操作の行(LocationsタブのGenerate Scenes等)を置くとき: 高さ100%ではなく、その下の残りを埋める */
+.panel-master-add-row select { flex: 1 1 auto; min-width: 5em; }
+/* 一覧の幅が狭いので、長いボタンの文字は折り返す(幕の選択を潰さない) */
+.panel-master-add-row .btn { flex: 0 1 auto; white-space: normal; text-align: center; }
+/* 上に操作の行(LocationsタブのMake Scenes等)を置くとき: 高さ100%ではなく、その下の残りを埋める */
 .panel-master-detail--fill { flex: 1 1 auto; height: auto; }
 .panel-master {
   flex: 0 0 240px;
@@ -515,25 +607,25 @@ body {
   cursor: pointer;
   border-bottom: 1px solid var(--divider);
 }
+/* 書き足す所が残っている項目。マウスを重ねたとき・選んだときの色はそちらを優先する(下の2つより前に置く) */
+.panel-master-item.item-incomplete { background: var(--incomplete-bg); }
 .panel-master-item:hover { background: var(--accent-bg-hover); }
 .panel-master-item.selected { background: var(--accent-bg-selected); }
 .panel-master-item .item-alias { font-weight: 600; }
 .panel-master-item .item-name { color: var(--text-muted); font-size: var(--fs-xs); }
 .panel-master-item .item-warning { color: var(--warn-text); font-size: var(--fs-xs); }
 .panel-master-empty { padding: 10px; color: var(--text-muted); font-size: var(--fs-sm); }
-.panel-master-add {
-  display: block;
-  width: 100%;
-  text-align: left;
-  background: none;
-  border: none;
-  border-top: 1px solid var(--border);
-  padding: 8px 10px;
-  font-size: var(--fs-base);
-  color: var(--accent);
-  cursor: pointer;
-}
-.panel-master-add:hover { background: var(--accent-bg-hover); }
+/* 一覧をその中だけでスクロールさせ、下にボタンの行を固定で置く(Dramaturgy EditorのScenesタブ) */
+.panel-master--with-bar { display: flex; flex-direction: column; overflow: hidden; }
+.panel-master--with-bar > .panel-master-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.panel-master-bar { flex: 0 0 auto; display: flex; gap: 4px; padding: 6px; border-top: 1px solid var(--border); --control-height: var(--control-height-sm); }
+.panel-master-bar .btn { flex: 1 1 auto; padding: 0 6px; font-size: var(--fs-sm); white-space: nowrap; }
+/* 行に収まらなければ折り返す(CastsタブのAdd Cast・Report EditorのNew Report等)。選ぶ欄は残りの幅を使う */
+.panel-master-bar { flex-wrap: wrap; align-items: center; }
+.panel-master-bar select { flex: 1 1 8em; min-width: 0; padding-inline: 6px; font-size: var(--fs-sm); } /* 隣の.btnに合わせる */
+.panel-master-bar .field-hint { padding: 2px; }
+/* 選ぶ欄と並ぶアイコンだけのボタン(CastsタブのAdd Cast・Report EditorのNew Report等)は伸ばさず、残りの幅を選ぶ欄に回す */
+.panel-master-bar select ~ .btn-icon { flex: 0 0 auto; min-width: 36px; }
 .panel-detail {
   flex: 1 1 auto;
   min-width: 0;
@@ -543,6 +635,7 @@ body {
   flex-direction: column;
 }
 
+.panel-readonly-path { font-family: var(--font-mono, monospace); font-size: var(--fs-sm); word-break: break-all; padding: 4px 0; }
 .panel-readonly-id {
   font-size: var(--fs-xs);
   color: var(--text-muted);
@@ -685,7 +778,7 @@ body {
 }
 
 /* =====================================================================
- * Build with AI(ai_build_panel.js。QIDMのBuild Domain from Referencesと同じ構成)
+ * AI Editor(ai_build_panel.js。QIDMのBuild Domain from Referencesと同じ構成)
  * 左上に参照する資料、左下にチャット、右側に工程のタブと今の工程の内容
  * ===================================================================== */
 /* パネル全体をスクロールさせず、チャットと右側の内容をそれぞれスクロールさせる
@@ -758,31 +851,63 @@ ai-build-panel .panel-tab:disabled { color: var(--text-disabled); cursor: defaul
 @container (max-width: 700px) {
   .panel-master-detail { flex-direction: column; }
   .panel-master-detail > .panel-master { flex: 0 0 auto; width: auto; max-height: 30%; }
+  /* 下にボタンの行がある一覧は、その分だけ高さを足す(見える項目の数を減らさない) */
+  .panel-master-detail > .panel-master--with-bar { max-height: 40%; }
 }
 
+
+/* Location Editorのツールバー: ヘッダーの下、3列の上(Dramaturgy Editorのタブの行と同じ位置・同じ帯)。ボタンはアイコンだけ */
+.lm-toolbar { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--border); background: var(--surface); }
 
 /* Location Map(location_map_panel.js): 左に地図、右に属性と一覧 */
 .lm-body { display: flex; flex: 1 1 auto; min-height: 0; }
 .lm-map { flex: 1 1 auto; min-width: 0; min-height: 0; }
-.lm-side {
-  flex: 0 0 340px;
+.lm-left, .lm-right {
   overflow-y: auto;
-  border-left: 1px solid var(--border);
+  min-height: 0;
   background: var(--surface);
   padding: 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.lm-side .panel-form { max-width: none; }
+/* 幅は境目(#lm-left-splitter・#lm-right-splitter)のドラッグで変える */
+.lm-left { flex: 0 0 var(--lm-left-width, 260px); overflow: hidden; } /* 左の列はそれぞれの一覧の中でスクロールする */
+.lm-right { flex: 0 0 var(--lm-right-width, 340px); }
+.lm-left .panel-form, .lm-right .panel-form { max-width: none; }
+/* 地図の画面を開いている間は、アプリのTreeを隠す(location_map_panel.jsのLM_TREE_HIDDEN) */
+body.lm-tree-hidden .sidebar, body.lm-tree-hidden #tree-splitter { display: none; }
 .lm-help { line-height: 1.6; }
 .lm-list { border: 1px solid var(--border); border-radius: var(--radius-sm); flex-shrink: 0; }
+.lm-mode { flex-shrink: 0; }
+.lm-lists { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* 見出しと、それだけでスクロールする一覧の区画。上(シーンの順)の高さは境目のドラッグで変える */
+.lm-pane { display: flex; flex-direction: column; gap: 8px; min-height: 80px; }
+.lm-pane > .lm-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.lm-pane-top { flex: 0 0 var(--lm-scenes-height, 55%); }
+.lm-pane-bottom, .lm-pane-fill { flex: 1 1 0; }
+.splitter-h { flex: 0 0 9px; cursor: row-resize; touch-action: none; background: linear-gradient(var(--border), var(--border)) center / 100% 1px no-repeat; }
+.splitter-h:hover, .splitter-h:focus-visible, .splitter-h.dragging { background: var(--accent); outline: none; }
+.lm-mode select { width: 100%; font-weight: 600; }
+.lm-no-place { font-style: italic; color: var(--text-muted); }
+.lm-scene-use { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.lm-scene-use-actions { display: flex; gap: 6px; }
+.lm-scene-bar { flex: 0 0 auto; display: flex; gap: 6px; }
+.lm-scene-place { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lm-add-mode label { display: block; font-weight: 400; }
+.lm-bulk { padding: 0; }
 .lm-arrow { background: none; border: none; }
 .lm-arrow div { color: #7a1f1f; font-size: 20px; line-height: 22px; text-align: center; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
 .lm-popup-title { font-weight: 600; margin-bottom: 4px; }
 .lm-popup table { border-collapse: collapse; font-size: var(--fs-xs); }
 .lm-popup th { text-align: left; padding: 1px 6px 1px 0; color: var(--text-muted); font-weight: 400; vertical-align: top; }
 .lm-popup td { padding: 1px 0; white-space: pre-wrap; }
+/* 補助情報の面のバルーンの、Locationへの変換(Convert to Location) */
+.lm-popup-convert { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
+.lm-popup-subtitle { font-size: var(--fs-xs); color: var(--text-muted); margin-bottom: 4px; }
+.lm-popup-convert th { vertical-align: middle; }
+.lm-popup-convert select { width: 100%; min-width: 160px; font-size: var(--fs-xs); }
+.lm-popup-convert .btn { margin-top: 6px; }
 
 /* Dramaturgy EditorのRecordingタブ: シーンごとの、足りないもの・音声・生成のボタン */
 .dr-root { display: flex; flex-direction: column; gap: 6px; max-width: 1100px; }
@@ -809,12 +934,22 @@ textarea { resize: vertical; }
   .field textarea.textarea-capped { max-height: 160px; } /* 長い機械的な値(WKT) */
 }
 .panel-form:has(textarea) { max-width: 1200px; }
-/* 長いフォームでもSave等を見失わないよう、最後のボタンの行をスクロールの下端に残す */
-.panel-form > .panel-actions:last-child { position: sticky; bottom: 0; z-index: 1; padding: 8px 0; background: var(--bg); }
-.panel-body > .panel-form > .panel-actions:last-child { bottom: -14px; } /* .panel-bodyの下の余白の分 */
+/*
+ * タブの中の縦スクロール(docs/architecture.md「GUI実装上の落とし穴」)
+ * - スクロールするのはタブの中身だけ。タブの行(.panel-tabs・シーンの詳細の.ds-head)はスクロールで隠れない
+ * - フォームを保存する行(Save・Create・Add Scene等)には.panel-actions--stickyを付け、そのフォームが見えている間はスクロールの下端に残す。
+ *   補助の操作の行(Test Connection・Move To・Delete等)には付けない。行の後ろに説明が続いてもよい(貼り付くのは行の本来の位置より上だけ)
+ * - --scroll-pad-bottomは、スクロールする区画の下の余白(貼り付けた行を区画の下端まで下げる分)。区画ごとに指定し、中の要素へ引き継ぐ
+ */
+.panel-body { --scroll-pad-bottom: 14px; }
+.panel-detail, .ab-view.ab-view--embed { --scroll-pad-bottom: 0px; }
+.ab-view { --scroll-pad-bottom: 8px; }
+.lm-right { --scroll-pad-bottom: 12px; }
+.panel-actions--sticky { position: sticky; bottom: calc(-1 * var(--scroll-pad-bottom, 0px)); z-index: 1; padding: 8px 0; background: var(--bg); }
 
-/* Dramaturgy EditorのScenesタブ: シーンの詳細のタブ(Plot・Script・Translation) */
-.ds-subtabs { display: flex; gap: 4px; border-bottom: 1px solid var(--divider); margin-bottom: 8px; }
+/* Dramaturgy EditorのScenesタブ: シーンの詳細の見出しとタブ(Plot・Script・Direction・Translation)。詳細をスクロールしても上端に残す */
+.ds-head { position: sticky; top: 0; z-index: 2; background: var(--bg); margin-bottom: 8px; }
+.ds-subtabs { display: flex; gap: 4px; border-bottom: 1px solid var(--divider); }
 
 /* ---------------- Reconcile from Script(reconcile_panel.js) ---------------- */
 
@@ -827,8 +962,7 @@ textarea { resize: vertical; }
 .rc-stage p { margin: 0; }
 .rc-actions { justify-content: flex-start; }
 .rc-busy { color: var(--text-muted); }
-.rc-scene-tools { display: flex; gap: 6px; margin-bottom: 4px; }
-.rc-scene-tools .btn { padding: 3px 10px; }
+.rc-scene-tools { display: flex; gap: 6px; margin-bottom: 4px; } /* ボタンは通常の大きさ(周りのPropose等とそろえる) */
 .rc-scene-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 12px; max-height: 260px; overflow-y: auto;
   border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 8px; }
 .rc-scene { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
@@ -843,18 +977,14 @@ textarea { resize: vertical; }
 .rc-current { font-size: var(--fs-sm); color: var(--text-muted); white-space: pre-wrap; }
 .rc-readonly { margin: 0; padding-left: 18px; font-size: var(--fs-sm); }
 
-/* ---------------- Report(report_tab.js) ---------------- */
+/* ---------------- Report Editor(report_editor_panel.js) ---------------- */
 
 production-report-view { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
-.rp-new { display: flex; gap: 6px; margin-bottom: 6px; }
-.rp-new select { flex: 1 1 auto; min-width: 0; font: inherit; }
-.rp-tools { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--divider); }
 .rp-status { font-size: var(--fs-xs); border-radius: 999px; padding: 0 8px; border: 1px solid var(--border); font-weight: normal; }
 .rp-status--draft { color: var(--warn-text); }
 .rp-status--issued { color: var(--text-muted); }
 .rp-head h2 { margin: 0 0 6px; font-size: 1.15rem; }
 .rp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: var(--fs-sm); }
-.rp-meta select, .rp-meta input { font: inherit; }
 .rp-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 6px; }
 .rp-section { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
 .rp-section-head { display: flex; align-items: baseline; gap: 12px; }

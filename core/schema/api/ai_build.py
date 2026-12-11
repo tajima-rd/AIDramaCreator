@@ -1,6 +1,6 @@
 # core/schema/api/ai_build.py
 """
-Build with AI(core.service.api.ai_build)のDTO。会話は作品ごとに1本で、工程(タブ)ごとに分けて見せる・送る
+AI Editor(core.service.api.ai_build)のDTO。会話は作品ごとに1本で、工程(タブ)ごとに分けて見せる・送る
 (docs/architecture.md 10節)。シーンごとの工程(Script)は、会話をさらにシーン(scene_id)ごとに分ける。提案は、工程の内容の形(Proposalなら企画書の全項目)で返す。
 """
 

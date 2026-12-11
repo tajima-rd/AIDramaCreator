@@ -1,8 +1,8 @@
 # core/prompt/script_reconcile.py
 """
-台本からの遡り修正(Edit > Reconcile from Script...。docs/architecture.md 11節)の、工程ごとのプロンプトと応答の形。
+台本からの遡り修正(Tools > Reconcile from Script...。docs/architecture.md 11節)の、工程ごとのプロンプトと応答の形。
 
-今の台本(台詞)を正として、上の工程を順に台本へ合わせる。応答の形・提案の部分YAMLは、Build with AIの各工程のもの
+今の台本(台詞)を正として、上の工程を順に台本へ合わせる。応答の形・提案の部分YAMLは、AI Editorの各工程のもの
 (core.prompt.ai_build)をそのまま使い、指示(この節のRECONCILE_RULES等)と渡す内容だけを遡り修正のものにする。
 - 利用者(Producer)の意図は、原文のまま全工程に渡す(言い換えて伝えない)
 - 下の工程で確定した内容と、そこから伝えられたこと(upstream_note)を正として扱う

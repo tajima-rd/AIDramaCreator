@@ -1,10 +1,10 @@
 # core/service/process/genai/script_reconciler.py
 """
-台本からの遡り修正(Edit > Reconcile from Script...。docs/architecture.md 11節)の処理。
+台本からの遡り修正(Tools > Reconcile from Script...。docs/architecture.md 11節)の処理。
 
 - 工程ごとに、エージェントに今の台本へ合わせた提案を作らせる(propose)。提案は記録しない(進み具合は保存しない決定)。
   画面は提案を見せ、利用者がそのまま、または手で直してApplyする(apply)。Applyは、画面から戻った提案から部分YAMLを作り直して
-  編集用の下書きに重ねる(Build with AIの各工程と同じ部分YAMLの作り方。ai_build_patch)。
+  編集用の下書きに重ねる(AI Editorの各工程と同じ部分YAMLの作り方。ai_build_patch)。
 - 提案を作ったときの下書きの履歴の番号(base_revision)を返し、Applyで比べる。その間に下書きが変わっていれば断る(台詞・配役を
   番号やkeyで指すため、古い提案を重ねると別の所に入る)。
 - checkはResearcherが上の工程(配役・人物系・企画書)に直す所があるかを確かめるだけで、提案は無い。

@@ -1,10 +1,10 @@
 # core/prompt/ai_build/scene_synopsis.py
 """
-Build with AIのシーンのあらすじの工程(Scenes。docs/architecture.md 10節)。相談相手はScriptwriter、タスクはwrite_synopsis。
+AI Editorのシーンのあらすじの工程(Scenes。docs/architecture.md 10節)。相談相手はScriptwriter、タスクはwrite_synopsis。
 
 シーンごとの題・あらすじ(プロット)を書く。場所・描く時期・状況は変えさせない(参考として渡す)。
 生成AIはシーンを「第N幕のシーンM」(どちらも1から)で指し、今あるシーンだけを書く(シーンの追加・削除はさせない。
-シーンは利用者がDramaturgy EditorのScenesタブ・Generate Scenesで作る)。空の値では既存の値を消さない(対話でもワンショットでも)。
+シーンは利用者がAI EditorのScenesのInsert Scene・Dramaturgy EditorのScenesタブ・Make Scenesで作る)。空の値では既存の値を消さない(対話でもワンショットでも)。
 """
 
 from typing import Any, Optional
@@ -133,7 +133,7 @@ def scene_synopsis_context(dramaturgy: Dramaturgy) -> str:
     for number, act in enumerate(acts, start=1):
         lines += _act_text(number, act, listed)
     if not any(act.scenes for act in acts):
-        lines.append("(シーンが無い。シーンはDramaturgy EditorのScenesタブかGenerate Scenesで作る)")
+        lines.append("(シーンが無い。シーンは利用者がScenesの工程のInsert Scene・Dramaturgy EditorのScenesタブ・Make Scenesで作る)")
     return "\n".join(lines)
 
 

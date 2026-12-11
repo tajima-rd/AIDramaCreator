@@ -1,6 +1,6 @@
 # tests/api/test_ai_build.py
 """
-Build with AI(routers/ai_build.py)の結合テスト。生成AIは偽物に差し替える。
+AI Editor(routers/ai_build.py)の結合テスト。生成AIは偽物に差し替える。
 
 - 工程の一覧(使えない工程も並ぶ)。使えない工程・対話での空の発言は400
 - ワンショット下書きは企画書を丸ごと置き換える提案、対話は変わった項目だけの提案(空で返した項目は変えない)

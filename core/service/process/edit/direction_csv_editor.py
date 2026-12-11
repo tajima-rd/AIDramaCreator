@@ -1,7 +1,7 @@
 # core/service/process/edit/direction_csv_editor.py
 """
 作品の演出付きの原稿(台詞ごとのDialogue: 音声にする文・ト書き・演出)を、CSVで書き出し、直したCSVを下書きに取り込む
-(Build with AIのDirection、Dramaturgy EditorのScenesタブ。docs/architecture.md 8節)。台詞の文言はシーンと台詞のCSV
+(AI EditorのDirection、Dramaturgy EditorのScenesタブ。docs/architecture.md 8節)。台詞の文言はシーンと台詞のCSV
 (script_csv_editor)で直す。
 
 取り込みの規則:

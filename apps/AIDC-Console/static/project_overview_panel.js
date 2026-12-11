@@ -6,10 +6,11 @@
  * ApiError/testServerHealth/setCurrentProject/mountDataViewerPanelをグローバル利用する。
  *
  * タブ構成:
- * - Overview: project.yamlのname/server_base_urlの編集フォームのみ
+ * - Overview: project.yamlのname/server_base_urlの編集フォームと、プロジェクトのフォルダの場所(Update Path...で付け替える)。
+ *   Project > Preferences... はこのタブを開く
  * - Summary: Datasetの数と、project.yamlの読み取り専用の情報(protocol_version等)
  * - Generative AI: 生成AIの接続先の設定(project.yamlのgenaiセクション)とAPIキー。
- *   中身はproject_genai_tab.jsのProjectGenaiTab。Project > Preferences... もこのタブを開く
+ *   中身はproject_genai_tab.jsのProjectGenaiTab
  * - Dataset: プロジェクト内の全Datasetの一覧+メタデータの閲覧・編集+新規Dataset追加
  *
  * Datasetとして追加できるのは参考資料のファイル(PDF・DOCX・XLSX)だけ(POST .../datasets/files)。
@@ -217,12 +218,29 @@ customElements.define(
         <div class="panel-form">
           ${textField("po_name", "Name", p.name)}
           ${textField("po_server_base_url", "Server Base URL", p.server_base_url, "保存時に接続テストを行い、接続できない場合は保存しません。")}
+          <div class="panel-actions panel-actions--sticky">
+            <button type="button" class="btn btn-primary" id="po_save">${iconLabel("save", "Save")}</button>
+          </div>
+        </div>
+        <div class="panel-section-title">Path</div>
+        <div class="panel-form">
+          <div class="field">
+            <label>Project Folder</label>
+            <div class="panel-readonly-path">${escapeHtml(p.path || "")}</div>
+            <div class="field-hint">project.yamlが置かれているフォルダ。フォルダを移したときは、Update Path...で新しい場所を登録し直します。</div>
+          </div>
           <div class="panel-actions">
-            <button type="button" class="btn btn-primary" id="po_save">Save</button>
+            <button type="button" class="btn" id="po_update_path">${iconLabel("folder", "Update Path...")}</button>
           </div>
         </div>
       `;
       body.querySelector("#po_save").addEventListener("click", () => this.saveProperties());
+      body.querySelector("#po_update_path").addEventListener("click", () =>
+        updateProjectPath((info) => {
+          this.project = info;
+          if (this.activeTab === "overview") this.renderOverviewTab(body);
+        })
+      );
     }
 
     async saveProperties() {
@@ -241,18 +259,18 @@ customElements.define(
       }
 
       const saveBtn = body.querySelector("#po_save");
-      const originalLabel = saveBtn.textContent;
+      const originalLabel = buttonLabel(saveBtn);
       saveBtn.disabled = true;
-      saveBtn.textContent = "Testing Connection...";
+      setButtonLabel(saveBtn, "Testing Connection...");
       const healthy = await testServerHealth(serverBaseUrl);
       if (!healthy) {
         saveBtn.disabled = false;
-        saveBtn.textContent = originalLabel;
+        setButtonLabel(saveBtn, originalLabel);
         fieldError(body, "po_server_base_url", "このURLに接続できませんでした(保存を中止しました)");
         return;
       }
 
-      saveBtn.textContent = "Saving...";
+      setButtonLabel(saveBtn, "Saving...");
       try {
         const info = await apiFetch(`/projects/${this.projectId}`, {
           method: "PUT",
@@ -266,7 +284,7 @@ customElements.define(
         showApiError(e);
       } finally {
         saveBtn.disabled = false;
-        saveBtn.textContent = originalLabel;
+        setButtonLabel(saveBtn, originalLabel);
       }
     }
 
@@ -324,13 +342,13 @@ customElements.define(
     }
 
     renderDatasetMaster() {
-      const master = this.querySelector("#ds-master");
-      master.innerHTML = "";
+      // 一覧はその中だけでスクロールし、下にAdd Datasetの行を固定で置く(Dramaturgy EditorのScenesタブと同じ方式)
+      const { list, bar } = masterWithBar(this.querySelector("#ds-master"));
       if (this.datasets.length === 0) {
         const empty = document.createElement("div");
         empty.className = "panel-master-empty";
         empty.textContent = "(No Datasets)";
-        master.appendChild(empty);
+        list.appendChild(empty);
       }
       for (const d of this.datasets) {
         const item = document.createElement("div");
@@ -347,11 +365,12 @@ customElements.define(
           `<div class="item-alias">${escapeHtml(d.filename)}</div>` +
           `<div class="item-name">${categoryBadge}${formatBadge}</div>`;
         item.addEventListener("click", () => this.selectDataset(d.file_id));
-        master.appendChild(item);
+        list.appendChild(item);
       }
       const addBtn = document.createElement("button");
-      addBtn.className = "panel-master-add";
-      addBtn.textContent = "+ Add Dataset";
+      addBtn.type = "button";
+      addBtn.className = "btn";
+      addBtn.innerHTML = iconLabel("add", "Add Dataset");
       addBtn.addEventListener("click", () => {
         this.selectedDatasetFileId = null;
         this.creatingDataset = true;
@@ -369,7 +388,7 @@ customElements.define(
         };
         this.render();
       });
-      master.appendChild(addBtn);
+      bar.appendChild(addBtn);
     }
 
     selectDataset(fileId) {
@@ -406,7 +425,7 @@ customElements.define(
         return;
       }
       if (!this.selectedDatasetFileId) {
-        detail.innerHTML = `<p class="placeholder">左の一覧からDatasetを選択するか、「+ Add Dataset」で新規追加してください。</p>`;
+        detail.innerHTML = "";
         return;
       }
       const fileId = this.selectedDatasetFileId;
@@ -457,7 +476,7 @@ customElements.define(
             : ""
         }
         <div class="panel-actions mb-lg">
-          <button type="button" class="btn" id="ds_view_data">${fileFormat === "pdf" ? "View PDF" : fileFormat === "csv" ? "View Data" : "Open"}</button>
+          <button type="button" class="btn" id="ds_view_data">${fileFormat === "pdf" ? iconLabel("file", "View PDF") : fileFormat === "csv" ? iconLabel("file", "View Data") : iconLabel("folder_open", "Open")}</button>
         </div>
         ${metadata === null ? `<p class="field-hint">このDatasetにはまだメタデータYAMLがありません。保存すると新規作成されます。</p>` : ""}
         <div class="panel-form">
@@ -477,10 +496,10 @@ customElements.define(
           </div>`
               : ""
           }
-          <div class="panel-actions">
-            <button type="button" class="btn btn-primary" id="dm_save">Save Metadata</button>
-            ${showUpdateColumnsBtn ? `<button type="button" class="btn" id="dm_update_columns">Update Columns</button>` : ""}
-            <button type="button" class="btn btn-danger" id="dm_remove">Remove Dataset</button>
+          <div class="panel-actions panel-actions--sticky">
+            <button type="button" class="btn btn-primary" id="dm_save">${iconLabel("save", "Save")}</button>
+            ${showUpdateColumnsBtn ? `<button type="button" class="btn" id="dm_update_columns">${iconLabel("reload", "Reload Columns")}</button>` : ""}
+            <button type="button" class="btn btn-danger" id="dm_remove">${iconLabel("delete", "Delete")}</button>
           </div>
         </div>
       `;
@@ -497,14 +516,14 @@ customElements.define(
 
     // CSVのヘッダーから列名を検出し、Columnsのdescription/typeを編集できる
     // 状態にする(「Add Dataset」フォームと同じ体験)。保存はしない(通常通り
-    // 「Save Metadata」を押すまで確定しない)。metadata.columnsが空のCSV
+    // 「Save」を押すまで確定しない)。metadata.columnsが空のCSV
     // Datasetでのみボタンが表示される(renderDatasetDetail参照)。
     async updateColumnsFromCsv(fileId) {
       const detail = this.querySelector("#ds-detail");
       const btn = detail.querySelector("#dm_update_columns");
-      const originalLabel = btn.textContent;
+      const originalLabel = buttonLabel(btn);
       btn.disabled = true;
-      btn.textContent = "Detecting...";
+      setButtonLabel(btn, "Detecting...");
       try {
         const content = await apiFetch(`/projects/${this.projectId}/datasets/${encodeURIComponent(fileId)}`);
         const { columns } = csvToRows(content.csv);
@@ -513,7 +532,7 @@ customElements.define(
       } catch (e) {
         showApiError(e);
         btn.disabled = false;
-        btn.textContent = originalLabel;
+        setButtonLabel(btn, originalLabel);
       }
     }
 
@@ -558,9 +577,9 @@ customElements.define(
       }));
 
       const saveBtn = detail.querySelector("#dm_save");
-      const originalLabel = saveBtn.textContent;
+      const originalLabel = buttonLabel(saveBtn);
       saveBtn.disabled = true;
-      saveBtn.textContent = "Saving...";
+      setButtonLabel(saveBtn, "Saving...");
       try {
         const metadata = await apiFetch(`/projects/${this.projectId}/datasets/${encodeURIComponent(fileId)}/metadata`, {
           method: "PUT",
@@ -574,7 +593,7 @@ customElements.define(
         showApiError(e);
       } finally {
         saveBtn.disabled = false;
-        saveBtn.textContent = originalLabel;
+        setButtonLabel(saveBtn, originalLabel);
       }
     }
 
@@ -605,8 +624,8 @@ customElements.define(
             <label for="nd_notes">Notes</label>
             <textarea id="nd_notes">${escapeHtml(form.notes)}</textarea>
           </div>
-          <div class="panel-actions">
-            <button type="button" class="btn btn-primary" id="nd_create">Create</button>
+          <div class="panel-actions panel-actions--sticky">
+            <button type="button" class="btn btn-primary" id="nd_create">${iconLabel("new", "Create")}</button>
             <button type="button" class="btn" id="nd_cancel">Cancel</button>
           </div>
         </div>

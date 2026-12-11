@@ -69,7 +69,7 @@
   - JSONモードでもコードの囲み(```json … ```)を付けて返すモデルがあるので、構造化出力は最初の`{`から最後の`}`までを読み直す
     (`generator.py`の`parse_structured`。Gemini・OpenAI互換の両方)。
   - 生成AIを呼ぶ処理は、応答の長さに上限(`TextConfig.max_output_tokens`)を設け、繰り返しに陥っても上限で止めて
-    「途中で切れた」(`OutputTruncatedError`)と知らせる(Build with AIは8192)。
+    「途中で切れた」(`OutputTruncatedError`)と知らせる(AI Editorは8192)。
 
 ### 2.1 文章生成は作品作り用と作業補助用の2つ(2026-10-02ユーザー決定)
 
@@ -108,7 +108,7 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
 - **画面は待って同じものを送り直す**(`app.js`の`withRateLimitRetry`。`Retry-After`のあるときだけ、最大3回、残りの秒数を表示): Draft All Scenes/Directions・
   Record All・遡り修正。一括処理では送り直しを失敗の回数に数えず、1日の上限なら止める。
 - **1回の送信を小さくする**: 遡り修正のScenesは1シーンずつ送る(全シーンを1回で送ると、TPMと応答の長さの上限にかかる。Draft All Scenesを分けたのと
-  同じ理由)。各工程は企画書・人物の設定を重ねて送らず、シーンの一覧は題・場所の名前・あらすじだけにする。Build with AIのScenesも、場所の説明は
+  同じ理由)。各工程は企画書・人物の設定を重ねて送らず、シーンの一覧は題・場所の名前・あらすじだけにする。AI EditorのScenesも、場所の説明は
   「作品で使う場所」に1回だけ書く(シーンでは名前だけ)。遡り修正のCastingは声の一覧を送らない(声は変えない)。
 - 第2段階(未実装): TPMの枠に合わせて待つ(Preferencesで上限を設定)。第3段階(未実装): 一括処理の資料の抜粋・話す人物だけの設定・Record Allの
   行ごとの音声の再利用。
@@ -217,14 +217,51 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   `static/vendor/js-yaml.min.js`をベンダリングする。APIサーバー(`api/main.py`)が`/app`に静的ファイルとしてmountする。
 - 画面の構成: 上部にメニューバー、左にTree、右にパネルの入れ物(main-area。一度に1つのパネル)。**Propertiesの区画は置かない**。
 - **メニューの表記は英語**(Project・Connection…)。
+- **ボタンの表示名の用語**(2026-12-11ユーザー了承): 同じ操作には同じ言葉を、1つの言葉には1つの意味だけを当てる。
+  - Delete=物そのものを消す(詳細画面では名詞をつけない。何を消すかは確認の文で示す)。Unassign=紐付けを外すだけ(Assignと対)。
+    Clear=入力や中身を空にする。Select All / Select None=選択。
+  - Add=一覧の末尾に足す。Insert=位置を選んで挟む。New=メニューから作り始める。Create=作成の画面で確定する。
+  - Save=保存(画面の中で保存の対象が1つなら名詞をつけない)。Reload=取り直す(Refresh・Updateは使わない)。
+  - Import / Export=読み戻せる形式(プロジェクト・YAML・CSV・地図)。Download=出力するだけの形式(PDF・Markdown)。
+  - 生成AIの動詞はDraft・Propose・Check・Translate。「with AI」はつけない(アイコンで示す)。
+  - Record=音声の収録だけに使う。変更の記録への登録はAdd to Change Log。Direction=演出だけに使う(移動の向きはSite Flow)。
+  - 末尾の「...」は、押した後にさらに入力や選択が必要なもの。
+- **アイコン**(2026-12-11ユーザー決定・実装): 無料・オープンソースのLucide(ISC License)のSVGを使う(PNGにしない。拡大しても粗くならず、
+  色を`currentColor`で文字に合わせられるため)。
+  - 置き場所は`static/vendor/lucide/`。外部のものは`vendor/`にライセンス文と一緒に置き、**使うものだけ**を入れる。ファイル名は用途の名前
+    (`save.svg`・`ai_single.svg`等。Lucideの元の名前はSVGの`class`に残る)。`scripts/console/build_icon_sprite.py`で`icons.svg`
+    (`<symbol id="ファイル名">`の集まり)にまとめ、`app.js`の`iconSvg(名前)`で参照する。アイコンを足したらスクリプトを実行し直す。
+  - ボタンは**アイコン+文字**(`iconLabel`)。アイコンだけにするのは、行の「×」(消す)・行の上に挿入する「+」・Move Up / Move Downだけ
+    (`btn-icon`クラスと`iconOnlyAttrs`のtitle・aria-label)。タブ・メニューバーの最上段・Cancel等の流れを選ぶだけのボタンには付けない。
+  - キーに関するものは`key`、生成AIを呼ぶものは`ai_all`(全シーンをまとめて)・`ai_single`(1件ずつの提案・確認)・`generate`(選んだものを書く)。
+  - 処理中に文字を差し替えるときは`setButtonLabel`・`buttonLabel`を使う(`textContent`に代入するとアイコンが消える)。
 - QIDMのGUIのファイルは、実行時に参照せず**複製して直す**(別リポジトリに依存しないため)。
 - **APIサーバーの既定のポートは8100**(QIDMの8000と競合するため。`scripts/server/start.sh`の`AIDC_SERVER_PORT`・
   `core/project/project.py`の`DEFAULT_SERVER_BASE_URL`・`app.js`の`DEFAULT_SERVER_BASE_URL`・`apps/sample_data/project.yaml`を揃える)。
 - **Connect to Serverの既定の接続先はページ自身のオリジン**(`location.origin`。`file://`等で開いたときだけ`DEFAULT_SERVER_BASE_URL`)。
   APIサーバーはCORSを許していないため、`localhost:8100/app/`で開いて`127.0.0.1:8100`へ接続すると別オリジンとなりfetchが失敗する。
 - パネルはShadow DOMを使わない(light DOM)Custom Elementとし、`app.css`の共通クラス(`.field`・`.btn`・`.panel-*`等)を使う。
-- メニュー: Project・**Edit**・Connection。Editに`New Dramaturgy...`(題・幕数・言語。空の幕を持つ作品を作り、すぐに確定する)と
-  `Dramaturgy Editor`(Treeで選んだ作品。QIDMのDomain Editorにあたる)、`Edit Location on Map`(下の「地図の上での場所の編集」)。
+- **Web GUIはChromeを前提とする**(2026-12-11ユーザー決定)。Chromeにしかない機能を使ってよく、ほかのブラウザ向けの代わりは作らない。
+- **プルダウン(`<select>`)はボタンと並べて違和感の無い見た目に統一する**(2026-12-11ユーザー決定・実装)。`app.css`の要素`select`の
+  規則が既定で、置き場所(`.field`の中か外か)で見た目を変えない。
+  - 高さはボタンと共通の`--control-height`(34px)。`.btn`は`min-height`、`select`は`height`で使う。小さいボタンの行
+    (`.panel-master-bar`・`.folder-picker-bar`・`.rc-scene-tools`)は、行ごと`--control-height-sm`(24px)に替える。
+    余白と文字から決まる高さに任せないのは、選択肢の日本語が`.btn`の文字(Arial)に無く代わりの文字で描かれる分や、
+    画面の拡大率による丸めで、ボタンと1〜2pxずれるため。
+  - 文字の大きさ・枠(1px・`--border`)・角はボタンと同じ。背景は編集できるとき白(`--surface`)、読み取り専用(`disabled`)のとき
+    灰色(`--control-readonly-bg`)。**背景は必ず明示する**: 枠を指定するとChromeは部品としての描画をやめ、背景を指定しないと
+    ボタンの灰色(#efefef)になる(以前、`.field`の中のselectだけが灰色になっていた原因)。
+  - **日付(`input[type=date]`)もプルダウンと同じ**高さ・文字の大きさ・枠・背景にする(Report Editorの報告日は段階のプルダウンと並ぶ)。
+    Chromeの既定では日付だけ等幅の文字になるので、selectと同じ部品の既定の文字(`font: -webkit-small-control`)に戻す。
+  - **ファイルの欄(`input[type=file]`)の「Choose File」のボタン**も、`::file-selector-button`で`.btn`と同じ高さ・文字・枠・背景にする。
+- メニュー: Project・**Edit**・**Tools**・Connection(2026-12-11ユーザー決定)。**Editは作品を開いて直す画面(○○ Editor)、Toolsは決まった手順で
+  処理を進める道具**。Editに`New Dramaturgy...`(題・幕数・言語。空の幕を持つ作品を作り、すぐに確定する)、`Dramaturgy Editor`(Treeで選んだ作品。
+  QIDMのDomain Editorにあたる)・`Location Editor`(下の「地図の上での場所の編集」)・`Character Editor`・`Report Editor`(制作報告書と変更の記録。12節)、
+  `AI Editor`(生成AIと相談しながら作る。10節)。Report EditorはCharacter Editorの下(AI Editorとは役割が違う。2026-12-11ユーザー決定)。Toolsに`Reconcile from Script...`(11節)。
+  - プロジェクトの設定はProjectパネル(Overview・Generative AI等のタブ)に集める。`Project > Preferences...`はOverviewタブを開く。
+    プロジェクトのフォルダの付け替え(Update Path...)はOverviewタブのPathの欄(Connectionメニューから移した)。
+    `Project > Base Folder...`(新しいプロジェクトを作る場所の既定)は、すべてのプロジェクトに共通するアプリ全体の設定で、
+    プロジェクトを開いていなくても変えられるよう、Projectメニューに残す。
 - **Dramaturgy Editorは編集用の下書きを通す**(正本を変えるのは下書きの確定だけ、7節): 題が`Dramaturgy Editor`のopenな下書きを
   プロジェクトに1つ持ち、各タブのSaveは部分YAMLの直接編集(`edit`)、ヘッダーの`Save Version`が確定(版を1つ作る。QIDMのSave Schemaに
   あたる。未確定の変更があれば緑)。確定したら新しい版から下書きを作り直す。下書きの元の版が古ければ、変更が無ければ黙って、
@@ -235,14 +272,14 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
     言語の一覧(`core/default/languages.yaml`。BCP 47のコード・その言語での名前・日本語の名前。日本語・英語・中国語(簡体字・繁体字)・韓国語・
     フランス語・スペイン語等18)から選ぶ。API: `GET /languages`。一覧に無い今の値も選択肢に残す。
   - **訳文は言語ごとにいくつでも持つ**(2026-10-06ユーザー決定): 観光地向けに少なくとも日本語・英語・中国語・韓国語、多くはフランス語・
-    スペイン語も要る。Output Languageは**既定の音声の言語**(Build with AIのCastingで声を選ぶ言語、ScenesタブのTranslationの最初の言語)で、作品の
+    スペイン語も要る。Output Languageは**既定の音声の言語**(AI EditorのCastingで声を選ぶ言語、ScenesタブのTranslationの最初の言語)で、作品の
     モデルは変えない(1つのまま)。原稿の台詞は`Dialogue.translations`(言語と訳文の組の一覧。同じ言語は1つ)を持つ(旧`translated_text`は廃止)。
   - Casts: 配役ごとの既定の声(Actor)に加え、**Voices by Language(言語ごとの声)**(2026-10-06ユーザー決定・実装): 既定の声の言語以外の作品の
     言語(制作の言語・既定の音声の言語・訳文のある言語と、設定済み・利用者が足した言語)ごとに、その言語の声の一覧から選ぶ(「既定の声を
     使う」も選べる)。一覧は丸ごと置き換えて保存する。配役のLanguageも言語のプルダウン。
     配役のLanguageは**既定の声の言語のコード1つ**(複数の言語を並べない。ほかの言語はVoices by Language)。配役の詳細のSaveは1つで、配役・演者の
     既定の声・言語ごとの声をまとめて保存する(2026-11-26。ボタンが分かれていて、配役のSaveで足した言語が消えた不具合から)。足した言語は、
-    声を選んで保存するまで描き直しても残す。Build with AIのCastingが一覧に無い言語(例: `ja, en, zh`)を返したら外して注意し、Castsタブは
+    声を選んで保存するまで描き直しても残す。AI EditorのCastingが一覧に無い言語(例: `ja, en, zh`)を返したら外して注意し、Castsタブは
     一覧に無い配役の言語を警告して作品の言語として扱う。
   - Recording(2026-10-05ユーザー決定・実装): 言語を選び、演出付きの原稿(`Scene.elements`の`Dialogue`)から**シーンごとに1つの音声(mp3)**を作る。
     シーンごとのRecordと、作れるシーンを順に作る**Record All**(1シーンずつ要求する。Stopで今のシーンの後に止まる)。生成した音声はタブで再生・ダウンロードできる。
@@ -269,12 +306,30 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
     - `main.py`の音声の生成(旧来の`work/scene/`の原稿と30声の表)とは別の処理(known_issues.md)。
   - Locations(2026-10-02): 作品が参照する場所と、その間の移動(SiteFlow)。地図の取り込み(Import KML / GeoPackage...。7節)、
     場所の名前・案内・事実を書き換え(場所はプロジェクトで共有)、
-    移動の向きを決める。形は表示だけ(編集はEdit Location on Mapか取り込みで)。**Generate Scenes**は、シーンの無い場所から選んだ幕にシーンを機械的に作る
+    移動の向きを決める。形は表示だけ(編集はLocation Editorか取り込みで)。**Make Scenes**は、シーンの無い場所から選んだ幕にシーンを機械的に作る
     (題=場所の名前、場所=その場所。生成AIは使わない)。並びは移動を辿った順(入ってくる移動が無い場所から深さ優先。どの移動にも
     つながらない場所は末尾)。
-  - Scenes(2026-10-02): すべての幕のシーンの一覧と、題・あらすじ・場所の編集、追加・削除(削除したら同じ幕のorderを詰める)。
+  - Scenes(2026-10-02): すべての幕のシーンの一覧と、題・あらすじ・場所の編集、挿入・削除(削除したら同じ幕のorderを詰める)。
+    **シーンの挿入**(2026-12-11ユーザー決定・実装): Add Sceneで右の欄に挿入のフォーム(Act・Position・題・あらすじ・場所)を出す。
+    Positionは「先頭/Scene nの後」で、既定は選んでいるシーンの後(無ければ最後の幕の末尾)。後ろのシーンのorderを1つずつずらし、
+    幕のorderを0からの連番に詰め直す(1回の直接編集。`dramaturgy_editor_panel.js`の`sceneInsertPatch`。AI EditorのScenesも同じ)。
+    台詞・演出付きの原稿はシーンの中(`scene_id`で結び付く)、音声は`<シーンのid>.mp3`なので、シーンと一緒に動き、別にずらさない。
+    「Act n · Scene m」の番号は読み出すたびに数え直す。挿入の前に書き出したCSVは、番号と`scene_id`が食い違うので取り込みで断られる(書き出し直す)。
+    **シーンの並べ替え**(2026-12-11ユーザー決定・実装): **Move Up / Move Down**(選んだシーンを幕の中で1つずつ。**幕の境目で止める**)は
+    **シーンの一覧の直下**に置く(一覧のすぐ下の方が直感的に使えるため。ScenesタブではAdd Sceneと並べ、地図の画面では「シーンの順」の一覧と
+    「シーンの無い場所」の境目の手前)。**Move To**(Act・Position。幕をまたげる)はシーンの詳細(ScenesタブのPlot・地図の画面のScene)のOrderの欄。
+    AI EditorのScenesには付けない。Scenesタブの一覧は、地図の画面と同じく**一覧の中だけでスクロール**し(一覧全体はスクロールしない)、
+    下のボタンの行(Add Scene・Move Up・Move Down。3つともアイコンだけ)は常に見える。描き直してもスクロールの位置を保ち、選んだ行が見えなければ見える所まで送る
+    (右の詳細を描いた後に送る。先に送ると一覧の高さが決まる前で、選んだ行がはみ出す)。
+    **あらすじ(Plotの節のSynopsis)の無いシーンは、一覧で薄いピンク(`--incomplete-bg`)にする**(2026-12-11ユーザー決定・実装)。Make Scenesで
+    場所から作った直後のシーン(題=場所の名前だけ)のように、書き足す所が残っているシーンを見分けるため。押した直後だけでなく、あらすじを書くまで続く。
+    地図の画面の「シーンの順」の一覧も同じ。マウスを重ねたとき・選んだときの色はそちらを優先する。
+    Move ToのPositionは動かすシーンを除いた並びで数える(表示のScene nは今の番号)。部分YAMLは`sceneMovePatch`: 同じ幕ならorderを付け直すだけ、
+    幕をまたぐときは元の幕から消し、移す先の幕へ**同じidで中身ごと**足す(台詞・演出付きの原稿・訳文も動き、音声・提案のシーンのidも変わらない)。
+    どちらの幕もorderを0からの連番に詰め直す(1回の直接編集)。ドラッグ&ドロップは、一覧のスクロールと描き直しで作りが複雑になるので、
+    必要になってから考える。挿入と同じく、並べ替えの前に書き出したCSVは取り込みで断られる。
     シーンの詳細はPlot・Script・Translationのタブに分ける(2026-10-05ユーザー決定・実装):
-    - Script: 台詞の行(話者=配役・台詞)の編集・追加・削除(Build with AIのScriptの工程の右側と同じ部品)。**演出付きの原稿があっても編集できる**。
+    - Script: 台詞の行(話者=配役・台詞)の編集・追加・削除(AI EditorのScriptの工程の右側と同じ部品)。**演出付きの原稿があっても編集できる**。
       台詞を消すと、その行の原稿(演出・訳文)も同じ直接編集で消す。文言を変えた行の原稿は残し、「原稿と食い違う」と示す
       (原稿の音声にする文から感情タグと空白を除いたものが台詞と違う)。Recordingは食い違う行のあるシーンを作らない(Directionで作り直す)。
     - Translation: **言語を選び**(制作の言語以外の一覧。既定はOutput Language。訳文のある行の数も示す)、台詞ごとの原稿のその言語の訳文
@@ -285,8 +340,8 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
       (ほかの言語の訳文は残す。空にするとその言語の訳文を消す)、原稿の無い行は訳文を書いたときだけ台詞のままの原稿を作る。Input Languageが要る。
       API: `POST /projects/{id}/drama-drafts/{draft_id}/scene-translation`(訳文を返すだけ)。処理は`core/service/process/genai/scene_translator.py`、
       プロンプトは`core/prompt/scene_translation.py`。
-  - **シーンと台詞のCSV**(2026-12-08ユーザー決定・実装): Download CSVで作品のすべてのシーン(題・あらすじ)と台詞を1つのCSVに書き出し、表計算ソフトで
-    直してUpload CSVで戻す。ボタンはScenesタブと、Build with AIのScenes・Script(`script_csv.js`)。
+  - **シーンと台詞のCSV**(2026-12-08ユーザー決定・実装): Export CSVで作品のすべてのシーン(題・あらすじ)と台詞を1つのCSVに書き出し、表計算ソフトで
+    直してImport CSVで戻す。ボタンはScenesタブと、AI EditorのScenes・Script(`script_csv.js`)。
     - 行の種類(`type`)はシーンの行`scene`と台詞の行`line`に分ける(1行にまとめると、最初の台詞の行を消したときに題・あらすじまで消えるため)。
     - 取り込みは、**変わる内容を見せて確かめてから**下書きに入れる。誤りが1つでもあれば、行の番号を示して全体を断る。
     - CSVにあるシーンだけを変え、シーンは増減しない。台詞の行はそのシーンの台詞の全体(並びが話す順、CSVに無い台詞は削除、`line_id`の無い行は追加)。
@@ -294,13 +349,13 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
     - 書き出しはBOM付きUTF-8、読み込みはUTF-8とShift_JIS(CP932)。
     - API: `GET|POST /projects/{id}/drama-drafts/{draft_id}/script-csv`(POSTは`apply: false`で確かめるだけ)。処理は
       `core/service/process/edit/script_csv_editor.py`、CSVの形は`core/infra/io/script_csv_converter.py`。
-  - **演出付きの原稿のCSV**(2026-12-10ユーザー決定・実装): Download/Upload Direction CSV。台詞1行に1行で、音声にする文・ト書き・演出を直す。
-    ボタンはScenesタブと、Build with AIのDirection。APIは上と同じで`kind: direction`(既定は`script`)。
+  - **演出付きの原稿のCSV**(2026-12-10ユーザー決定・実装): Export/Import Direction CSV。台詞1行に1行で、音声にする文・ト書き・演出を直す。
+    ボタンはScenesタブと、AI EditorのDirection。APIは上と同じで`kind: direction`(既定は`script`)。
     - 行は`line_id`で台詞に対応付ける。台詞は増減しない(足すのはScriptのCSV)。CSVに無い台詞の原稿はそのまま。話者・台詞の列は参考で取り込まない。
     - 原稿の無い台詞は何か書いたときだけ原稿を作り、空の欄はその属性を消す(画面のDirectionのSaveと同じ)。原稿を消すのはClear Direction。
     - 処理は`core/service/process/edit/direction_csv_editor.py`。
   - **台本のPDF**(2026-12-10ユーザー決定・実装): Download PDFで、作品のすべてのシーンの台本(題名・全体の文字数と分の目安、シーンごとに見出し・場所・
-    文字数・あらすじ、話者と台詞)をA4のPDFにする。読む・印刷するための書き出しで、取り込みは無い。ボタンはBuild with AIのScriptとScenesタブ。
+    文字数・あらすじ、話者と台詞)をA4のPDFにする。読む・印刷するための書き出しで、取り込みは無い。ボタンはAI EditorのScriptとScenesタブ。
     - PDFはサーバーが作る(`GET .../drama-drafts/{draft_id}/script-pdf?dramaturgy_id=`。将来のWebアプリでも同じに使えるよう、ブラウザの印刷ではなくした)。
       依存に`reportlab`を足した。
     - 書体はPDFの標準の日本語書体(CIDフォント。本文=HeiseiMin-W3、見出し・話者=HeiseiKakuGo-W5)で、書体のファイルは埋め込まない。
@@ -309,19 +364,19 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
       サーバーの`script_pdf_exporter.CHARS_PER_MINUTE`と画面の`SCRIPT_CHARS_PER_MINUTE`は揃えて変える)。
     - シーンは見出しと最初の台詞だけをまとめてページを送り、残りの台詞はページをまたいで続ける。
     - 処理は`core/service/process/edit/script_pdf_exporter.py`、PDFの形は`core/infra/io/script_pdf_writer.py`。
-  - ScenesタブのシーンのDirection(2026-12-10ユーザー決定・実装): Build with AIのDirectionと同じ、台詞ごとの演出付きの原稿の編集(Plot・Script・
-    Direction・Translation)。Build with AIで付けた演出を、Dramaturgy Editorでも確かめて直せるようにした。
+  - ScenesタブのシーンのDirection(2026-12-10ユーザー決定・実装): AI EditorのDirectionと同じ、台詞ごとの演出付きの原稿の編集(Plot・Script・
+    Direction・Translation)。AI Editorで付けた演出を、Dramaturgy Editorでも確かめて直せるようにした。
   - エージェントは利用者が足さない(既定から読み込む。2026-10-02ユーザー決定)。New Dramaturgyはユーザー既定の6職能を必ず入れ、
     Agentsタブを開いたとき足りない職能はユーザー既定から自動で下書きに読み込む(未確定の変更になる)。追加・削除の操作は置かない。
-  - Reset to Default=作品のエージェントをユーザー既定で置き換える。Save as User Default=今の入力をユーザー既定にする。
-    Restore System Default=ユーザー既定をシステム既定に戻す(作品は変えない)。空にした項目はシステム既定になる(部分YAMLの`null`)。
+  - Reset to User Default=作品のエージェントをユーザー既定で置き換える。Save as User Default=今の入力をユーザー既定にする。
+    Reset to System Default=ユーザー既定をシステム既定に戻す(作品は変えない)。空にした項目はシステム既定になる(部分YAMLの`null`)。
   - Actor(演者)は出さない(置き場所は保留)。幕の`order`は0から連番で、削除したら詰める。
 - New Dramaturgyは別の下書きで作品を足して確定するため、Dramaturgy Editorの下書きに未確定の変更があれば断る(先にSave Versionを求める)。
 
 ### プロジェクトの場所と持ち運び(Project > Browse...・Base Folder・Import/Export Project。2026-12-10ユーザー決定・実装)
 
 - **フォルダはサーバーが一覧にして選ばせる**: ブラウザは選んだフォルダのパスをページに教えないので、Create・Open・Save As・
-  Update Project Pathの`Browse...`は、サーバーのPCのフォルダをサーバーに一覧にしてもらって選ぶ(`GET /workspace/folders?path=`、
+  Update Path...(ProjectパネルのOverviewタブ)の`Browse...`は、サーバーのPCのフォルダをサーバーに一覧にしてもらって選ぶ(`GET /workspace/folders?path=`、
   隠しフォルダは出さない。`project.yaml`があるフォルダは◆project)。起点(`GET /workspace`のshortcuts)は基準フォルダ・ホーム・
   リポジトリの`Project/`(実験用)・USB等(Linuxは`/proc/mounts`で`/media`・`/run/media`・`/mnt`の下にマウントされている所、
   macOSは`/Volumes`、WindowsはC以外のドライブ)。
@@ -343,7 +398,7 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
 - 処理は`core/service/process/edit/workspace_editor.py`(フォルダの一覧・起点・基準フォルダ)、`project_archive_editor.py`(zip)、
   zipの形は`core/infra/io/project_archive_converter.py`。GUIは`static/project_files.js`。
 
-### 地図の上での場所の編集(Edit > Edit Location on Map。2026-10-02ユーザー決定・実装)
+### 地図の上での場所の編集(Edit > Location Editor。2026-10-02ユーザー決定・実装)
 
 - **Leaflet + Leaflet-Geoman(無料版)**を`static/vendor/`にベンダリングする(どちらもMIT。ビルド不要の1ファイル)。頂点をクリックして描く形で十分なため
   (ペンで描く手書きは要らない。頂点の間引きもしない)。背景は地理院タイル(既定は標準)とOpenStreetMap。タイルの取得にはインターネットが要る。
@@ -356,7 +411,43 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   端点が外れた場合も同じ。移動を未接続のまま残すことはしない)。地図から消した場所・移動は作品の参照から外す(プロジェクトの実体は消さない)。
   形の無い場所・移動は地図に出ないので参照をそのまま残す(一覧のDraw Shapeで面を描ける)。
 - **補助情報(作品のDatasetのGeoPackage)は表示だけ**。Datasetは下書きを通らずにすぐ保存されるため、同じ地図で保存の時機が異なると紛らわしい。
-  編集は、困ったときに改めて考える。
+  編集は、困ったときに改めて考える。地図の上ではピンク(面は塗りを濃く)で描き、Location(青)・シーンの無い場所(灰色の点線)と見分ける。
+- **補助情報の面からLocationを作る**(Convert to Location。2026-12-11ユーザー指示・実装): 面をクリックしたバルーンに、地物の属性の表と、
+  Locationの属性(Name・Address・Instruction・Description)ごとに地物のどの属性を入れるかのプルダウンを出す。補助情報の属性は自由
+  (雛形では`name`・`description`だけ)なので、まだ選んでいなければ同じ名前(大文字・小文字は区別しない)の属性を選んでおき、選んだ対応は
+  層ごとに覚える(同じ層の面を続けて変換するとき選び直さない。画面を開き直すと忘れる)。idとkeyは保存のときに作られる。Nameが空なら
+  「新しい場所 N」。作ったLocationは描いた面と同じ扱い(Saveで下書きに入る)。補助情報の地物は残す(Datasetは書き換えない)。点・線は対象外。
+- **画面の構成とシーン**(2026-12-11ユーザー決定・実装): **「左の一覧(選ぶ)| 地図 | 右の詳細(選んだものの属性と操作)」の3列**。
+  左右の幅は境目のドラッグで変える(`app.js`の`attachSplitter`。`--lm-left-width`・`--lm-right-width`をブラウザに覚える)。
+  - **地図の画面を開いている間は、アプリのTreeを隠す**(Treeは地図の作業では意味が無いため)。パネルが`#main-area`に出入りするとき
+    (`connectedCallback`・`disconnectedCallback`)にbodyのクラス`lm-tree-hidden`を付け外しする。ヘッダーのShow Tree / Hide Treeで出せる
+    (開いたまま作品を選び直すため)。Treeの中身を地図の一覧に差し替える方法は取らない(アプリ全体の部品なので、戻し忘れ・食い違いが起きやすい)。
+  - **ツールバー**(2026-12-11ユーザー決定・実装): ヘッダーの下、3列の上に横幅いっぱいの帯(`.lm-toolbar`。Dramaturgy Editorのタブの行と同じ位置)を
+    置き、**アイコンだけのボタン**を並べる。Import KML / GeoPackage...(Dramaturgy EditorのLocationsタブと同じ取り込み。共通の処理は`app.js`の
+    `importMapFile`。地図に保存していない変更があれば、捨ててよいかを確かめる)と、Fit All(すべての地物が見えるように地図を合わせる)。
+    Show Tree・Save・Save Versionはヘッダーに残す。
+  - 縦にLocationsとSite Flowsの一覧を両方置くと作業しにくいので、左の列の一番上のプルダウンでどちらかの一覧を選ぶ
+    (地図の地物をクリックすると、その種類に切り替わる)。
+  - **「シーンの順」の行を選ぶと、右にScene**(題・あらすじの編集、Delete、場所の割り当て・付け替え・外す)を出し、地図でその場所を強調する。
+    DeleteはDramaturgy EditorのScenesタブと同じ(台詞・原稿も消え、同じ幕の残りのorderを詰める。共通の`sceneDeletePatch`)。
+    場所の属性は、地図の面かEdit LocationボタンでLocationに移って直す。Locationの詳細の、場所を使うシーンごとのEdit SceneボタンでSceneに戻る
+    (操作は英語のボタンに揃え、日本語のリンクにしない。UIの形が混ざると操作が分かりにくいため。2026-12-11ユーザー指示)。
+  - **左の列の一覧は、それぞれの一覧の中でスクロールする**(列全体ではスクロールしない。シーン・移動が多いと「シーンの無い場所」がはるか下に
+    なるため)。「シーンの順」と「シーンの無い場所」の高さは、間の上下の境目のドラッグで分ける(`attachSplitter`の`axis = "y"`。
+    `--lm-scenes-height`は一覧の欄全体に対する割合)。描き直してもスクロールの位置を保ち、選んだ行が見えなければ見える所まで送る。
+  - Locationsは2つに分ける。**「シーンの順」= すべてのシーン**(幕・シーンの順。場所の無いシーンも「(場所なし)」としてその位置に出す。
+    1つの場所を複数のシーンが使えばそれぞれの行に出る)と、**「シーンの無い場所」**(取り込んだ順)。
+    挿入でできた空のシーンと、シーンの無い場所の両方があることを前提にする。**シーンの無い場所は地図で灰色の点線**に描き分ける。
+  - 場所をシーンに付ける: **一括**(Make Scenes。シーンの無い場所すべてを、移動を辿った順に選んだ幕の末尾へ新しいシーンとして足す。
+    題=場所の名前。Make Scenesと同じ並び(`siteFlowOrderedLocations`)。**場所の無いシーンは埋めない**(利用者が意図して作った空の
+    シーンかもしれないため))と、**個別**(場所の詳細のAdd to Sceneで、新しいシーンとして幕・位置を選んで挿入(Scenesタブと同じ挿入の規則)
+    するか、場所の無いシーンに割り当てる)。**Add to Sceneはシーンの無い場所の詳細にだけ出す**(2026-12-11ユーザー決定。シーンで使っている場所に
+    出すと、場所を見ながらの作業中に同じ場所のシーンを二重に作る誤操作の元になる。その最中に場所の無いほかのシーンまで考えるのは無理がある)。場所の無いシーンの行を選んでも、場所を割り当てられる(シーンの無い場所を先に、ほかのシーンも使う
+    場所も選べる)。
+  - **シーンから外す**: 場所の詳細の、その場所を使うシーンごとのUnassign(シーンの場所が空になり、場所は「シーンの無い場所」に戻る)。
+  - シーンの編集は下書きへの直接編集で、Save Versionで確定する。**地図に保存していない変更があれば先にSaveする**(新しく描いた場所は
+    Saveまでidが無く、シーンから参照できないため。Saveの後は名前で引き直す)。参照は`{ref: key}`で書き、keyは書き出すたびに振り直されるので、
+    編集の直前に下書きの中身を読み、場所のidをkeyに引き直す(サーバーの地図の読み出しは変えない)。
 
 ### GUI実装上の落とし穴(QIDMから引き継いだもの)
 
@@ -371,22 +462,48 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
 - **表**: `.data-table-wrap`(`.data-table`と組)を使い、表がその区画の主な内容なら`.data-table-wrap--fill`で残りの領域を埋める
   (直後に常に見せたいボタンがある場合は付けない)。`.panel-body`直下の他の要素は`flex-shrink: 0`で潰れない。
 - **GUIのファイルは`Cache-Control: no-cache`で配信する**(`api/main.py`の`ConsoleFiles`。2026-12-08)。指定が無いと、ブラウザが更新後も古いJSを
-  使い続ける。Build with AIの工程のタブはサーバーから来るので、SynopsisとScenesのタブだけが増えて中身が「まだ用意していません」になった。
-- **開いているパネルはmain-areaの直下だけから探す**(`app.js`の`openedPanel`)。Build with AIは右側にDramaturgy Editor・人物パネルを埋め込むので、
+  使い続ける。AI Editorの工程のタブはサーバーから来るので、SynopsisとScenesのタブだけが増えて中身が「まだ用意していません」になった。
+- **開いているパネルはmain-areaの直下だけから探す**(`app.js`の`openedPanel`)。AI Editorは右側にDramaturgy Editor・人物パネルを埋め込むので、
   子孫から探すと埋め込みを「既に開いている」と取り違え、メニューを選んでも切り替わらない(2026-12-08)。
 - **操作のボタンを表(`.data-table`)の中に置かない**(2026-12-08ユーザー)。`.data-table`は折り返さない(`white-space: nowrap`)ので、長い文があると
   右端のボタンが見切れて押せない。文とボタンを持つ一覧は、縦に積むカード(人物パネルのImport from Proposalの`.ci-card`)にする。
-- **Build with AIの右側は狭い**: 埋め込むパネルは、幅が足りなければ折り返す(工程のタブは折り返し、700px以下では一覧を詳細の上に置く)。
+- **AI Editorの右側は狭い**: 埋め込むパネルは、幅が足りなければ折り返す(工程のタブは折り返し、700px以下では一覧を詳細の上に置く)。
 - **テキストエリアの大きさを個々に決め打ちしない**(2026-12-08ユーザー)。共通の規則(`app.css`)で、幅は使える幅いっぱい、高さは内容に合わせ
   (`field-sizing: content`)、画面の半分を超えたら中でスクロールする(上限が無いと、低い画面で1つの欄が表示領域より大きくなる)。
   画面を直したら、1366×768と1024×600でも確かめる。
-- **左右の区画の幅は境目をドラッグして変える**(`app.js`の`attachSplitter`。Treeの右と、Build with AIのチャットの右。幅はブラウザに覚え、
-  ダブルクリックで既定に戻る。Treeは細くしきると隠れる)。長いフォームの最後のボタンの行は、スクロールの下端に残す。
+- **左右の区画の幅は境目をドラッグして変える**(`app.js`の`attachSplitter`。Treeの右と、AI Editorのチャットの右。幅はブラウザに覚え、
+  ダブルクリックで既定に戻る。Treeは細くしきると隠れる)。
+- **タブの中の縦スクロール**(2026-12-11ユーザー指示で全エディタを整理。`app.css`の`.panel-actions--sticky`): スクロールするのはタブの中身だけで、
+  タブの行は隠れない(パネルの`.panel-tabs`はスクロールの外。Dramaturgy EditorのScenesタブの詳細は、見出しとPlot・Script・Direction・Translationの
+  タブ(`.ds-head`)を詳細の上端に残す)。**フォームを保存する行**(Save・Create・Add Scene等。同じ行のDelete・Add Line等も一緒)には
+  `.panel-actions--sticky`を明示的に付け、そのフォームが見えている間はスクロールの下端に残す。保存の行は先頭に置かず、フォームの末尾に置く
+  (Report Editorの報告書の行も末尾)。補助の操作の行(Test Connection・Move To・Location EditorのDelete・Draw Shape等)には付けない。
+  - 以前は「`.panel-form`の直下の最後の子の`.panel-actions`」を暗黙に貼り付けていたが、後ろに説明を足すと外れ(Agents・Casts)、補助の行が
+    偶然当てはまると貼り付いた(Test Connection・Move To)ので、明示の指定に改めた。行の後ろに説明が続いてもよい(貼り付くのは行の本来の位置より上だけ)。
+  - 貼り付く範囲は行の親(フォーム)の中だけ。1つの区画に保存の行が2つあるときは、フォームを分ける(DramaturgyのLocationsは場所のフォームと
+    Site Flowsのフォーム。分けないと2つの行が下端で重なる)。
+  - 区画の下の余白の分だけ行を下げる量は`--scroll-pad-bottom`(`.panel-body`=14px・`.panel-detail`=0・`.ab-view`=8px・`.lm-right`=12px)。
+    スクロールする区画を新しく作るときは、余白に合わせてこれを指定する。
+- **一覧(左の`.panel-master`)は一覧の中だけでスクロールし、追加等のボタンは一覧の下の行に固定で置く**(2026-12-11ユーザー指示。
+  Scenesタブの方式。一覧の末尾に置くと、項目が増えたときにスクロールの奥に隠れる)。`app.js`の`masterWithBar`で組み立てる。
+  Dramaturgy EditorのCasts(人物を選んでAdd Cast。末尾にOpen Editor)・Locations(幕を選んでMake Scenes)・Acts(Add Act)・Scenes、Report Editor(段階を選んで
+  New Report、Basic Info...)、Character EditorのCharacters(Add Character・Import from Proposal...)・Groups・Relationships(AI Editorの同じ工程も)、
+  ProjectパネルのDataset(Add Dataset)。ボタンの無い一覧(Agents)はそのまま。AI Editorの右側のように狭くて一覧を詳細の上に重ねるときは、
+  下の行の分だけ一覧の高さの上限を足す(30%→40%)。作品全体に効く操作(地図の取り込み・CSV等)は、一覧の上の行に置く。
+  - **アイコンだけのボタン**(2026-12-11ユーザー決定・実装): 一覧の下の狭い行のAdd Act・Add Scene・Move Up・Move Down・Add Cast・New Report・
+    Basic Info...、入力欄の隣のDetect(API URL)・Reload(Model)、Location EditorのヘッダーのShow Tree / Hide Tree・ツールバーのImport KML / GeoPackage...・Fit Allはアイコンだけにし、
+    `iconOnlyAttrs`で「名前: 説明」をtitleとaria-labelに入れる。選ぶ欄と並ぶアイコンのボタンは伸ばさない(`.panel-master-bar select ~ .btn-icon`)。
+    **文字を残すもの**: Save・Delete・Stop・Save Version・Finalize等の大事な・取り消しにくい操作、フォームの中の追加(Add Line・Add Feature等。
+    同じ画面に＋が並び区別しにくい)、Reload Facts・Reload Columns(同じ行に意味の違う操作が並ぶ)、Make Scenes(場所からまとめて作る。Add Sceneと区別する)。
+  - **CastsタブのOpen Editor**(2026-12-11ユーザー決定・実装): 一覧の下の行の末尾に置き、Character Editorを開く(人物そのものはCharacter Editorで直すため)。
+    配役を選んでいれば、Charactersタブでその人物を選んだ状態で開く(`mountCharacterEditor`の`characterKey`)。パネルはイベント
+    `dramaturgy-editor-open-character-editor`で頼み、`app.js`が開く。Character Editorは主の領域を入れ替えるので、Dramaturgy Editorは閉じる
+    (Editメニューから開くのと同じ)。AI Editorに埋め込んだとき(Castingの工程)は出さない(人物はAI EditorのCharactersの工程で直す)。
 - **複数ファイルの保存にフォルダ選択(`showDirectoryPicker`)を使わない**(Chromeがホーム等のフォルダを拒否する)。
   サーバー側でZIPにまとめ、`saveBlobToFile`(`showSaveFilePicker`)で1回で保存する。
 
 
-## 9. 人物パネルとCasting(2026-10-02ユーザー決定。人物パネル・企画書の取り込み・Castsタブ・Build with AIのCastingは実装済み)
+## 9. 人物パネルとCasting(2026-10-02ユーザー決定。人物パネル・企画書の取り込み・Castsタブ・AI EditorのCastingは実装済み)
 
 前提は「世界観が先、作品は後」([overview.md](overview.md))。人物はプロジェクトに登録し、作品はそこから使う。
 
@@ -413,9 +530,9 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
     結果は確認の画面を挟まずに下書きへ入れる(Undo・編集で直す)。生成AIはScriptwriterのタスク`import_proposal_character`(骨組み・統合)と
     `check_character_conflict`(矛盾の確認)で、どちらも作業補助。置き換えは識別子を保ち、経歴・人物関係は残す。
 
-## 10. Build with AI(生成AIと相談しながら作る。2026-10-02ユーザー決定)
+## 10. AI Editor(生成AIと相談しながら作る。2026-10-02ユーザー決定)
 
-- **パネル**: Edit > Build with AI...(Treeで選んだ作品が対象)。QIDMのBuild Domain from Referencesと同じく、1つのパネルで
+- **パネル**: Edit > AI Editor(Treeで選んだ作品が対象)。QIDMのBuild Domain from Referencesと同じく、1つのパネルで
   右側のタブ(工程)を切り替えながら進める(工程ごとに別のボタンやパネルを作らない)。左側に参照する資料とチャット、右側に工程のタブと
   その内容のフォーム(直接直してSaveできる)。最初の工程はProposal(企画書)。
 - **今開いているタブ(工程)に、相談相手のエージェントとタスクが結び付く**。対応表はサーバーの1か所(`core/prompt/ai_build/step.py`の
@@ -471,11 +588,15 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   - 提案の部分YAMLは`ai_build_patch.synopsis_patch`、プロンプトは`core/prompt/ai_build/synopsis.py`。
 - **シーンのあらすじの工程はScenesのタブ**(2026-10-05ユーザー決定・実装。Synopsisの後): Scriptwriterの`write_synopsis`で、シーンごとの題・あらすじを書く。
   - **更新だけ**: 生成AIは今あるシーンを「第N幕のシーンM」(どちらも1から。`order`の順)で指し、シーンを増やしも減らしもさせない
-    (シーンは利用者がScenesタブ・Generate Scenesで作る)。無い番号の幕・シーンは外して注意を返す。空の値では既存の値を消さない。
+    (シーンは利用者がScenesタブ・AI EditorのScenesのInsert Scene・Make Scenesで作る)。無い番号の幕・シーンは外して注意を返す。空の値では既存の値を消さない。
   - 場所・描く時期・状況は変えさせない(生成AIには参考として渡す)。ほかに企画書・登場人物・作品で使う場所・作品と幕のあらすじを渡す。
   - 場所は住所・案内すること(`instruction`)・事実(`description`)を渡す(Synopsisの工程も同じ。`synopsis.location_lines`)。
     シーンの場所の「案内すること」は、そのシーンで人物が聞き手に案内する内容としてあらすじに入れさせ、「事実」と食い違う内容を書かせない。
   - 右側はDramaturgy Editorの埋め込み専用の`scene_synopsis`(すべてのシーンの題・あらすじを1つのSaveで直す)。
+    上の欄(Act・Position・Title)のInsert Sceneでシーンを挿入する(2026-12-11ユーザー決定・実装。Scenesタブと同じ挿入の規則)。
+    保存していない題・あらすじの入力があれば、確かめたうえで同じ直接編集で一緒に保存する(描き直すと入力が消えるため)。
+    生成AIの提案は作るときに番号をシーンのidに置き換えて部分YAMLにする(`ai_build_patch.scene_synopsis_patch`)ので、挿入の後にApplyしても正しいシーンに当たる
+    (提案の表示の番号だけが古くなる)。
   - 提案の部分YAMLは`ai_build_patch.scene_synopsis_patch`、プロンプトは`core/prompt/ai_build/scene_synopsis.py`。
 - **読み上げ台本の工程はScriptのタブ**(2026-10-05ユーザー決定・実装。Castingの後): Scriptwriterの`write_dialogue`で、**1シーンずつ**台詞
   (`Scene.script`の話者と台詞の並び)を書く。演出付きの原稿(`Scene.elements`。Director)は扱わない(後で別の工程にする)。
@@ -530,7 +651,7 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
 
 ### 決まったこと(2026-12-10ユーザー決定)
 
-- **始め方**: Editメニューの項目から始める(保存のたびに自動で調べることはしない。生成AIの費用がかかるため)。
+- **始め方**: Toolsメニューの項目から始める(保存のたびに自動で調べることはしない。生成AIの費用がかかるため)。
 - **確認は1工程ずつ**: 工程ごとに提案を見て、Apply(下書きに入る)か見送るかを選んでから次の工程へ進む。確定は今までどおりSave Version。
   利用者が却下した工程で遡るのを止め、止めた所の食い違いは注意として残す。
 - **遡る範囲**: 自動で直すのは作品の中の工程(Scenesのあらすじ → Synopsis(幕・作品のあらすじ) → Casting)まで。
@@ -542,7 +663,7 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
 - シーンのあらすじの段階では食い違いの事前の確認をしない(Scriptwriterが台詞と比べ、合っていれば「変更なし」と返す)。幕・作品のあらすじの後に
   1回だけ、Researcherが上の工程(配役・人物系・企画書)に直す所があるかを確かめ、無い工程は飛ばす。
 - **進み具合は保存しない**(Applyした内容はその都度下書きに入る。やり直せば、直し済みの所は「変更なし」と返る)。
-- メニューは`Edit > Reconcile from Script...`。
+- メニューは`Tools > Reconcile from Script...`。
 - **指示を出すのはProducer(利用者)**(4節。Directorは演出のエージェントの職能)。
 
 ### 指示の伝え方(2026-12-10)
@@ -564,14 +685,14 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   (Skipなら呼ばない)。Stopで終わりへ。未保存の台詞・演出の入力があれば始めさせない(下書きの台本を使うため)。
 - 提案は記録しない(`ai_build_message`も使わない。DBへの影響を小さくするため)。`POST .../drama-drafts/{id}/reconcile`が提案と
   `base_revision`(下書きの履歴の番号)を返し、画面は提案を見せて**手で直したり項目を外したりしてから**`.../reconcile/apply`で送り返す。
-  サーバーは戻った提案から部分YAMLを作り直し(Build with AIの各工程と同じ`ai_build_patch`)、その間に下書きが変わっていれば断る。
-- 応答の形はBuild with AIの各工程のもの(Scenes・Synopsisは上の工程へ伝える`upstream_note`を足した型)。プロンプトは
+  サーバーは戻った提案から部分YAMLを作り直し(AI Editorの各工程と同じ`ai_build_patch`)、その間に下書きが変わっていれば断る。
+- 応答の形はAI Editorの各工程のもの(Scenes・Synopsisは上の工程へ伝える`upstream_note`を足した型)。プロンプトは
   `core/prompt/script_reconcile.py`(台本は正・変えない、食い違う所だけ直す、合っていれば「変更なし」)。Scenesで対象外のシーンへの提案は外す。
 - Applyした工程の`upstream_note`(無ければ変わった所)を、次の工程の「下の工程で変えたこと」として渡す。Checkの食い違いは、その工程の
   「Researcherが示した食い違い」として渡す。Checkには台本から数えた配役ごとの台詞の量・話すシーンを渡し、演出付きの原稿が台詞と食い違う
   対象のシーン(原稿の無い台詞・感情タグを除いた文が違う)も返す(DirectionタブでClear Directionしてから付け直す)。
-- 人物系のApplyはボタンを`Apply to Project`にし、確かめてから反映する。企画書は`Record as Change from Proposal`(既定)で食い違いを終わりの
-  変更の記録へ入れ、`Ask for Proposal Revision`のときだけ修正案を作らせる。
+- 人物系のApplyはボタンを`Apply to Project`にし、確かめてから反映する。企画書は`Add to Change Log as Proposal`(既定)で食い違いを終わりの
+  変更の記録へ入れ、`Propose Revision`のときだけ修正案を作らせる。
 - 既定のエージェントにタスクを足した: Scriptwriterの`reconcile_with_script`、CastingDirectorの`reconcile_casting`(Researcherの
   `check_consistency`の説明に台本との食い違いを足した)。既存のプロジェクトのユーザー既定には無いが、工程の指示だけで動く。
   生成AIは作品作り用(`llm_role`)。
@@ -592,16 +713,16 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
     生成AIは集めた事実だけを材料にする。
   - 基本情報の固定項目(業務名・発注者・受注者・契約期間・担当者)は作品ごとに1回入れて使い回す(`reports/<作品のid>/profile.json`)。
 - **報告書の扱い**(2026-12-11ユーザー決定): いつでも「New Report」で作り、段階(企画・人物・シーン構成・台本・演出・翻訳・録音・最終報告)を選ぶ。
-  最終報告は3章を実施実績にする。**Issue(発行)するまでは直せ、発行したら固定**し、次の報告書の「前回からの差分」の比較元にする。
-  **発行の前でも下書きとしてPDFでダウンロードできる**(出力はMarkdownとPDF)。置き場所はDramaturgy EditorのReportタブ(変更の記録の一覧・編集もここ)。
+  最終報告は3章を実施実績にする。**Finalize(発行)するまでは直せ、発行したら固定**し、次の報告書の「前回からの差分」の比較元にする。
+  **発行の前でも下書きとしてPDFでダウンロードできる**(出力はMarkdownとPDF)。置き場所は`Edit > Report Editor`(Treeで選んだ作品。変更の記録の一覧・編集もここ。2026-12-11にDramaturgy EditorのReportタブから移した)。
 - 作る順番は、遡り修正(変更の記録を作る)→制作報告書。
 - 変更の記録(2026-12-10実装): `<プロジェクト>/reports/<作品のid>/change_log.json`(形は`core/schema/formats/change_log.py`。見出し・意図(原文)・
   シーン・反映した内容・企画書との食い違い・source=reconcile/manual)。書き込みは一時ファイルから置き換える。API は`/projects/{id}/change-log`
-  (一覧・追加・書き換え・削除)。遡り修正のDoneで、利用者が確かめて直してから記録する。ReportタブのChange Logで一覧・追加・編集・削除。
+  (一覧・追加・書き換え・削除)。遡り修正のDoneで、利用者が確かめて直してから記録する。Report EditorのChange Logで一覧・追加・編集・削除。
 - 制作報告書(2026-12-11実装):
   - ファイルは`reports/<作品のid>/report_NNN.json`(形は`core/schema/formats/production_report.py`。段階・状態・報告日・集めた事実`facts`・章の文章と
     書き手・協議事項・発行したときの基本情報の写し)。基本情報の固定項目は`profile.json`。下書きは1つだけ(番号を飛ばさないため)。
-  - **事実は確定した正本(最新の版)から集める**(未確定の下書きの変更は入れない。画面はSave Versionしてから「Refresh Facts」を促す)。
+  - **事実は確定した正本(最新の版)から集める**(未確定の下書きの変更は入れない。画面はSave Versionしてから「Reload Facts」を促す)。
     進み具合(企画書の項目・登場人物・配役・シーンのあらすじ・台本・演出・言語ごとの翻訳・録音)、版の履歴、変更の記録、企画書との整合性
     (基準の企画書と今の企画書の項目ごとの違い・登場人物の増減、変更の記録の理由)、前回の発行済みの報告書との差分を集める
     (`core/service/process/edit/production_report_editor.py`)。
@@ -609,4 +730,4 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
     PDFは台本のPDFと同じ書体。下書きは各ページに「下書き(未発行)」)。各章は文章のあとに事実の表・一覧。
   - 章の文章を生成AIに書かせるのは、チェックした章だけを1回の送信でまとめて(Researcherの`write_report`。材料は事実のMarkdownだけ。
     `core/prompt/production_report.py`・`core/service/process/genai/report_writer.py`)。文体の既定は「である調」(ResearcherのAgentsタブで変えられる)。
-  - 画面は`static/report_tab.js`(Dramaturgy EditorのReportタブ)。ボタンを押した時点の入力を先に取ってから描き直す(描き直すと入力が消えるため)。
+  - 画面は`static/report_editor_panel.js`(`<report-editor-panel>`の中に`<production-report-view>`)。ボタンを押した時点の入力を先に取ってから描き直す(描き直すと入力が消えるため)。

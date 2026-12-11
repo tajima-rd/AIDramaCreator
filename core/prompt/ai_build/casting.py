@@ -1,6 +1,6 @@
 # core/prompt/ai_build/casting.py
 """
-Build with AIの配役の工程(docs/architecture.md 9節・10節)。相談相手はCastingDirector。
+AI Editorの配役の工程(docs/architecture.md 9節・10節)。相談相手はCastingDirector。
 
 この作品の人物に配役し、役の重さ(主役・脇役・端役)・演じ方・声の条件(性別・言語・訛り)を決め、条件に合う音声合成の声(話者)を
 提供元の声の一覧から選ぶ。1つの工程で2つのタスク(cast_character・assign_voice)を担う(2026-12-08に、声を選ぶ工程Auditionを統合した)。
@@ -128,7 +128,7 @@ def casting_context(dramaturgy: Dramaturgy, voices: list[VoiceInfo], language: O
     lines = [proposal_text(dramaturgy.proposal), "", "# この作品の登場人物"]
     lines += [
         ("##" + character_profile(c)).replace("\n## ", "\n#### ") for c in dramaturgy.characters
-    ] or ["(まだいない。Build with AIのCharactersの工程で作る)"]
+    ] or ["(まだいない。AI EditorのCharactersの工程で作る)"]
     lines += ["", "# 今の配役"]
     lines += [cast_text(c, _actor_of(dramaturgy, c)) for c in dramaturgy.casts] or ["(まだ無い)"]
     if problem:

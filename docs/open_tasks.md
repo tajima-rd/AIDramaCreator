@@ -22,7 +22,7 @@
 
 ## 設計(future_design.mdの項目)
 
-- [x] 台本からの遡り修正(Edit > Reconcile from Script...)を実装する([architecture.md](architecture.md) 11節)
+- [x] 台本からの遡り修正(Tools > Reconcile from Script...)を実装する([architecture.md](architecture.md) 11節)
 - [x] 変更の記録を手で編集する画面と、制作報告書(第1報・第2報…、Markdown・PDF)を実装する([architecture.md](architecture.md) 12節)
 
 - [x] `core/model/`の作品・エージェントのクラスと属性([model_design.md](model_design.md)、2026-09-30)
@@ -50,16 +50,16 @@
 - [ ] 新しい声の一覧の識別子(例: `ja-jp-advisor-1`)で音声合成できるかを、実際に1回呼んで確かめる(課金を伴うのでユーザーに確認してから)。
   [architecture.md](architecture.md) 9節
 - [x] 企画書のモデル(`Proposal`)とモデル定義YAML、Dramaturgy EditorのProposalタブ(2026-10-01)
-- [x] GUI: Build with AI(生成AIと相談しながら作るパネル。Proposalの工程、対話とワンショット下書き。2026-10-02)
-- [x] Build with AIを本物の生成AIで確かめる(Gemma`gemma-4-31b-it`で、ワンショット・対話・質問。1回に約50秒。2026-10-02)
-- [ ] Build with AI: 利用者が「提案だけ聞かせて」と言っても、生成AIが企画書の変更を提案(proposal)してしまう(Applyしなければ入らないので実害は無い)。
+- [x] GUI: AI Editor(生成AIと相談しながら作るパネル。Proposalの工程、対話とワンショット下書き。2026-10-02)
+- [x] AI Editorを本物の生成AIで確かめる(Gemma`gemma-4-31b-it`で、ワンショット・対話・質問。1回に約50秒。2026-10-02)
+- [ ] AI Editor: 利用者が「提案だけ聞かせて」と言っても、生成AIが企画書の変更を提案(proposal)してしまう(Applyしなければ入らないので実害は無い)。
   指示を直すか(ユーザーと相談)
-- [x] Build with AIの人物の工程(Characters・Groups・Relationships。2026-10-02)
-- [x] Build with AIのSynopsisの工程(作品全体と幕のあらすじ。2026-10-05)
-- [x] Build with AIのScenesの工程(シーンの題・あらすじ。2026-10-05)
-- [x] Build with AIのScriptの工程(読み上げ台本。1シーンずつ台詞を書く。2026-10-05)
-- [x] Build with AIのDirectionの工程(演出付きの原稿・訳文。1シーンずつ。2026-10-05)
-- [ ] Build with AIのSynopsis・Scenes・Script・Directionを本物の生成AIで確かめる(課金を伴うのでユーザーに確認してから)
+- [x] AI Editorの人物の工程(Characters・Groups・Relationships。2026-10-02)
+- [x] AI EditorのSynopsisの工程(作品全体と幕のあらすじ。2026-10-05)
+- [x] AI EditorのScenesの工程(シーンの題・あらすじ。2026-10-05)
+- [x] AI EditorのScriptの工程(読み上げ台本。1シーンずつ台詞を書く。2026-10-05)
+- [x] AI EditorのDirectionの工程(演出付きの原稿・訳文。1シーンずつ。2026-10-05)
+- [ ] AI EditorのSynopsis・Scenes・Script・Directionを本物の生成AIで確かめる(課金を伴うのでユーザーに確認してから)
 - [x] 作品のモデルの演出付きの原稿から音声を作る処理(Dramaturgy EditorのRecordingタブ。2026-10-05)
 - [ ] Recordingタブを本物の音声合成で確かめる(新しい声の一覧の識別子で読めるか、感情タグ・演出の効き方、訳文の読み上げ。課金を伴うのでユーザーに確認してから)
 - [x] Dramaturgy EditorのScenesタブで台詞の編集と訳文の作成(Plot・Script・Translation。2026-10-05)
@@ -69,7 +69,7 @@
 - [ ] 配役の演じ方(説明・訛り等)を音声に効かせる方法: 今は音声合成に渡していない(日本語の設定を読み上げたため)。英語の演じ方の欄を
   足すか、生成AIで英語の演出に直して渡すか(ユーザーと相談)
 - [ ] `main.py`の音声の生成を、Recordingと同じ処理(`scene_recorder`)に移すか(旧来の`work/scene/`の原稿をやめるか。要相談)
-- [ ] Build with AIの工程を足す(効果音・環境音・BGM等。モデルの属性から)
+- [ ] AI Editorの工程を足す(効果音・環境音・BGM等。モデルの属性から)
 - [x] 企画書のYAMLの読み込み(ProposalタブのImport from YAML。フォームに入れ、Saveで下書きへ。2026-10-01)
 - [ ] GUI: 準備の5項目(future_design.md「GUIで扱う制作の準備」)
 - [ ] GUIの検証の手順(QIDMの`.claude/skills/qidm-browser-verify/`を持ち込むか)

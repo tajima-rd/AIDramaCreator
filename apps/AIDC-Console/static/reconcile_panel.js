@@ -1,6 +1,6 @@
 "use strict";
 /*
- * 台本からの遡り修正(Edit > Reconcile from Script...。docs/architecture.md 11節)。<reconcile-panel>
+ * 台本からの遡り修正(Tools > Reconcile from Script...。docs/architecture.md 11節)。<reconcile-panel>
  * 今の台本を正として、上の工程を1工程ずつ合わせる: 対象のシーンと意図を入れる → Scenes(シーンのあらすじ)→ Synopsis(幕・作品の
  * あらすじ)→ Check(Researcherが配役・人物系・企画書に直す所があるかを確かめる)→ 直す所のある工程だけ → 終わり(変更の記録に残す)。
  * - 各工程は「Propose」を押したときだけ生成AIを呼ぶ(費用がかかるため)。提案は手で直してからApplyでき、Skipで見送れる。Stopで終わりへ
@@ -112,7 +112,7 @@ customElements.define(
           <span class="panel-header-title">Reconcile from Script — ${escapeHtml(title || "")}</span>
           <div class="panel-header-actions">
             <span class="panel-header-version">${escapeHtml(this.draft ? this.draft.versionLabel() : "")}</span>
-            <button type="button" class="${this.draft ? this.draft.versionButtonClass() : "btn"}" id="rc_save_version" ${this.busy ? "disabled" : ""}>Save Version</button>
+            <button type="button" class="${this.draft ? this.draft.versionButtonClass() : "btn"}" id="rc_save_version" ${this.busy ? "disabled" : ""}>${iconLabel("version", "Save Version")}</button>
           </div>
         </div>`;
       header.querySelector("#rc_save_version").addEventListener("click", () => this.saveVersion());
@@ -141,12 +141,12 @@ customElements.define(
       const info = RECONCILE_STAGES[this.stage];
       const r = this.result;
       const busy = this.busy
-        ? `<p class="rc-busy">${escapeHtml(this.busy)}${this.looping ? ` <button type="button" class="btn" data-rc-halt>Stop</button>` : ""}</p>`
+        ? `<p class="rc-busy">${escapeHtml(this.busy)}${this.looping ? ` <button type="button" class="btn" data-rc-halt>${iconLabel("stop", "Stop")}</button>` : ""}</p>`
         : "";
       const failures = this.stage === "scenes" && this.sceneFailures.length
         ? `<div class="rc-note field-warning"><b>提案を作れなかったシーン</b><ul>${this.sceneFailures
             .map((f) => `<li>${escapeHtml(f.label)}: ${escapeHtml(f.detail)}</li>`)
-            .join("")}</ul><button type="button" class="btn" data-rc="retry-failed" ${this.busy ? "disabled" : ""}>Retry Failed</button></div>`
+            .join("")}</ul><button type="button" class="btn" data-rc="retry-failed" ${this.busy ? "disabled" : ""}>${iconLabel("reload", "Retry Failed")}</button></div>`
         : "";
       const points = this.findings[this.stage] ? this.findings[this.stage].points : [];
       const pointsHtml = points.length
@@ -157,9 +157,9 @@ customElements.define(
           <h3 class="panel-section-title">${info.label}</h3>
           <p>${escapeHtml(info.what)}</p>${pointsHtml}${busy}
           <div class="panel-actions rc-actions">
-            <button type="button" class="btn btn-primary" data-rc="record-proposal" ${this.busy ? "disabled" : ""}>Record as Change from Proposal</button>
-            <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""} title="${info.agent}に企画書の修正案を出させます(生成AIを呼びます)">Ask for Proposal Revision</button>
-            <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>Skip</button>
+            <button type="button" class="btn btn-primary" data-rc="record-proposal" ${this.busy ? "disabled" : ""}>${iconLabel("logging", "Add to Change Log as Proposal")}</button>
+            <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""} title="${info.agent}に企画書の修正案を出させます(生成AIを呼びます)">${iconLabel("ai_single", "Propose Revision")}</button>
+            <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", "Skip")}</button>
           </div>`;
       }
       const head = `
@@ -169,10 +169,10 @@ customElements.define(
         return `${head}${busy}
           <div class="panel-actions rc-actions">
             <button type="button" class="btn btn-primary" data-rc="propose" ${this.busy ? "disabled" : ""} title="生成AIを呼びます">${
-              this.stage === "check" ? "Check" : this.stage === "scenes" ? `Propose (${this.sceneIds.size}シーン)` : "Propose"
+              iconLabel("ai_single", this.stage === "check" ? "Check" : this.stage === "scenes" ? `Propose (${this.sceneIds.size}シーン)` : "Propose")
             }</button>
-            <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>Skip</button>
-            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>Stop</button>
+            <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", "Skip")}</button>
+            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("stop", "Stop")}</button>
           </div>`;
       }
       const list = (title, items) => (items && items.length ? `<div class="rc-note"><b>${title}</b><ul>${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul></div>` : "");
@@ -187,27 +187,27 @@ customElements.define(
         return `${head}${message}<ul class="rc-findings">${rows}</ul>
           ${list("演出付きの原稿が台詞と食い違うシーン(DirectionタブでClear Directionしてから付け直してください)", this.directionStale)}${busy}
           <div class="panel-actions rc-actions">
-            <button type="button" class="btn btn-primary" data-rc="next" ${this.busy ? "disabled" : ""}>Next</button>
-            <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>Check Again</button>
-            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>Stop</button>
+            <button type="button" class="btn btn-primary" data-rc="next" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", "Next")}</button>
+            <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", "Check Again")}</button>
+            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("stop", "Stop")}</button>
           </div>`;
       }
       if (!r.proposal) {
         return `${head}${message}${failures}<p class="field-hint">${this.sceneFailures.length ? "ほかのシーンには" : ""}直す所はありません(台本と合っています)。</p>${busy}
           <div class="panel-actions rc-actions">
-            <button type="button" class="btn btn-primary" data-rc="skip" ${this.busy ? "disabled" : ""}>Next</button>
-            <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>Propose Again</button>
-            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>Stop</button>
+            <button type="button" class="btn btn-primary" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", "Next")}</button>
+            <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", "Propose Again")}</button>
+            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("stop", "Stop")}</button>
           </div>`;
       }
       return `${head}${message}${failures}
         <div class="rc-proposal">${this.proposalHtml(r.proposal)}</div>
         ${list("変わる所", r.changes)}${busy}
         <div class="panel-actions rc-actions">
-          <button type="button" class="btn btn-primary" data-rc="apply" ${this.busy ? "disabled" : ""}>${info.world ? "Apply to Project" : "Apply"}</button>
-          <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>Propose Again</button>
-          <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>Skip</button>
-          <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>Stop</button>
+          <button type="button" class="btn btn-primary" data-rc="apply" ${this.busy ? "disabled" : ""}>${iconLabel("check", info.world ? "Apply to Project" : "Apply")}</button>
+          <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", "Propose Again")}</button>
+          <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", "Skip")}</button>
+          <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("stop", "Stop")}</button>
         </div>
         <p class="field-hint">提案は手で直してからApplyできます。チェックを外した項目は反映しません。Applyは編集用の下書きに入ります(確定はSave Version)。</p>`;
     }
@@ -228,7 +228,7 @@ customElements.define(
         ${unsaved ? `<p class="field-error">Saveしていない台詞・演出の入力が${unsaved}シーンにあります。先にSave Allで保存してください(下書きの台本を使うため)。</p>` : ""}
         <div class="field">
           <label>Scenes(直したシーン。やり取りを移したときは、移した元と先の両方)</label>
-          <div class="rc-scene-tools"><button type="button" class="btn" data-rc="all">Select All</button><button type="button" class="btn" data-rc="none">Clear</button></div>
+          <div class="rc-scene-tools"><button type="button" class="btn" data-rc="all">Select All</button><button type="button" class="btn" data-rc="none">Select None</button></div>
           <div class="rc-scene-list">${scenes || `<p class="field-hint">シーンがありません。</p>`}</div>
         </div>
         <div class="field">
@@ -236,7 +236,7 @@ customElements.define(
           <textarea id="rc_intent" rows="4" placeholder="例: シーン3の口論をシーン5へ移した。シーン3は再会の場面にとどめる。">${escapeHtml(this.intent)}</textarea>
         </div>
         <div class="panel-actions rc-actions">
-          <button type="button" class="btn btn-primary" data-rc="start" ${unsaved ? "disabled" : ""}>Start</button>
+          <button type="button" class="btn btn-primary" data-rc="start" ${unsaved ? "disabled" : ""}>${iconLabel("play", "Start")}</button>
         </div>`;
     }
 
@@ -255,8 +255,8 @@ customElements.define(
         <div class="field"><label for="rc_log_changes">Changes(反映した内容)</label><textarea id="rc_log_changes" rows="4">${lines(changes)}</textarea></div>
         <div class="field"><label for="rc_log_points">Changes from Proposal(企画書との食い違い)</label><textarea id="rc_log_points" rows="3">${lines(this.proposalPoints)}</textarea></div>
         <div class="panel-actions rc-actions">
-          <button type="button" class="btn btn-primary" data-rc="record" ${this.busy ? "disabled" : ""}>Record to Change Log</button>
-          <button type="button" class="btn" data-rc="restart" ${this.busy ? "disabled" : ""}>Start Over</button>
+          <button type="button" class="btn btn-primary" data-rc="record" ${this.busy ? "disabled" : ""}>${iconLabel("logging", "Add to Change Log")}</button>
+          <button type="button" class="btn" data-rc="restart" ${this.busy ? "disabled" : ""}>${iconLabel("reset", "Start Over")}</button>
         </div>`;
     }
 

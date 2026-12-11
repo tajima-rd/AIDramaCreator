@@ -1,6 +1,6 @@
 # core/prompt/ai_build/synopsis.py
 """
-Build with AIのあらすじの工程(Synopsis。docs/architecture.md 10節)。相談相手はScriptwriter、タスクはwrite_synopsis。
+AI Editorのあらすじの工程(Synopsis。docs/architecture.md 10節)。相談相手はScriptwriter、タスクはwrite_synopsis。
 
 作品全体のあらすじ(メタメタストーリー)と、幕ごとの題・あらすじ(メタストーリー)を書く。シーンのあらすじ(プロット)は扱わない。
 生成AIは幕を番号(1から)で指し、今ある幕の題・あらすじだけを書く(幕の追加・削除はさせない。幕数は利用者がActsタブで決める)。
@@ -129,7 +129,7 @@ def dramaturgy_background(dramaturgy: Dramaturgy) -> list[str]:
     # 人物設定の見出し(#・##)を、この節の下の深さ(###・####)にする
     lines += [
         ("##" + character_profile(c)).replace("\n## ", "\n#### ") for c in dramaturgy.characters
-    ] or ["(まだいない。Build with AIのCharactersの工程で作る)"]
+    ] or ["(まだいない。AI EditorのCharactersの工程で作る)"]
     lines += ["", "# 作品で使う場所"]
     lines += [line for loc in dramaturgy.locations for line in location_lines(loc)] or ["(まだ無い)"]
     lines += ["", f"# 作品: {dramaturgy.title}"]

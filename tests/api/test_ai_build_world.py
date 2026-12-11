@@ -1,6 +1,6 @@
 # tests/api/test_ai_build_world.py
 """
-Build with AIの人物の工程(Characters・Groups・Relationships)の結合テスト。生成AIは偽物に差し替える。
+AI Editorの人物の工程(Characters・Groups・Relationships)の結合テスト。生成AIは偽物に差し替える。
 
 - 追加と更新だけで削除はしない。既存の要素は名前で対応付け、空の値では既存の値を消さない
 - Charactersの工程で出てきた人物は作品の登場人物に加え、新しい人物関係は作品の参照に加える

@@ -1,6 +1,6 @@
 # core/service/process/genai/ai_build_patch.py
 """
-Build with AIの生成AIの提案を、編集用の下書きへ重ねる部分YAML(docs/database_design.md「部分YAMLの重ね合わせ」)にする。
+AI Editorの生成AIの提案を、編集用の下書きへ重ねる部分YAML(docs/database_design.md「部分YAMLの重ね合わせ」)にする。
 工程ごとの規則は docs/architecture.md 10節。
 
 - 企画書(Proposal): 対話は変わった項目だけ(空で返した項目は変えない)、ワンショットは丸ごと置き換え(空の項目は消す)

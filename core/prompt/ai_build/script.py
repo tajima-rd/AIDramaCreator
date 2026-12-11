@@ -1,6 +1,6 @@
 # core/prompt/ai_build/script.py
 """
-Build with AIの読み上げ台本の工程(Script。docs/architecture.md 10節)。相談相手はScriptwriter、タスクはwrite_dialogue。
+AI Editorの読み上げ台本の工程(Script。docs/architecture.md 10節)。相談相手はScriptwriter、タスクはwrite_dialogue。
 
 右側で選んだ1つのシーンの台詞(Scene.script。話者と台詞の並び)を書く。演出付きの原稿(Scene.elements。Director)は扱わない。
 話者は作品の配役にいる人物だけ(生成AIは人物の名前で指す)。提案は、そのシーンの台詞の全体(並びごと置き換える)。

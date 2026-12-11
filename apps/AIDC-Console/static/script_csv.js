@@ -1,6 +1,6 @@
 "use strict";
 /*
- * CSVの書き出し・取り込み(Build with AIのScenes・Script・Direction、Dramaturgy EditorのScenesタブで共通)。種類(kind)は2つ:
+ * CSVの書き出し・取り込み(AI EditorのScenes・Script・Direction、Dramaturgy EditorのScenesタブで共通)。種類(kind)は2つ:
  * - script: シーン(題・あらすじ)と台詞(規則はcore/service/process/edit/script_csv_editor.py)
  * - direction: 演出付きの原稿(台詞ごとの音声にする文・ト書き・演出。規則はdirection_csv_editor.py)
  * 表計算ソフトでまとめて直すためのもの。台本のPDF(読む・印刷する用。書き出しのみ)のボタンもここに置く。対象は編集用の下書きにある作品のすべてのシーン。
@@ -18,8 +18,8 @@ const ScriptCsv = {
     const attr = disabled ? "disabled" : "";
     const { label, what } = SCRIPT_CSV_KINDS[kind];
     return `
-      <button type="button" class="btn" data-script-csv="download:${kind}" ${attr} title="${what}を、CSVで保存します">Download${label} CSV</button>
-      <button type="button" class="btn" data-script-csv="upload:${kind}" ${attr} title="直したCSVを読み込みます(変わる内容を確かめてから反映します)">Upload${label} CSV...</button>`;
+      <button type="button" class="btn" data-script-csv="download:${kind}" ${attr} title="${what}を、CSVで保存します">${iconLabel("export", `Export${label} CSV`)}</button>
+      <button type="button" class="btn" data-script-csv="upload:${kind}" ${attr} title="直したCSVを読み込みます(変わる内容を確かめてから反映します)">${iconLabel("import", `Import${label} CSV...`)}</button>`;
   },
 
   // rootの中の、その種類のボタンをつなぐ。onAppliedは、下書きに入れた後に呼ぶ(読み直すため)
@@ -41,7 +41,7 @@ const ScriptCsv = {
 
   // 台本のPDF(すべてのシーンの話者と台詞。読む・印刷するためのもので、取り込みはしない)
   pdfButtonHtml(disabled = false) {
-    return `<button type="button" class="btn" data-script-pdf ${disabled ? "disabled" : ""} title="すべてのシーンの台本(見出し・あらすじ・話者・台詞と文字数の目安)を、PDFで保存します">Download PDF</button>`;
+    return `<button type="button" class="btn" data-script-pdf ${disabled ? "disabled" : ""} title="すべてのシーンの台本(見出し・あらすじ・話者・台詞と文字数の目安)を、PDFで保存します">${iconLabel("download", "Download PDF")}</button>`;
   },
 
   wirePdf(root, { draft, dramaturgy }) {
@@ -103,7 +103,7 @@ const ScriptCsv = {
       }
       let applying = false;
       openModal({
-        title: `Upload${SCRIPT_CSV_KINDS[kind].label} CSV`,
+        title: `Import${SCRIPT_CSV_KINDS[kind].label} CSV`,
         bodyHtml: `
           <div>「${escapeHtml(file.name)}」で、次の${preview.changes.length}シーンが変わります。</div>
           <div class="script-csv-result">${list(preview.changes)}
@@ -112,7 +112,7 @@ const ScriptCsv = {
         buttons: [
           { label: "Cancel", onClick: closeModal },
           {
-            label: "Apply",
+            label: "Apply", icon: "check",
             primary: true,
             onClick: async () => {
               if (applying) return;
@@ -139,7 +139,7 @@ const ScriptCsv = {
       }
       // CSVの誤りは行ごとに並ぶので、トーストではなくダイアログに出す
       openModal({
-        title: `Upload${SCRIPT_CSV_KINDS[kind].label} CSV`,
+        title: `Import${SCRIPT_CSV_KINDS[kind].label} CSV`,
         bodyHtml: `<div class="script-csv-result script-csv-error">${escapeHtml(e.detail)}</div>`,
         buttons: [{ label: "Close", primary: true, onClick: closeModal }],
       });

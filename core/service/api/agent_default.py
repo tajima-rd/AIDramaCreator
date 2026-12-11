@@ -25,5 +25,5 @@ def save_agent_default(project_id: str, role_name: str, spec: AgentSpec) -> Agen
 
 
 def restore_system_default(project_id: str, role_name: str) -> AgentSpec:
-    """職能のユーザー既定を、システム既定に戻す(Restore System Default)。作品の中身は変えない。"""
+    """職能のユーザー既定を、システム既定に戻す(Reset to System Default)。作品の中身は変えない。"""
     return agent_default_store.restore_system_default(resolve_layout(project_id), role_name)

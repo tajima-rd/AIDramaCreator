@@ -1,6 +1,6 @@
 # core/infra/store/ai_build_store.py
 """
-Build with AI(生成AIと相談しながら作品を作るパネル)の会話の記録(project.dbのai_build_messageテーブル)。
+AI Editor(生成AIと相談しながら作品を作るパネル)の会話の記録(project.dbのai_build_messageテーブル)。
 
 会話は作品ごとに1本で、各発言はどの工程(タブ。core.prompt.ai_build.step)での発言かを持つ。シーンごとの工程(Script)の発言は
 どのシーンでの発言か(scene_id)も持つ。生成AIに渡す履歴と画面に出す会話は、今の工程(と今のシーン)の発言だけ。生成AIの発言は、返事・根拠・質問・注意(reply_json)と、提案を下書きへ重ねる部分YAML(patch_yaml)と、

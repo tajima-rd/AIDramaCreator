@@ -1,6 +1,6 @@
 # core/prompt/ai_build/proposal.py
 """
-Build with AIのProposal(企画書)の工程。相談相手はScriptwriter、タスクはdraft_proposal。
+AI EditorのProposal(企画書)の工程。相談相手はScriptwriter、タスクはdraft_proposal。
 企画書は作品制作の初期シードで、仮の設定でよい(docs/model_design.md)。
 """
 
