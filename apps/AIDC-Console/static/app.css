@@ -858,6 +858,26 @@ ai-build-panel .panel-tab:disabled { color: var(--text-disabled); cursor: defaul
 
 /* Location Editorのツールバー: ヘッダーの下、3列の上(Dramaturgy Editorのタブの行と同じ位置・同じ帯)。ボタンはアイコンだけ */
 .lm-toolbar { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--border); background: var(--surface); }
+/* ツールバーの切り替えのボタン(Attribute Table)を押している間 */
+.lm-toolbar .btn[aria-pressed="true"] { background: var(--accent-bg-selected); border-color: var(--accent); color: var(--accent); }
+/* 属性テーブル(3列の代わりに出す)。上にScenes・Site Flows・Locationsのタブ、下に表。表は自分の区画の中だけでスクロールする */
+.lm-table-view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.lm-table-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 8px 12px; }
+/* .data-tableと違い、文字を折り返す(長いあらすじ・説明も横にはみ出さない)。直せるセルは内容に合わせて高さが伸びる入力欄 */
+.attr-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--fs-sm); }
+.attr-table th, .attr-table td { border: 1px solid var(--border); padding: 2px 4px; vertical-align: top; text-align: left;
+  white-space: normal; overflow-wrap: anywhere; }
+.attr-table th { position: sticky; top: -8px; z-index: 1; background: var(--panel); padding: 6px 6px; } /* -8px: .lm-table-wrapの上の余白の分 */
+.attr-table td.attr-readonly { padding: 6px; color: var(--text-muted); }
+.attr-table textarea, .attr-table select { width: 100%; box-sizing: border-box; font: inherit; border: 1px solid transparent; background: transparent; }
+.attr-table textarea { resize: none; min-height: 0; padding: 4px; }
+.attr-table textarea:focus, .attr-table select:focus { border-color: var(--accent); background: var(--surface); outline: none; }
+.attr-table tr.attr-row-edited td { background: var(--warn-bg); } /* 保存していない変更のある行 */
+
+/* 背景地図の不透明度のスライダー(アイコン・スライダー・値)。ボタンとの間を少し空ける */
+.lm-opacity { display: flex; align-items: center; gap: 6px; margin-left: 12px; color: var(--text-muted); font-size: var(--fs-sm); }
+.lm-opacity input[type="range"] { width: 120px; }
+.lm-opacity span { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* Location Map(location_map_panel.js): 左に地図、右に属性と一覧 */
 .lm-body { display: flex; flex: 1 1 auto; min-height: 0; }

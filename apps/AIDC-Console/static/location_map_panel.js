@@ -14,7 +14,8 @@
  * - 画面は「左の一覧(選ぶ)| 地図 | 右の詳細(選んだものの属性と操作)」の3列(2026-12-11ユーザー決定)。左右の幅は境目のドラッグで変え、
  *   開いている間はアプリのTreeを隠す(ヘッダーのShow Treeで出せる)。
  * - ヘッダーの下のツールバー(3列の上。アイコンだけのボタン): Import KML / GeoPackage...(Dramaturgy EditorのLocationsタブと同じ取り込み。
- *   app.jsのimportMapFile)と、Fit All(すべての地物が見えるように地図を合わせる)。
+ *   app.jsのimportMapFile)と、Fit All(すべての地物が見えるように地図を合わせる)、背景地図の不透明度のスライダー(すべての背景地図に当て、
+ *   ブラウザに覚える。ダブルクリックで100%)。
  * - 左の列の一番上のプルダウンで、LocationsとSite Flowsの一覧を切り替える(地図の地物をクリックすると、その種類に切り替わる)。
  * - 「シーンの順」の行を選ぶと、右にScene(題・あらすじの編集と、場所の割り当て・変更・外す)を出し、地図でその場所を強調する。
  *   場所の属性は、地図の面かEdit LocationでLocationに移って直す(LocationからはEdit SceneでSceneに戻る)。
@@ -64,8 +65,8 @@ const MAP_STYLES = {
   locationSelected: { color: "#d9480f", weight: 3, fillOpacity: 0.3, dashArray: null },
   siteFlow: { color: "#e8590c", weight: 3, opacity: 0.9 },
   siteFlowSelected: { color: "#c92a2a", weight: 5, opacity: 1 },
-  // 補助情報はピンク。面は塗りを濃くして、地図の上で見分けやすくする(2026-12-11ユーザー指示)
-  auxiliary: { color: "#d6336c", weight: 2, fillColor: "#f06595", fillOpacity: 0.35, dashArray: null },
+  // 補助情報は黒(2026-12-12ユーザー指示。ピンクは選んだもの・移動の赤と見分けにくかった)。灰色の点線はシーンの無い場所なので実線にする
+  auxiliary: { color: "#000000", weight: 2, fillColor: "#000000", fillOpacity: 0.2, dashArray: null },
 };
 
 // 補助情報の面からLocationを作るとき(Convert to Location)、値を入れるLocationの属性。idとkeyは作られるときに決まる
@@ -78,6 +79,8 @@ const LM_CONVERT_FIELDS = [
 
 // 地図の画面を開いている間、アプリのTree(.sidebar)を隠すbodyのクラス
 const LM_TREE_HIDDEN = "lm-tree-hidden";
+// 背景地図の不透明度(0〜100%)を覚えるブラウザの記憶の名前(ツールバーのスライダー)
+const LM_BASE_OPACITY_KEY = "aidc.lm.baseOpacity";
 
 const AREAL_GEOMETRY_TYPES = ["Polygon", "MultiPolygon"]; // Locationにできる形(面)
 
@@ -104,6 +107,9 @@ customElements.define(
       this.dirty = false; // 地図に、下書きへ保存していない変更がある
       this.pendingShapeUid = null; // Draw Shapeで形を描いている、形の無い場所
       this.resizeObserver = null;
+      this.tableMode = false; // 属性テーブルを出している(3列を隠している)
+      this.tableKind = "scene"; // 属性テーブルの種類(scene・site_flow・location)
+      this.sceneEdits = new Map(); // 属性テーブルで直した、まだ保存していないシーン(sceneId→{title, synopsis, locationId})
     }
 
     connectedCallback() {
@@ -114,7 +120,15 @@ customElements.define(
           <button type="button" class="btn btn-icon" id="lm_import" ${iconOnlyAttrs(
             "Import KML / GeoPackage...: 地図のファイルを取り込み、この作品の場所・移動をファイルの内容で置き換えます(LocationとSiteFlow以外の層は補助情報としてDatasetに保存します)"
           )}>${iconSvg("import")}</button>
+          <button type="button" class="btn btn-icon" id="lm_table" aria-pressed="false" ${iconOnlyAttrs(
+            "Attribute Table: 一覧・地図・編集の3列の代わりに、シーン・移動・場所の属性テーブルを出します(もう一度押すと地図に戻ります)"
+          )}>${iconSvg("table")}</button>
           <button type="button" class="btn btn-icon" id="lm_fit" ${iconOnlyAttrs("Fit All: すべての場所・移動が見えるように地図を合わせます")}>${iconSvg("fit_all")}</button>
+          <label class="lm-opacity" ${iconOnlyAttrs("Background Opacity: 背景地図の不透明度(0%で背景を消す。ダブルクリックで100%に戻す)")}>
+            ${iconSvg("map")}
+            <input type="range" id="lm_base_opacity" min="0" max="100" step="5">
+            <span id="lm_base_opacity_value"></span>
+          </label>
         </div>
         <div class="lm-body">
           <aside class="lm-left">
@@ -131,7 +145,12 @@ customElements.define(
           <div class="splitter" id="lm-right-splitter"></div>
           <aside class="lm-right"><div id="lm-detail"></div></aside>
         </div>
+        <div class="lm-table-view" id="lm-table-view" hidden>
+          <div class="panel-tabs" id="lm-table-tabs"></div>
+          <div class="lm-table-wrap" id="lm-table-wrap"></div>
+        </div>
       `;
+      this.querySelector("#lm_table").addEventListener("click", () => this.toggleTable());
       const fileInput = this.querySelector("#lm_map_file");
       this.querySelector("#lm_import").addEventListener("click", () => fileInput.click());
       fileInput.addEventListener("change", () => {
@@ -142,6 +161,20 @@ customElements.define(
       this.querySelector("#lm_fit").addEventListener("click", () => {
         if (this.map) this.fitAll();
       });
+      // 背景地図の不透明度: ブラウザに覚えた値から始め、動かすたびにすべての背景地図に当てて覚える
+      const opacity = this.querySelector("#lm_base_opacity");
+      const saved = Number(localStorage.getItem(LM_BASE_OPACITY_KEY));
+      this.baseOpacity = localStorage.getItem(LM_BASE_OPACITY_KEY) !== null && saved >= 0 && saved <= 100 ? saved : 100;
+      opacity.value = String(this.baseOpacity);
+      const setOpacity = (value) => {
+        this.baseOpacity = value;
+        opacity.value = String(value);
+        localStorage.setItem(LM_BASE_OPACITY_KEY, String(value));
+        this.applyBaseOpacity();
+      };
+      opacity.addEventListener("input", () => setOpacity(Number(opacity.value)));
+      opacity.addEventListener("dblclick", () => setOpacity(100));
+      this.applyBaseOpacity();
       this.querySelector("#lm_mode").addEventListener("change", (ev) => {
         this.listMode = ev.target.value;
         this.renderSide();
@@ -206,6 +239,7 @@ customElements.define(
       this.refreshArrows();
       this.renderHeader();
       this.renderSide();
+      if (this.tableMode) this.renderTable();
       if (fit) this.fitAll();
       for (const warning of result.warnings || []) showToast(warning, "warn");
     }
@@ -421,6 +455,9 @@ customElements.define(
         baseLayers[base.label] = layer;
         if (i === 0) layer.addTo(map);
       });
+      // 背景地図はどれも同じ不透明度にする(地図の右上で切り替えても、ツールバーのスライダーの値を保つ)
+      this.baseLayers = Object.values(baseLayers);
+      this.applyBaseOpacity();
       this.locationGroup = L.featureGroup().addTo(map);
       this.flowGroup = L.featureGroup().addTo(map);
       this.arrowGroup = L.layerGroup().addTo(map);
@@ -606,6 +643,13 @@ customElements.define(
       return `<div class="lm-popup"><div class="lm-popup-title">${escapeHtml(title)}</div><table>${rows}</table></div>`;
     }
 
+    // 背景地図の不透明度(ツールバーのスライダー)を、すべての背景地図と値の表示に当てる。地図がまだ無ければ表示だけ
+    applyBaseOpacity() {
+      const label = this.querySelector("#lm_base_opacity_value");
+      if (label) label.textContent = `${this.baseOpacity}%`;
+      for (const layer of this.baseLayers || []) layer.setOpacity(this.baseOpacity / 100);
+    }
+
     fitAll() {
       const bounds = L.latLngBounds([]);
       for (const group of [this.locationGroup, this.flowGroup]) {
@@ -783,9 +827,9 @@ customElements.define(
         <div class="panel-header-row">
           <span class="panel-header-title">Location Editor — ${escapeHtml(this.dramaturgyTitle)}</span>
           <div class="panel-header-actions">
-            <span class="panel-header-version">${escapeHtml(this.draft.versionLabel())}${this.dirty ? " · 地図に未保存の変更あり" : ""}</span>
+            <span class="panel-header-version">${escapeHtml(this.draft.versionLabel())}${this.hasUnsaved() ? " · 未保存の変更あり" : ""}</span>
             <button type="button" class="btn btn-icon" id="lm_tree"></button>
-            <button type="button" class="btn ${this.dirty ? "btn-primary" : ""}" id="lm_save" ${this.dirty ? "" : "disabled"}>${iconLabel("save", "Save")}</button>
+            <button type="button" class="btn ${this.hasUnsaved() ? "btn-primary" : ""}" id="lm_save" ${this.hasUnsaved() ? "" : "disabled"}>${iconLabel("save", "Save")}</button>
             <button type="button" class="${this.draft.versionButtonClass()}" id="lm_save_version">${iconLabel("version", "Save Version")}</button>
           </div>
         </div>
@@ -805,7 +849,7 @@ customElements.define(
         drawTreeButton();
       });
       header.querySelector("#lm_save").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveMap())
+        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveAll())
       );
       header.querySelector("#lm_save_version").addEventListener("click", (ev) =>
         this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveVersion())
@@ -959,7 +1003,7 @@ customElements.define(
           <div class="field-hint lm-help">
             左上の道具で、<b>面を描くとLocation</b>、<b>線を描くとSiteFlow</b>になります(頂点をクリックして描き、面は最初の頂点、線は最後の頂点をもう一度クリックで終わります)。
             地物をクリックすると、ここで属性を書き換えられます。SiteFlowの線は、始点と終点をそれぞれLocationの面の中に置いてください。
-            変更は<b>Save</b>で下書きに入り、<b>Save Version</b>で確定します。<b>ピンク</b>の地物は補助情報で、表示だけです(右上の層の切り替えで隠せます)。補助情報の面をクリックすると、バルーンのConvert to Locationで同じ形のLocationを作れます。
+            変更は<b>Save</b>で下書きに入り、<b>Save Version</b>で確定します。<b>黒</b>の地物は補助情報で、表示だけです(右上の層の切り替えで隠せます)。補助情報の面をクリックすると、バルーンのConvert to Locationで同じ形のLocationを作れます。
             <b>灰色の点線</b>の面は、シーンの無い場所です。場所を選ぶと、シーンに足したり、シーンから外したりできます。
           </div>`;
         return;
@@ -1005,6 +1049,7 @@ customElements.define(
       for (const input of detail.querySelectorAll("[data-key]")) {
         const update = () => {
           item.data[input.dataset.key] = input.value.trim() === "" ? null : input.value;
+          item.attrEdited = true;
           this.markDirty();
           if (input.dataset.key === "direction") this.refreshArrows();
         };
@@ -1224,7 +1269,8 @@ customElements.define(
     // 地図(KML・KMZ・GeoPackage)を取り込む(ツールバーのImport)。作品の場所・移動はファイルの内容で置き換わるので、
     // 地図に保存していない変更があれば、捨ててよいかを確かめる。ボタンはアイコンだけなので、取り込み中は押せなくするだけにする
     async importMap(file) {
-      if (this.dirty && !confirm("地図に保存していない変更があります。取り込むと、その変更は消えます。よろしいですか?")) return;
+      if (this.hasUnsaved() && !confirm("保存していない変更(地図・属性テーブル)があります。取り込むと、その変更は消えます。よろしいですか?")) return;
+      this.sceneEdits.clear();
       const button = this.querySelector("#lm_import");
       button.disabled = true;
       try {
@@ -1240,6 +1286,226 @@ customElements.define(
       }
     }
 
+    // 地図か属性テーブルに、下書きへ保存していない変更がある
+    hasUnsaved() {
+      return this.dirty || this.sceneEdits.size > 0;
+    }
+
+    // ヘッダーのSave: 地図(場所・移動)と、属性テーブルで直したシーンを、まとめて下書きに入れる。成功すればtrue
+    async saveAll() {
+      if (this.dirty && !(await this.saveMap())) return false;
+      if (!this.sceneEdits.size) return true;
+      try {
+        // 場所のkeyは書き出すたびに振り直されるので、保存の直前の中身から引く
+        this.setContent(await this.draft.content());
+        const acts = new Map();
+        let missing = 0;
+        for (const [sceneId, edit] of this.sceneEdits) {
+          const row = this.sceneRows.find((r) => r.scene.id === sceneId);
+          if (!row) {
+            missing += 1;
+            continue;
+          }
+          const key = edit.locationId ? this.locationKey(edit.locationId) : null;
+          if (edit.locationId && !key) {
+            missing += 1;
+            continue;
+          }
+          if (!acts.has(row.act.id)) acts.set(row.act.id, { id: row.act.id, scenes: [] });
+          acts.get(row.act.id).scenes.push({
+            id: sceneId,
+            title: (edit.title || "").trim() || null,
+            synopsis: (edit.synopsis || "").trim() || null,
+            location: key ? { ref: key } : null,
+          });
+        }
+        if (acts.size) await this.draft.edit({ dramaturgies: [{ id: this.dramaturgyId, acts: [...acts.values()] }] });
+        const count = this.sceneEdits.size - missing;
+        this.sceneEdits.clear();
+        await this.reloadMap(false);
+        showToast(`シーン${count}件を下書きに保存しました(Save Versionで確定)`, "ok");
+        if (missing) showToast(`シーンか場所が見つからず、${missing}件は保存できませんでした`, "warn");
+        return true;
+      } catch (e) {
+        showApiError(e);
+        return false;
+      }
+    }
+
+    // ---------------------------------------------------------------- 属性テーブル
+
+    // 属性テーブルと、3列(一覧・地図・編集)を切り替える。シーンの変更を残したまま地図に戻ると、右の欄のSceneと食い違うので、先に保存する
+    async toggleTable() {
+      if (this.tableMode && this.sceneEdits.size) {
+        if (!confirm("属性テーブルに保存していないシーンの変更があります。下書きに保存してから地図に戻ります。よろしいですか?")) return;
+        if (!(await this.saveAll())) return;
+      }
+      this.tableMode = !this.tableMode;
+      const button = this.querySelector("#lm_table");
+      button.classList.toggle("active", this.tableMode);
+      button.setAttribute("aria-pressed", String(this.tableMode));
+      // 地図の見えない間は、地図だけに効く道具を押せなくする
+      this.querySelector("#lm_fit").disabled = this.tableMode;
+      this.querySelector("#lm_base_opacity").disabled = this.tableMode;
+      this.querySelector(".lm-body").hidden = this.tableMode;
+      this.querySelector("#lm-table-view").hidden = !this.tableMode;
+      if (this.tableMode) {
+        if (this.map) this.map.pm.disableDraw();
+        this.pendingShapeUid = null;
+        this.renderTable();
+      } else {
+        this.renderSide();
+        if (this.map) this.map.invalidateSize();
+      }
+    }
+
+    // 属性テーブルを描く(上のタブで種類を選ぶ)。描き直してもスクロールの位置を保つ
+    renderTable() {
+      const tabs = this.querySelector("#lm-table-tabs");
+      const kinds = [
+        ["scene", "Scenes"],
+        ["site_flow", "Site Flows"],
+        ["location", "Locations"],
+      ];
+      tabs.innerHTML = kinds
+        .map(([key, label]) => `<button type="button" class="panel-tab${this.tableKind === key ? " active" : ""}" data-table-kind="${key}">${label}</button>`)
+        .join("");
+      tabs.querySelectorAll("[data-table-kind]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          this.tableKind = btn.dataset.tableKind;
+          this.querySelector("#lm-table-wrap").scrollTop = 0;
+          this.renderTable();
+        })
+      );
+      const wrap = this.querySelector("#lm-table-wrap");
+      const scroll = wrap.scrollTop;
+      if (this.tableKind === "site_flow") this.renderFlowTable(wrap);
+      else if (this.tableKind === "location") this.renderLocationTable(wrap);
+      else this.renderSceneTable(wrap);
+      wrap.scrollTop = scroll;
+    }
+
+    // 表の枠を作る。columnsは[見出し, 幅(CSS)]、rowsは行のHTML
+    attrTableHtml(columns, rows, empty) {
+      if (!rows.length) return `<p class="placeholder">${escapeHtml(empty)}</p>`;
+      return `<table class="attr-table">
+        <colgroup>${columns.map(([, width]) => `<col style="width: ${width}">`).join("")}</colgroup>
+        <thead><tr>${columns.map(([label]) => `<th>${escapeHtml(label)}</th>`).join("")}</tr></thead>
+        <tbody>${rows.join("")}</tbody>
+      </table>`;
+    }
+
+    // 直せるセル(文字は折り返し、内容に合わせて高さが伸びる)
+    attrTextCell(attr, value) {
+      return `<td><textarea rows="1" data-attr="${attr}">${escapeHtml(value || "")}</textarea></td>`;
+    }
+
+    renderSceneTable(wrap) {
+      const locations = this.items.filter((i) => i.kind === "location" && i.data.id);
+      const names = new Map(locations.map((i) => [i.data.id, i.data.name || ""]));
+      const rows = this.sceneRows.map((row) => {
+        const edit = this.sceneEdits.get(row.scene.id);
+        const title = edit ? edit.title : row.scene.title;
+        const synopsis = edit ? edit.synopsis : row.scene.synopsis;
+        const locationId = edit ? edit.locationId : row.locationId;
+        const options = [`<option value="">(なし)</option>`]
+          .concat(
+            locations.map(
+              (i) => `<option value="${escapeAttr(i.data.id)}" ${i.data.id === locationId ? "selected" : ""}>${escapeHtml(i.data.name || "")}</option>`
+            )
+          )
+          .concat(
+            locationId && !names.has(locationId)
+              ? [`<option value="${escapeAttr(locationId)}" selected>${escapeHtml((this.locationById.get(locationId) || {}).name || locationId)}(作品で使っていない場所)</option>`]
+              : []
+          )
+          .join("");
+        return `<tr data-scene="${escapeAttr(row.scene.id)}"${edit ? ` class="attr-row-edited"` : ""}>
+          <td class="attr-readonly">Act ${row.actNumber} · Scene ${row.sceneNumber}</td>
+          ${this.attrTextCell("title", title)}
+          ${this.attrTextCell("synopsis", synopsis)}
+          <td><select data-attr="location">${options}</select></td>
+        </tr>`;
+      });
+      wrap.innerHTML =
+        this.attrTableHtml([["Scene", "9em"], ["Title", "20%"], ["Synopsis", "auto"], ["Location", "16em"]], rows, "シーンがありません。") +
+        `<p class="field-hint">直した内容は、ヘッダーのSaveで下書きに入ります。Locationに出るのは保存済みの場所です(地図で描いたばかりの場所は、Saveの後に選べます)。</p>`;
+      wrap.querySelectorAll("tr[data-scene]").forEach((tr) => {
+        const sceneId = tr.dataset.scene;
+        const read = () => {
+          this.sceneEdits.set(sceneId, {
+            title: tr.querySelector('[data-attr="title"]').value,
+            synopsis: tr.querySelector('[data-attr="synopsis"]').value,
+            locationId: tr.querySelector('[data-attr="location"]').value || null,
+          });
+          tr.classList.add("attr-row-edited");
+          if (this.sceneEdits.size === 1) this.renderHeader();
+        };
+        tr.querySelectorAll("[data-attr]").forEach((el) => el.addEventListener(el.tagName === "SELECT" ? "change" : "input", read));
+      });
+    }
+
+    renderFlowTable(wrap) {
+      const names = new Map(this.items.filter((i) => i.kind === "location").map((i) => [i.data.id, i.data.name]));
+      const rows = this.items
+        .filter((i) => i.kind === "site_flow")
+        .map((item) => {
+          const ends =
+            item.shapeChanged || !item.data.origin_id
+              ? "(Saveで、線の始点・終点を含む場所から決まります)"
+              : `${names.get(item.data.origin_id) || "?"} → ${names.get(item.data.destination_id) || "?"}`;
+          const options = SITE_FLOW_DIRECTIONS.map(
+            ([v, label]) => `<option value="${v}" ${(item.data.direction || "") === v ? "selected" : ""}>${escapeHtml(label)}</option>`
+          ).join("");
+          return `<tr data-uid="${item.uid}"${item.attrEdited ? ` class="attr-row-edited"` : ""}>
+            ${this.attrTextCell("name", item.data.name)}
+            <td class="attr-readonly">${escapeHtml(ends)}</td>
+            <td><select data-attr="direction">${options}</select></td>
+          </tr>`;
+        });
+      wrap.innerHTML = this.attrTableHtml([["Name", "30%"], ["Origin → Destination", "auto"], ["Direction", "16em"]], rows, "移動がありません。");
+      this.wireItemTable(wrap);
+    }
+
+    renderLocationTable(wrap) {
+      const rows = this.items
+        .filter((i) => i.kind === "location")
+        .map((item) => {
+          const scenes = this.scenesOf(item.data.id).map((r) => `Act ${r.actNumber} · Scene ${r.sceneNumber}`);
+          const note = !item.data.id ? "(未保存の場所)" : scenes.length ? scenes.join("、") : "(シーンなし)";
+          return `<tr data-uid="${item.uid}"${item.attrEdited ? ` class="attr-row-edited"` : ""}>
+            ${this.attrTextCell("name", item.data.name)}
+            ${this.attrTextCell("address", item.data.address)}
+            ${this.attrTextCell("instruction", item.data.instruction)}
+            ${this.attrTextCell("description", item.data.description)}
+            <td class="attr-readonly">${escapeHtml(note)}${item.layer ? "" : `<div class="field-hint">形なし</div>`}</td>
+          </tr>`;
+        });
+      wrap.innerHTML = this.attrTableHtml(
+        [["Name", "14%"], ["Address", "14%"], ["Instruction", "auto"], ["Description", "auto"], ["Scenes", "10em"]],
+        rows,
+        "場所がありません。"
+      );
+      this.wireItemTable(wrap);
+    }
+
+    // 場所・移動の表: 入力をその地物の属性に入れる(地図の右の欄で直すのと同じ。ヘッダーのSaveで下書きに入る)
+    wireItemTable(wrap) {
+      wrap.querySelectorAll("tr[data-uid]").forEach((tr) => {
+        const item = this.items.find((i) => i.uid === Number(tr.dataset.uid));
+        if (!item) return;
+        tr.querySelectorAll("[data-attr]").forEach((el) =>
+          el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () => {
+            item.data[el.dataset.attr] = el.value.trim() === "" ? null : el.value;
+            item.attrEdited = true;
+            tr.classList.add("attr-row-edited");
+            this.markDirty();
+            if (el.dataset.attr === "direction") this.refreshArrows();
+          })
+        );
+      });
+    }
+
     // 地図の状態を下書きに入れる。成功すればtrue
     async saveMap() {
       const shaped = this.items.filter((i) => i.layer);
@@ -1247,6 +1513,13 @@ customElements.define(
       if (unnamed) {
         this.select(unnamed.uid);
         this.focus(unnamed);
+        showToast("名前の無い場所があります。Nameを入力してください", "error");
+        return false;
+      }
+      // 形の無い場所・移動は地図の保存の対象にならない(サーバーは作品の参照をそのまま残す)ので、直した属性は部分の直接編集で入れる
+      const shapeless = this.items.filter((i) => !i.layer && i.attrEdited && i.data.id);
+      const unnamedShapeless = shapeless.find((i) => i.kind === "location" && !(i.data.name || "").trim());
+      if (unnamedShapeless) {
         showToast("名前の無い場所があります。Nameを入力してください", "error");
         return false;
       }
@@ -1278,6 +1551,17 @@ customElements.define(
           bodyObj: body,
         });
         this.draft.noteChange();
+        if (shapeless.length) {
+          const text = (v) => (v || "").trim() || null;
+          await this.draft.edit({
+            locations: shapeless
+              .filter((i) => i.kind === "location")
+              .map((i) => ({ id: i.data.id, name: i.data.name.trim(), address: text(i.data.address), instruction: text(i.data.instruction), description: text(i.data.description) })),
+            site_flows: shapeless
+              .filter((i) => i.kind === "site_flow")
+              .map((i) => ({ id: i.data.id, name: text(i.data.name), direction: i.data.direction || null })),
+          });
+        }
         const selected = this.items.find((i) => i.uid === this.selectedUid);
         await this.reloadMap(false, selected && selected.data.id ? { locationId: selected.data.id } : null);
         showToast(
@@ -1293,7 +1577,7 @@ customElements.define(
     }
 
     async saveVersion() {
-      if (this.dirty && !(await this.saveMap())) return;
+      if (this.hasUnsaved() && !(await this.saveAll())) return;
       try {
         const version = await this.draft.confirm();
         if (version === null) {

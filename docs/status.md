@@ -88,7 +88,7 @@
 - 地図の上での場所の編集(2026-10-02): Edit > Location Editor(`apps/AIDC-Console/static/location_map_panel.js`。Leaflet 1.9.4・
   Leaflet-Geoman(無料版)2.20.2を`static/vendor/`にベンダリング。背景は地理院タイル(標準・淡色・写真)とOpenStreetMap)。面を描くとLocation、
   線を描くとSiteFlow(頂点をクリックして描く)、形の編集・移動・削除、属性の入力、移動の向きの矢印、形の無い場所への面の描き足し(Draw Shape)。
-  補助情報のDatasetは表示だけ(ピンク。面はConvert to LocationでLocationにできる。2026-12-11)。保存は`GET`・`POST .../drama-drafts/{draft_id}/map`(地図の取り込みと同じ規則で下書きに入る)。
+  補助情報のDatasetは表示だけ(黒。面はConvert to LocationでLocationにできる。2026-12-11)。保存は`GET`・`POST .../drama-drafts/{draft_id}/map`(地図の取り込みと同じ規則で下書きに入る)。
   テストは`tests/api/test_location_map.py`(画面はPlaywrightで確かめた。自動テストは無い)。
   2026-12-11: 右の欄のLocations/Site Flowsの切り替え(プルダウン)、「シーンの順」(場所の無いシーンを含む)と「シーンの無い場所」の一覧、
   シーンの無い場所の灰色の点線、一括追加(Make Scenes)・個別追加(挿入か、場所の無いシーンへの割り当て)・シーンから外す
@@ -98,6 +98,8 @@
   シーンの行を選ぶと右にScene(題・あらすじの編集、場所の割り当て・付け替え・外す)。headless Chromeで、Treeの隠す・戻す、境目のドラッグ、
   シーンの題・あらすじの保存、場所の付け替えと地図での強調を確かめた。
   同日、ヘッダーの下にツールバー(アイコンだけのImport KML / GeoPackage...・Fit All)。ツールバーの見た目と構文はheadless Chromeで確かめた(取り込みの操作は画面では未確認)。
+  2026-12-12: ツールバーに背景地図の不透明度のスライダー(ブラウザに覚える)。headless Chromeで、覚えた値からの開始・すべての背景地図への反映・ダブルクリックで100%を確かめた。補助情報の層を黒に戻した。
+  同日、属性テーブル(ツールバーのAttribute Table。3列の代わりにScenes・Site Flows・Locationsの表を出し、セルを直接直す。文字は折り返す。保存はヘッダーのSave)。形の無い場所・移動の属性の変更が保存されなかった不具合も直した。偽のサーバーの応答でheadless Chromeを通し、表の切り替え・直した内容の保存(地図の保存・形の無い場所の部分の直接編集・シーンの直接編集)・地図への戻りを確かめた(実際のサーバーでは未確認)。
   同日、SceneとLocationの行き来を英語のボタン(Edit Location・Edit Scene)にし、左の列の一覧をそれぞれスクロールさせ、上下の境目のドラッグで高さを
   分けるようにした。headless Chromeで、シーン29件で左の列がスクロールしないこと、境目のドラッグ、描き直しでスクロールの位置が保たれることを確かめた。
   同日、SceneにDelete(Dramaturgy Editorと同じ規則)。headless Chromeで、場所の有無それぞれのシーンの削除と番号の詰め直しを確かめた。
