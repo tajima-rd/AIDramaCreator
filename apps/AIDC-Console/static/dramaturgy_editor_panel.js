@@ -289,6 +289,7 @@ customElements.define(
         ["acts", "Acts"],
         ["scenes", "Scenes"],
         ["recording", "Recording"],
+        ["report", "Report"],
       ];
       for (const [key, label] of defs) {
         const btn = document.createElement("button");
@@ -316,6 +317,7 @@ customElements.define(
       else if (this.activeTab === "acts") this.renderActsTab(body);
       else if (this.activeTab === "scenes") this.renderScenesTab(body);
       else if (this.activeTab === "recording") this.renderRecordingTab(body);
+      else if (this.activeTab === "report") this.renderReportTab(body);
       else if (this.activeTab === "synopsis") this.renderSynopsisTab(body);
       else if (this.activeTab === "scene_synopsis") this.renderSceneSynopsisTab(body);
       else if (this.activeTab === "script") this.renderScriptTab(body);
@@ -325,6 +327,14 @@ customElements.define(
     // -------------------------------------------------------------------
     // Recording(言語を選び、シーンごとの音声を作る)
     // -------------------------------------------------------------------
+
+    // Report(制作報告書と変更の記録。report_tab.js)
+    renderReportTab(body) {
+      body.innerHTML = "";
+      const view = document.createElement("production-report-view");
+      body.appendChild(view);
+      view.load(this.projectId, this.dramaturgyId, this.draft);
+    }
 
     renderRecordingTab(body) {
       body.innerHTML = `<div class="dr-root" id="dr-root"><p class="placeholder">読み込んでいます…</p></div>`;

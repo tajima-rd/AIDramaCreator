@@ -25,3 +25,8 @@ dramaturgy:
         description: プロット・台詞の内容が資料と食い違っていないか、また台本と配役・人物・企画書が食い違っていないかを確かめ、食い違いを根拠とともに示す。
         rules: []
         prohibitions: []
+      - code: write_report
+        title: 制作報告書を書く
+        description: 作品から集めた事実(進み具合・企画書との違い・変更の記録等)だけを材料に、発注者に提出する制作報告書の章の文章を書く。
+        rules: []
+        prohibitions: []

@@ -112,6 +112,22 @@ from .reconcile import (
     ReconcileProposeRequest,
 )
 
+from .production_report import (
+    ProductionReportActionRequest,
+    ProductionReportCreateRequest,
+    ProductionReportDeleteResult,
+    ProductionReportGenerateRequest,
+    ProductionReportGenerateResult,
+    ProductionReportInfo,
+    ProductionReportListResult,
+    ProductionReportSectionInfo,
+    ProductionReportSectionUpdate,
+    ProductionReportSummary,
+    ProductionReportUpdateRequest,
+    ReportProfileInfo,
+    ReportProfileUpdateRequest,
+)
+
 __all__ = [
     "AgentDefaultListResult",
     "AiBuildClearResult",
@@ -201,4 +217,17 @@ __all__ = [
     "ReconcileFindingInfo",
     "ReconcileProposalInfo",
     "ReconcileProposeRequest",
+    "ProductionReportActionRequest",
+    "ProductionReportCreateRequest",
+    "ProductionReportDeleteResult",
+    "ProductionReportGenerateRequest",
+    "ProductionReportGenerateResult",
+    "ProductionReportInfo",
+    "ProductionReportListResult",
+    "ProductionReportSectionInfo",
+    "ProductionReportSectionUpdate",
+    "ProductionReportSummary",
+    "ProductionReportUpdateRequest",
+    "ReportProfileInfo",
+    "ReportProfileUpdateRequest",
 ]

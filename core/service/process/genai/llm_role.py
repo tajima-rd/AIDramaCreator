@@ -40,6 +40,7 @@ TASK_LLM_ROLES: dict[str, LlmRole] = {
     # Researcher
     "answer_question": LlmRole.CREATIVE,
     "check_consistency": LlmRole.CREATIVE,
+    "write_report": LlmRole.CREATIVE,  # 制作報告書の章の文章(2026-12-11)
     # StageManager
     "translate": LlmRole.CREATIVE,
     # SoundEngineer

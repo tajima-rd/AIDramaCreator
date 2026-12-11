@@ -46,6 +46,7 @@ from api.routers import (
     drama_model,
     language,
     preference,
+    production_report,
     project,
     reconcile,
     recording,
@@ -88,6 +89,7 @@ app.include_router(script_pdf.router)
 app.include_router(workspace.router)
 app.include_router(reconcile.router)
 app.include_router(change_log.router)
+app.include_router(production_report.router)
 
 
 @app.exception_handler(RateLimitError)
