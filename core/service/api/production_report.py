@@ -12,6 +12,7 @@ from core.infra.store import production_report_store
 from core.infra.store.project_file_store import read_project
 from core.infra.store.project_registry_store import resolve_layout
 from core.schema import (
+    ProductionReportBasicItem,
     ProductionReportCreateRequest,
     ProductionReportDeleteResult,
     ProductionReportGenerateRequest,
@@ -31,8 +32,6 @@ from core.service.process.genai import report_writer
 
 def _info(layout, report: ProductionReport) -> ProductionReportInfo:
     profile = editor.report_profile(layout, report)
-    blocks = writer.report_blocks(report, profile)
-    basic_end = next(i for i, b in enumerate(blocks) if b[0] == "h2" and not b[1].startswith("1."))
     return ProductionReportInfo(
         number=report.number,
         stage=report.stage,
@@ -44,7 +43,7 @@ def _info(layout, report: ProductionReport) -> ProductionReportInfo:
         updated_at=report.updated_at,
         issued_at=report.issued_at,
         collected_at=report.facts.get("collected_at", ""),
-        basic_markdown=writer.to_markdown(blocks[2:basic_end]),
+        basic=[ProductionReportBasicItem(label=label, value=value) for label, value in writer.basic_rows(report, profile)],
         sections=[
             ProductionReportSectionInfo(
                 key=s.key,

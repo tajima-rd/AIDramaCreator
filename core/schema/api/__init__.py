@@ -114,6 +114,7 @@ from .reconcile import (
 
 from .production_report import (
     ProductionReportActionRequest,
+    ProductionReportBasicItem,
     ProductionReportCreateRequest,
     ProductionReportDeleteResult,
     ProductionReportGenerateRequest,
@@ -218,6 +219,7 @@ __all__ = [
     "ReconcileProposalInfo",
     "ReconcileProposeRequest",
     "ProductionReportActionRequest",
+    "ProductionReportBasicItem",
     "ProductionReportCreateRequest",
     "ProductionReportDeleteResult",
     "ProductionReportGenerateRequest",

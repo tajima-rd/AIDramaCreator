@@ -144,17 +144,22 @@ def fact_blocks(key: str, report: ProductionReport) -> list[Block]:
     return []
 
 
-def report_blocks(report: ProductionReport, profile: ReportProfile) -> list[Block]:
+def basic_rows(report: ProductionReport, profile: ReportProfile) -> list[list[str]]:
+    """1.基本情報の表の行([項目, 内容])。画面の表示にも使う。"""
     facts = report.facts
+    rows = [["報告書", f"第{report.number}報"], ["報告日", report.report_date], ["段階", STAGES.get(report.stage, report.stage)]]
+    rows += [[label, getattr(profile, key)] for key, label in PROFILE_LABELS if getattr(profile, key)]
+    rows += [["作品名", facts.get("overview", {}).get("title", "")], ["プロジェクト", facts.get("project_name", "")]]
+    if facts.get("model_version"):
+        rows.append(["集計の対象", f"確定した版 v{facts['model_version']}(集計: {(facts.get('collected_at') or '')[:16].replace('T', ' ')})"])
+    return rows
+
+
+def report_blocks(report: ProductionReport, profile: ReportProfile) -> list[Block]:
     title = report_title(report) + ("(下書き)" if report.status == "draft" else "")
     blocks: list[Block] = [("title", title)]
-    basic = [["報告書", f"第{report.number}報"], ["報告日", report.report_date], ["段階", STAGES.get(report.stage, report.stage)]]
-    basic += [[label, getattr(profile, key)] for key, label in PROFILE_LABELS if getattr(profile, key)]
-    basic += [["作品名", facts.get("overview", {}).get("title", "")], ["プロジェクト", facts.get("project_name", "")]]
-    if facts.get("model_version"):
-        basic.append(["集計の対象", f"確定した版 v{facts['model_version']}(集計: {(facts.get('collected_at') or '')[:16].replace('T', ' ')})"])
     number = 1
-    blocks += [("h2", f"{number}. 基本情報"), ("table", ["項目", "内容"], basic)]
+    blocks += [("h2", f"{number}. 基本情報"), ("table", ["項目", "内容"], basic_rows(report, profile))]
     texts = {s.key: s.text.strip() for s in report.sections}
     for key in ("overview", "progress", "consistency", "diff"):
         number += 1

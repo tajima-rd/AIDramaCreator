@@ -100,6 +100,9 @@ def test_draft_editing_and_exports(client, ctx):
     assert parse_yaml(client.put(f"/projects/{ctx['pid']}/report-profile", content=yaml.safe_dump(profile, allow_unicode=True)))["client"] == "香美町"
     resp = _put(client, ctx, 1, report_date="2026-12-11", sections=[{"key": "overview", "text": "本業務は…\n\n第2段落"}])
     assert resp.status_code == 200, resp.text
+    basic = {b["label"]: b["value"] for b in parse_yaml(resp)["basic"]}  # 画面の基本情報は項目と内容の組
+    assert (basic["報告書"], basic["報告日"], basic["業務名"], basic["発注者"]) == ("第1報", "2026-12-11", "香美町音声ガイド制作業務", "香美町")
+    assert "受注者" not in basic  # 入れていない固定項目は載せない
     md = _markdown(client, ctx, 1)
     assert md.startswith("# 制作報告書(第1報)(下書き)")
     assert "| 業務名 | 香美町音声ガイド制作業務 |" in md and "## 2. 案件概要\n\n本業務は…\n\n第2段落" in md

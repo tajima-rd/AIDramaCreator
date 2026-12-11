@@ -29,6 +29,13 @@ class ProductionReportSectionInfo(BaseModel):
     facts_markdown: str  # システムが集めた事実(表・一覧)のMarkdown
 
 
+class ProductionReportBasicItem(BaseModel):
+    """1.基本情報の表の1行(画面に表として出す。出力のMarkdown・PDFと同じ行)。"""
+
+    label: str
+    value: str
+
+
 class ProductionReportInfo(BaseModel):
     number: int
     stage: str
@@ -40,7 +47,7 @@ class ProductionReportInfo(BaseModel):
     updated_at: str
     issued_at: Optional[str] = None
     collected_at: str  # 事実を集めた日時
-    basic_markdown: str  # 1.基本情報のMarkdown
+    basic: list[ProductionReportBasicItem]  # 1.基本情報
     sections: list[ProductionReportSectionInfo]
     consultation: list[str]
     facts: dict[str, Any]

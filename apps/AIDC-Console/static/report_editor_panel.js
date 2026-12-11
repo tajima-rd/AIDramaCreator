@@ -4,12 +4,42 @@
  * 中身は<production-report-view>(下)。報告書・変更の記録は下書きを通らずにすぐ保存されるので、Save Versionは置かない。
  *
  * <production-report-view>:
- * 左: 報告書の一覧(第1報・第2報…)・New Report(段階を選ぶ)・Basic Info(基本情報の固定項目)・Change Log(変更の記録)。
- * 右: 選んだ報告書の編集(章ごとに「生成AIに書かせる」を選び、文章を書く/書かせる。協議事項)・PDF/Markdownの出力・Issue(発行)。
+ * 左: 報告書の一覧(第1報・第2報…)・New Report(段階を選ぶ)・Change Log(変更の記録)。
+ * 右: 選んだ報告書の編集(Basic Infoの見出しの横の歯車で基本情報の固定項目を入れる。章ごとにDraft with AIを選び、文章を書く/書かせる。
+ *     協議事項)・PDF/Markdownの出力・Finalize(発行)。
+ * 表記は英語(見出し・項目名・ボタン・状態)。報告書の中身(出力)は日本語なので、章・段階の日本語の名前を説明として添える。
  * - 事実(表・一覧)は確定した正本から集める。未確定の変更は入らないので、Reload Factsの前にSave Versionする
  * - 発行した報告書は直せない(出力だけ)。発行の前でもPDFを下書きとして出せる
  * apiFetch/rawApiFetch/withRateLimitRetry/openModal/closeModal/saveBlobToFile/showToast/showApiError/escapeHtml/escapeAttrをグローバル利用する。
  */
+
+// 画面の表記は英語(報告書の中身=出力は日本語のまま。段階・章の日本語の名前は説明として添える)
+const RP_STAGE_LABELS = {
+  proposal: "Proposal",
+  characters: "Characters",
+  scenes: "Scenes",
+  script: "Script",
+  direction: "Direction",
+  translation: "Translation",
+  recording: "Recording",
+  final: "Final Report",
+};
+const RP_SECTION_LABELS = {
+  overview: "Overview",
+  progress: "Progress",
+  results: "Production Results",
+  consistency: "Consistency with Proposal",
+  diff: "Changes since Last Report",
+};
+const RP_PROFILE_FIELDS = [
+  ["business_name", "Business Name", "業務名"],
+  ["client", "Client", "発注者"],
+  ["contractor", "Contractor", "受注者"],
+  ["contract_period", "Contract Period", "契約期間"],
+  ["person_in_charge", "Person in Charge", "担当者"],
+];
+const rpStageLabel = (key, fallback) => RP_STAGE_LABELS[key] || fallback || key;
+const rpStatusLabel = (status) => (status === "issued" ? "Finalized" : "Draft");
 
 customElements.define(
   "production-report-view",
@@ -87,16 +117,16 @@ customElements.define(
       const items = this.reports
         .map(
           (r) => `<div class="panel-master-item ${this.selected === r.number ? "selected" : ""}" data-report="${r.number}">
-            <b>第${r.number}報</b> ${escapeHtml(r.stage_label)}
-            <span class="rp-status rp-status--${r.status}">${r.status === "issued" ? "発行済み" : "下書き"}</span>
+            <b>Report ${r.number}</b> ${escapeHtml(rpStageLabel(r.stage, r.stage_label))}
+            <span class="rp-status rp-status--${r.status}">${rpStatusLabel(r.status)}</span>
             <div class="field-hint">${escapeHtml(r.report_date)}</div></div>`
         )
         .reverse()
         .join("");
       const options = Object.entries(this.stages)
-        .map(([key, label]) => `<option value="${escapeAttr(key)}">${escapeHtml(label)}</option>`)
+        .map(([key, label]) => `<option value="${escapeAttr(key)}">${escapeHtml(rpStageLabel(key, label))}</option>`)
         .join("");
-      // 一覧はその中だけでスクロールし、下に作る・基本情報のボタンの行を固定で置く(Scenesタブと同じ方式)
+      // 一覧はその中だけでスクロールし、下に作るボタンの行を固定で置く(Scenesタブと同じ方式)
       const scrollTop = master.querySelector(".panel-master-list") ? master.querySelector(".panel-master-list").scrollTop : 0;
       const { list, bar } = masterWithBar(master);
       list.innerHTML = `
@@ -105,12 +135,10 @@ customElements.define(
         ${items || `<div class="panel-master-empty">報告書はまだありません。</div>`}`;
       list.scrollTop = scrollTop;
       bar.innerHTML = `
-        <select id="rp_stage" title="報告の段階" ${hasDraft ? "disabled" : ""}>${options}</select>
+        <select id="rp_stage" title="Stage: 報告の段階" ${hasDraft ? "disabled" : ""}>${options}</select>
         <button type="button" class="btn btn-primary btn-icon" id="rp_new" ${hasDraft ? "disabled" : ""}
-          ${iconOnlyAttrs(`New Report: ${hasDraft ? "発行していない報告書があります。先にFinalizeするか削除してください" : "今の作品(確定した版)から、次の報告書を作ります"}`)}>${iconSvg("new_file")}</button>
-        <button type="button" class="btn btn-icon" id="rp_profile" ${iconOnlyAttrs("Basic Info...: 業務名・発注者など、報告書の基本情報を入れます")}>${iconSvg("setting")}</button>`;
+          ${iconOnlyAttrs(`New Report: ${hasDraft ? "発行していない報告書があります。先にFinalizeするか削除してください" : "今の作品(確定した版)から、次の報告書を作ります"}`)}>${iconSvg("new_file")}</button>`;
       master.querySelector("#rp_new").addEventListener("click", () => this.create());
-      master.querySelector("#rp_profile").addEventListener("click", () => this.editProfile());
       master.querySelectorAll("[data-report]").forEach((el) =>
         el.addEventListener("click", () => this.select(el.dataset.report === "log" ? "log" : Number(el.dataset.report)))
       );
@@ -120,7 +148,7 @@ customElements.define(
       const stage = this.querySelector("#rp_stage").value;
       try {
         const report = await apiFetch(this.base, { method: "POST", bodyObj: { dramaturgy_id: this.dramaturgyId, stage } });
-        showToast(`第${report.number}報(下書き)を作りました`, "ok");
+        showToast(`Report ${report.number}(第${report.number}報。下書き)を作りました`, "ok");
         await this.reloadList();
         await this.select(report.number);
       } catch (e) {
@@ -136,17 +164,11 @@ customElements.define(
         showApiError(e);
         return;
       }
-      const fields = [
-        ["business_name", "業務名"],
-        ["client", "発注者"],
-        ["contractor", "受注者"],
-        ["contract_period", "契約期間"],
-        ["person_in_charge", "担当者"],
-      ];
+      const fields = RP_PROFILE_FIELDS;
       openModal({
-        title: "Basic Info(基本情報の固定項目)",
+        title: "Edit Basic Info",
         bodyHtml:
-          fields.map(([key, label]) => textField(`rp_p_${key}`, label, profile[key] || "")).join("") +
+          fields.map(([key, label, ja]) => textField(`rp_p_${key}`, `${label}(${ja})`, profile[key] || "")).join("") +
           `<div class="field-hint">この作品の報告書すべてで使います(発行済みの報告書は、発行したときの内容のまま)。</div>`,
         buttons: [
           { label: "Cancel", onClick: closeModal },
@@ -188,39 +210,46 @@ customElements.define(
       const lock = draft && !this.busy ? "" : "disabled";
       const unconfirmed = this.draft && this.draft.changeCount > 0;
       const stageOptions = Object.entries(this.stages)
-        .map(([key, label]) => `<option value="${escapeAttr(key)}" ${key === r.stage ? "selected" : ""}>${escapeHtml(label)}</option>`)
+        .map(([key, label]) => `<option value="${escapeAttr(key)}" ${key === r.stage ? "selected" : ""}>${escapeHtml(rpStageLabel(key, label))}</option>`)
         .join("");
       const sections = r.sections
         .map(
           (s) => `
         <div class="rp-section" data-section="${s.key}">
           <div class="rp-section-head">
-            <h3 class="panel-section-title">${escapeHtml(s.title)}</h3>
-            <label class="rp-ai"><input type="checkbox" data-ai="${s.key}" ${s.source === "ai" ? "checked" : ""} ${lock}> 生成AIに書かせる</label>
+            <h3 class="panel-section-title">${escapeHtml(RP_SECTION_LABELS[s.key === "progress" && r.final ? "results" : s.key] || s.title)}
+              <span class="field-hint">${escapeHtml(s.title)}</span></h3>
+            <label class="rp-ai" title="チェックした章は、Draft Checkedで生成AI(Researcher)に書かせます"><input type="checkbox" data-ai="${s.key}" ${s.source === "ai" ? "checked" : ""} ${lock}> Draft with AI</label>
           </div>
           <textarea rows="5" data-text="${s.key}" ${lock} placeholder="${draft ? "この章の文章(自分で書くか、チェックして生成AIに書かせる)。無ければ事実の表だけを載せます" : ""}">${escapeHtml(s.text)}</textarea>
-          <details class="rp-facts"><summary>集めた事実(報告書の表・一覧)</summary><pre>${escapeHtml(s.facts_markdown)}</pre></details>
+          <details class="rp-facts"><summary>Collected Facts <span class="field-hint">報告書に載る表・一覧</span></summary><pre>${escapeHtml(s.facts_markdown)}</pre></details>
         </div>`
         )
         .join("");
       detail.innerHTML = `
         <div class="rp-head">
-          <h2>第${r.number}報 <span class="rp-status rp-status--${r.status}">${draft ? "下書き" : `発行済み(${escapeHtml((r.issued_at || "").slice(0, 10))})`}</span></h2>
+          <h2>Report ${r.number} <span class="field-hint">第${r.number}報</span>
+            <span class="rp-status rp-status--${r.status}">${draft ? "Draft" : `Finalized ${escapeHtml((r.issued_at || "").slice(0, 10))}`}</span></h2>
           <div class="rp-meta">
-            <label>段階 <select id="rp_stage_edit" ${lock}>${stageOptions}</select></label>
-            <label>報告日 <input type="date" id="rp_date" value="${escapeAttr(r.report_date)}" ${lock}></label>
-            <span class="field-hint">事実の集計: ${escapeHtml((r.collected_at || "").slice(0, 16).replace("T", " "))}(確定した版から)</span>
+            <label>Stage <select id="rp_stage_edit" ${lock}>${stageOptions}</select></label>
+            <label>Report Date <input type="date" id="rp_date" value="${escapeAttr(r.report_date)}" ${lock}></label>
+            <span class="field-hint">Facts collected: ${escapeHtml((r.collected_at || "").slice(0, 16).replace("T", " "))}(確定した版から)</span>
           </div>
           ${draft && unconfirmed ? `<p class="field-warning field-hint">編集中の作品に未確定の変更があります(Save Versionで確定します)。報告書の事実は確定した版から集めるので、Save Versionしてから「Reload Facts」を押してください。</p>` : ""}
         </div>
         <div class="rp-section">
-          <h3 class="panel-section-title">基本情報</h3>
-          <pre class="rp-basic">${escapeHtml(r.basic_markdown)}</pre>
-          <div class="field-hint">業務名・発注者などは、左の一覧の下のBasic Info...(歯車のアイコン)で入れます。</div>
+          <div class="rp-section-head">
+            <h3 class="panel-section-title">Basic Info <span class="field-hint">基本情報</span>
+              <button type="button" class="btn btn-icon rp-title-btn" id="rp_profile" ${iconOnlyAttrs("Edit Basic Info...: 業務名・発注者など、この作品の報告書すべてで使う固定項目を入れます")}>${iconSvg("setting")}</button></h3>
+          </div>
+          <table class="rp-basic">${r.basic
+            .map((b) => `<tr><th>${escapeHtml(b.label)}</th><td>${escapeHtml(b.value) || `<span class="field-hint">-</span>`}</td></tr>`)
+            .join("")}</table>
+${draft ? "" : `<div class="field-hint">発行済みの報告書は、発行したときの基本情報のままです。</div>`}
         </div>
         ${sections}
         <div class="rp-section">
-          <h3 class="panel-section-title">行政側への確認・協議事項</h3>
+          <h3 class="panel-section-title">Consultation Items <span class="field-hint">行政側への確認・協議事項</span></h3>
           <textarea rows="4" id="rp_consultation" ${lock} placeholder="1行に1項目。無ければこの章は報告書から省きます">${escapeHtml(r.consultation.join("\n"))}</textarea>
         </div>
         <div class="panel-actions panel-actions--sticky rp-actions">
@@ -234,6 +263,7 @@ customElements.define(
           ${this.busy ? `<span class="rc-busy">${escapeHtml(this.busy)}</span>` : ""}
         </div>`;
       detail.querySelectorAll("[data-rp]").forEach((b) => b.addEventListener("click", () => this.action(b.dataset.rp)));
+      detail.querySelector("#rp_profile").addEventListener("click", () => this.editProfile());
     }
 
     collect() {
@@ -339,7 +369,7 @@ customElements.define(
       const entry = (e) => `
         <div class="rp-section rp-log" data-entry="${escapeAttr(e.id)}">
           <div class="rp-section-head"><b>${escapeHtml(e.created_at.slice(0, 10))}</b>
-            <span class="field-hint">${e.source === "reconcile" ? "遡り修正" : "手で記録"}</span></div>
+            <span class="field-hint">${e.source === "reconcile" ? "Reconcile(遡り修正)" : "Manual(手で記録)"}</span></div>
           <div class="field"><label>Title</label><input type="text" data-f="title" value="${escapeAttr(e.title)}"></div>
           <div class="field"><label>Intent(なぜ変えたか)</label><textarea rows="2" data-f="intent">${escapeHtml(e.intent)}</textarea></div>
           <div class="field"><label>Scenes(1行に1項目)</label><textarea rows="2" data-f="scenes">${lines(e.scenes)}</textarea></div>

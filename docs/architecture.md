@@ -746,3 +746,9 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   - 章の文章を生成AIに書かせるのは、チェックした章だけを1回の送信でまとめて(Researcherの`write_report`。材料は事実のMarkdownだけ。
     `core/prompt/production_report.py`・`core/service/process/genai/report_writer.py`)。文体の既定は「である調」(ResearcherのAgentsタブで変えられる)。
   - 画面は`static/report_editor_panel.js`(`<report-editor-panel>`の中に`<production-report-view>`)。ボタンを押した時点の入力を先に取ってから描き直す(描き直すと入力が消えるため)。
+    **画面の基本情報はMarkdownの文字列でなく項目と内容の表で出す**(2026-12-12ユーザー指摘「Markdownだと見にくい」。APIの`basic`=`[{label, value}]`。
+    行は出力と同じ`production_report_writer.basic_rows`。Markdownは出力の形であって、画面の表示には使わない)。
+    基本情報の固定項目の編集は、Basic Infoの見出しの横の歯車(2026-12-12ユーザー指摘。一覧の下より分かりやすい)。
+    **表記は他の画面と同じく英語**(見出し・項目名・ボタン・状態。Report N・Draft/Finalized・Draft with AI等。2026-12-12ユーザー指摘)。
+    報告書の中身(基本情報の表の行・事実・章の文章・出力)は日本語のまま。段階・章の英語名は画面の対応表(`RP_STAGE_LABELS`・
+    `RP_SECTION_LABELS`)に持ち、報告書に載る日本語の名前は説明として横に添える。
