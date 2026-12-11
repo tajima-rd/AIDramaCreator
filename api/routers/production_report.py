@@ -12,8 +12,6 @@ from fastapi.responses import Response
 
 from api.routers._http import _bad_request, _not_found
 from api.yaml_io import parse_yaml_body, yaml_response
-from core.genai.rate_limit import RateLimitError
-from core.project.project import ProjectNotFoundError
 from core.schema import (
     ProductionReportActionRequest,
     ProductionReportCreateRequest,
@@ -21,6 +19,7 @@ from core.schema import (
     ProductionReportUpdateRequest,
     ReportProfileUpdateRequest,
 )
+from core.service.api import ProjectNotFoundError, RateLimitError
 from core.service.api import production_report as report_api
 
 router = APIRouter()

@@ -5,9 +5,8 @@ llama.cppは埋め込みを有効にして(--embeddings)起動したサーバー
 保存前の設定を試せるよう、プロジェクトに保存された設定ではなく渡された設定を使う。
 """
 
-import dataclasses
+import copy
 import time
-from dataclasses import dataclass
 from typing import Optional
 
 from core.project.project import EmbeddingSetting, Project
@@ -17,19 +16,21 @@ from .generator_builder import build_embedding_generator
 TEST_TEXT = "embedding connection test"
 
 
-@dataclass
 class EmbeddingConnectionTestOutcome:
-    ok: bool
-    message: str
-    dimensions: Optional[int]  # 返ったベクトルの長さ
-    elapsed_seconds: float
+    def __init__(self, ok: bool, message: str, dimensions: Optional[int], elapsed_seconds: float):
+        self.ok: bool = ok
+        self.message: str = message
+        self.dimensions: Optional[int] = dimensions  # 返ったベクトルの長さ
+        self.elapsed_seconds: float = elapsed_seconds
 
 
 def check_embedding_connection(project: Project, setting: EmbeddingSetting) -> EmbeddingConnectionTestOutcome:
     """settingで生成器を作って短い文章を埋め込ませる。失敗しても例外にせず、理由を返す。"""
     start = time.perf_counter()
     try:
-        generator = build_embedding_generator(dataclasses.replace(project, embedding=setting))
+        trial = copy.copy(project)  # 確かめる設定だけを差し替えた写し(元のプロジェクトは変えない)
+        trial.embedding = setting
+        generator = build_embedding_generator(trial)
         vectors = generator.embed([TEST_TEXT], "query")
         if not vectors or not vectors[0]:
             raise ValueError("空の埋め込みが返されました。")

@@ -16,9 +16,8 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 from core.genai.prompt import BulletInstruction, ForbiddenRule, MandatoryRule, Prompt, Section
-from core.infra.io.model_definition_reader import ModelDefinition
 from core.model.agent.base_agent import BaseAgent
-from core.model.drama import Dramaturgy
+from core.model.drama import Character, CharacterGroup, Dramaturgy, Relationship
 from core.prompt.agent_instruction import agent_task_sections
 from core.prompt.ai_build.common import COMMON_RULES, BuildMode, EvidenceItem
 from core.prompt.character_import import CharacteristicSketch, proposal_text
@@ -164,15 +163,23 @@ def world_prompt(agent: Optional[BaseAgent], task_code: str, mode: BuildMode) ->
     )
 
 
-def world_context(model: ModelDefinition, dramaturgy: Dramaturgy) -> str:
-    """生成AIに渡す今の内容(企画書・この作品の登場人物・プロジェクトの人物・まとまり・人物関係)。"""
+def world_context(
+    dramaturgy: Dramaturgy,
+    characters: list[Character],
+    character_groups: list[CharacterGroup],
+    relationships: list[Relationship],
+) -> str:
+    """
+    生成AIに渡す今の内容(企画書・この作品の登場人物・プロジェクトの人物・まとまり・人物関係)。
+    人物・まとまり・人物関係はプロジェクトのもの(作品モデル全体から使う側が渡す。promptはinfraに依存しない)。
+    """
     lines = [proposal_text(dramaturgy.proposal)]
     names = [c.name for c in dramaturgy.characters]
     lines += ["", "# この作品の登場人物", ", ".join(names) if names else "(まだいない)"]
     lines += ["", "# プロジェクトの人物"]
     # 人物設定の見出し(#・##)を、この節の下の深さ(###・####)にする
     lines += [
-        ("##" + character_profile(c)).replace("\n## ", "\n#### ") for c in model.characters
+        ("##" + character_profile(c)).replace("\n## ", "\n#### ") for c in characters
     ] or ["(まだいない)"]
     lines += ["", "# 人物のまとまり"]
     lines += [
@@ -180,7 +187,7 @@ def world_context(model: ModelDefinition, dramaturgy: Dramaturgy) -> str:
         + (f"({g.kind})" if g.kind else "")
         + f": {', '.join(m.name for m in g.members) or '(メンバーなし)'}"
         + (f" — {g.description}" if g.description else "")
-        for g in model.character_groups
+        for g in character_groups
     ] or ["(まだない)"]
     lines += ["", "# 人物関係"]
     lines += [
@@ -194,6 +201,6 @@ def world_context(model: ModelDefinition, dramaturgy: Dramaturgy) -> str:
             )
             if value
         )
-        for r in model.relationships
+        for r in relationships
     ] or ["(まだない)"]
     return "\n".join(lines)

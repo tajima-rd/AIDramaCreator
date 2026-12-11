@@ -4,9 +4,8 @@
 保存前の設定を試せるよう、プロジェクトに保存された設定ではなく渡された設定を使う。
 """
 
-import dataclasses
+import copy
 import time
-from dataclasses import dataclass
 from typing import Optional
 
 from core.project.project import LlmSetting, Project
@@ -17,12 +16,12 @@ from .llm_role import LlmRole
 TEST_PROMPT = "Reply with the single word: OK"
 
 
-@dataclass
 class LlmConnectionTestOutcome:
-    ok: bool
-    message: str
-    response_text: Optional[str]
-    elapsed_seconds: float
+    def __init__(self, ok: bool, message: str, response_text: Optional[str], elapsed_seconds: float):
+        self.ok: bool = ok
+        self.message: str = message
+        self.response_text: Optional[str] = response_text
+        self.elapsed_seconds: float = elapsed_seconds
 
 
 def check_llm_connection(project: Project, setting: LlmSetting) -> LlmConnectionTestOutcome:
@@ -30,7 +29,9 @@ def check_llm_connection(project: Project, setting: LlmSetting) -> LlmConnection
     作品作り・作業補助のどちらの設定も同じ方法で試す(役割は生成器の作り方に関わらない)。"""
     start = time.perf_counter()
     try:
-        generator = build_text_generator(dataclasses.replace(project, creative_llm=setting), LlmRole.CREATIVE)
+        trial = copy.copy(project)  # 確かめる設定だけを差し替えた写し(元のプロジェクトは変えない)
+        trial.creative_llm = setting
+        generator = build_text_generator(trial, LlmRole.CREATIVE)
         text = generator.generate(TEST_PROMPT)
     except Exception as exc:  # 接続・認証・モデル名の誤り等、原因を問わず利用者に見せる
         return LlmConnectionTestOutcome(

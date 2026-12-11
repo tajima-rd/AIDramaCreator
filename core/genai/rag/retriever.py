@@ -8,17 +8,17 @@
 """
 
 import abc
-from dataclasses import dataclass, field
+from typing import Optional
 
 from .chunk import Chunk
 
 
-@dataclass(frozen=True)
 class SearchHit:
-    chunk: Chunk
-    score: float
-    # 検索の方式ごとの順位(1始まり)。統合した検索で、どの方式で見つかったかを示す
-    ranks: dict[str, int] = field(default_factory=dict)
+    def __init__(self, chunk: Chunk, score: float, ranks: Optional[dict[str, int]] = None):
+        self.chunk: Chunk = chunk
+        self.score: float = score
+        # 検索の方式ごとの順位(1始まり)。統合した検索で、どの方式で見つかったかを示す
+        self.ranks: dict[str, int] = dict(ranks or {})
 
 
 class Retriever(abc.ABC):

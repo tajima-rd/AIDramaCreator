@@ -16,4 +16,24 @@ docs/architecture.md 1.1節参照。
 - dataset: Dataset(参考資料等)の一覧・追加・取得・メタデータ・削除
 - drama_model: 作品モデルの正本と版(読むだけ)
 - drama_draft: 作品モデルの下書き(作成・中身・履歴・取り込み・Apply・直接編集・Undo・確定・破棄)
+- ほかのリソースはCLAUDE.mdの構成表
+
+公開APIが投げる例外の型は、ここからインターフェース(api/)に渡す。インターフェースは例外を区別するためだけに
+下の層(core.project・core.infra・core.genai)をimportしない(docs/architecture.md 1.1節の依存方向)。
 """
+
+from core.genai.rate_limit import LIMIT_LABELS, RateLimitError
+from core.infra.store.drama_version_store import DraftNotFoundError, VersionNotFoundError
+from core.project.dataset import DatasetMetadataNotFoundError, DatasetNotFoundError
+from core.project.project import ProjectConflictError, ProjectNotFoundError
+
+__all__ = [
+    "LIMIT_LABELS",
+    "DatasetMetadataNotFoundError",
+    "DatasetNotFoundError",
+    "DraftNotFoundError",
+    "ProjectConflictError",
+    "ProjectNotFoundError",
+    "RateLimitError",
+    "VersionNotFoundError",
+]

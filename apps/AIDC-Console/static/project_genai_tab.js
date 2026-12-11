@@ -172,7 +172,7 @@ class ProjectGenaiTab {
       const clientSelect = `
         <div class="field">
           <label for="pf_${kind}_client">Provider</label>
-          ${selectHtml(`pf_${kind}_client`, names, f.client, (n) => (n === PREFERENCE_NO_CLIENT ? "(使わない)" : n))}
+          ${selectHtml(`pf_${kind}_client`, names, f.client, (n) => (n === PREFERENCE_NO_CLIENT ? "(Not Used)" : n))}
           <div class="field-error" id="err_pf_${kind}_client"></div>
         </div>`;
       const client = this.clientInfo(kind, f.client);
@@ -276,15 +276,15 @@ class ProjectGenaiTab {
         const list = [...a.models];
         if (f.model && !list.includes(f.model)) list.unshift(f.model);
         const options = [
-          ...(f.model ? [] : [`<option value="" selected>(選んでください)</option>`]),
+          ...(f.model ? [] : [`<option value="" selected>(Select)</option>`]),
           ...list.map(
             (m) =>
-              `<option value="${escapeAttr(m)}" ${m === f.model ? "selected" : ""}>${escapeHtml(m)}${a.models.includes(m) ? "" : "(一覧に無い)"}</option>`
+              `<option value="${escapeAttr(m)}" ${m === f.model ? "selected" : ""}>${escapeHtml(m)}${a.models.includes(m) ? "" : " (not in list)"}</option>`
           ),
-          `<option value="${PREFERENCE_MANUAL_MODEL}">手入力…</option>`,
+          `<option value="${PREFERENCE_MANUAL_MODEL}">Enter Manually...</option>`,
         ].join("");
         control = `<select id="pf_${kind}_model">${options}</select>`;
-        hint = `提供元で使えるモデル(${a.models.length}件)。一覧に無い名前は「手入力…」で入れます。`;
+        hint = `提供元で使えるモデル(${a.models.length}件)。一覧に無い名前は「Enter Manually...」で入れます。`;
       } else {
         control = `<input type="text" id="pf_${kind}_model" value="${escapeAttr(f.model)}" placeholder="モデル名">`;
         if (a.modelsState === "loading") hint = "モデルの一覧を取得しています…";

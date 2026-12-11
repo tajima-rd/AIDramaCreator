@@ -27,8 +27,8 @@
 | `genai/` | (独立) | 生成AIの汎用ライブラリ(2節) |
 | `gis/` | (独立) | 地理情報(GIS)の汎用ライブラリ(2.2節) |
 | `infra/io/`・`infra/store/` | B | 外部とやり取りする形式との変換(モデル定義YAML)・内部状態の永続化(`*_store`) |
-| `service/process/` | B | 内部の処理。`production/`=制作の流れの各工程(`dialogue_generator`・`scene_generator`・`sound_generator`)、`edit/`=プロジェクト・設定・Datasetの手順、`genai/`=生成AIを使う処理 |
-| `service/api/` | C | 公開API(`project`・`preference`・`dataset`・`drama_model`・`drama_draft`) |
+| `service/process/` | B | 内部の処理。`production/`=制作の流れの各工程(`dialogue_generator`・`scene_generator`・`sound_generator`、Recordingタブの`scene_recorder`)、`edit/`=プロジェクト・設定・Datasetの手順、`genai/`=生成AIを使う処理 |
+| `service/api/` | C | 公開API。リソースの一覧はCLAUDE.mdの構成表(`project`・`drama_draft`・`ai_build`・`production_report`等) |
 | `schema/` | C | 契約(pydantic)。`api/`=公開APIのDTO、`formats/`=ディスクに残るファイル形式 |
 | `api/`(core外) | C | インターフェース: HTTP |
 
@@ -38,7 +38,11 @@
   `schema`は契約・ファイル形式の型として各層から参照される。
 - A(`model`・`project`)は`infra`・`service`・`schema`・`genai`をimportしない。`infra`は`service`を、
   `service/process`は`service/api`をimportしない。
-- `prompt`は`genai.prompt`(プロンプトの部品)と`model`だけを使う。
+- **インターフェース(`api/`)は`core.service.api`と`core.schema`だけを使う**(2026-12-12)。公開APIが投げる例外の型(`ProjectNotFoundError`・
+  `DraftNotFoundError`・`RateLimitError`等)は`core/service/api/__init__.py`から、録音の`MEDIA_TYPE`は`service/api/recording`から受け取る。
+- `prompt`は`genai.prompt`(プロンプトの部品)と`model`だけを使う。プロジェクトの作品モデル全体(`infra`の`ModelDefinition`)は受け取らず、
+  使う一覧(人物・まとまり・人物関係等)を呼ぶ側から引数で受け取る。`genai`の型(声の一覧の`VoiceInfo`等)は、使う属性だけを書いた
+  `Protocol`で受ける(`ai_build/casting.py`の`VoiceFacts`。2026-12-12)。
 - `genai`はパッケージの外を一切importしない。生成AIを呼ぶのは`service/process`。
 - `gis`もパッケージの外を一切importしない。使うのは`infra`・`service`(`model`は使わない。形はWKTの文字列で持つ)。
 
@@ -124,8 +128,9 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
 
 - 作られる作品は`core/model/drama/`、作品作りに参加するエージェントは`core/model/agent/`に定義する(2026-09-30ユーザー決定)。
   中のクラスの構成は2026-10-01にユーザーが承認した([model_design.md](model_design.md)。**暫定**と書いた箇所は暫定のまま)。
-- **モデルの設計などは素のクラスで書くことを優先する**(2026-09-30ユーザー。QIDMの`core/model`と同じ)。`dataclass`は禁止では
-  ないが、ユーザーが基本的に好まないため、必要なときだけ許可を得て使う。モデルに`dataclass`が合わない理由は、`__eq__`が値の比較に
+- **クラスは素のクラスで書き、`dataclass`は使わない**(2026-09-30ユーザー。2026-12-12に、QIDMから持ち込んだもの(独立したライブラリの
+  `core/genai`も含む)をすべて素のクラスにした)。明示的な`__init__`と型付きの属性で書き、値として比べる必要があるもの(生成AIの設定・
+  メッセージ・資料の断片等)だけ`__eq__`(必要なら`__hash__`)を明示的に書く。モデルに`dataclass`が合わない理由は、`__eq__`が値の比較に
   なって識別子で同一性が決まるエンティティと食い違うことと、属性が外から書き換えられて不変条件をメソッドで守らせにくいこと。pydanticにも
   しない(pydanticは`core/schema/`の契約・ファイル形式の役割)。各エンティティは`__init__`で`self.id = new_id()`を振る。
 - **`core/model/`には純粋なモデルだけを置く**(2026-09-30ユーザー決定)。API・生成AI・ファイル・DBに関わるもの(ファイルのパス・
@@ -225,6 +230,11 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   - Import / Export=読み戻せる形式(プロジェクト・YAML・CSV・地図)。Download=出力するだけの形式(PDF・Markdown)。
   - 生成AIの動詞はDraft・Propose・Check・Translate。「with AI」はつけない(アイコンで示す)。
   - Record=音声の収録だけに使う。変更の記録への登録はAdd to Change Log。Direction=演出だけに使う(移動の向きはSite Flow)。
+    Site Flowの向きの欄はFlow、地図の矢印の層はFlow Arrows(2026-12-12。以前はDirectionと書いていた)。
+  - 見出し・項目名・状態・選択肢のラベル(空の選択肢の(Not Set)・(None)等、一覧の(No Name)・(Untitled)等の仮の名前も)も英語にする。
+    日本語の説明は見出しの横の`.field-hint`か「Label(日本語)」で添える(2026-12-12ユーザー決定)。日本語のまま残すのは、説明・入力欄の例・
+    通知・確認の文と、作品・報告書の中身。地図の背景はGSI Tiles(帰属表示の「地理院タイル」はそのまま)。
+    言語の名前は英語の名前とその言語での名前(例: Japanese · 日本語 (ja)。`languages.yaml`の`label`=英語の名前)。
   - 末尾の「...」は、押した後にさらに入力や選択が必要なもの。
 - **アイコン**(2026-12-11ユーザー決定・実装): 無料・オープンソースのLucide(ISC License)のSVGを使う(PNGにしない。拡大しても粗くならず、
   色を`currentColor`で文字に合わせられるため)。
@@ -269,7 +279,7 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
 - 幕数は、Actsタブでの幕の追加・削除で決める(Propertiesに数の欄は置かない)。
 - タブ: Properties・Proposal(企画書)・Agents(エージェント)・Locations・Acts・Scenes・Recording。Agentsタブは作品のエージェントの文面を書き換える。
   - **言語はプルダウンで選ぶ**(2026-10-06ユーザー決定・実装): Input Language・Output Language(とNew Dramaturgyの同じ欄)は、システム既定の
-    言語の一覧(`core/default/languages.yaml`。BCP 47のコード・その言語での名前・日本語の名前。日本語・英語・中国語(簡体字・繁体字)・韓国語・
+    言語の一覧(`core/default/languages.yaml`。BCP 47のコード・その言語での名前・英語の名前。日本語・英語・中国語(簡体字・繁体字)・韓国語・
     フランス語・スペイン語等18)から選ぶ。API: `GET /languages`。一覧に無い今の値も選択肢に残す。
   - **訳文は言語ごとにいくつでも持つ**(2026-10-06ユーザー決定): 観光地向けに少なくとも日本語・英語・中国語・韓国語、多くはフランス語・
     スペイン語も要る。Output Languageは**既定の音声の言語**(AI EditorのCastingで声を選ぶ言語、ScenesタブのTranslationの最初の言語)で、作品の
@@ -450,7 +460,7 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   - **左の列の一覧は、それぞれの一覧の中でスクロールする**(列全体ではスクロールしない。シーン・移動が多いと「シーンの無い場所」がはるか下に
     なるため)。「シーンの順」と「シーンの無い場所」の高さは、間の上下の境目のドラッグで分ける(`attachSplitter`の`axis = "y"`。
     `--lm-scenes-height`は一覧の欄全体に対する割合)。描き直してもスクロールの位置を保ち、選んだ行が見えなければ見える所まで送る。
-  - Locationsは2つに分ける。**「シーンの順」= すべてのシーン**(幕・シーンの順。場所の無いシーンも「(場所なし)」としてその位置に出す。
+  - Locationsは2つに分ける。**「シーンの順」= すべてのシーン**(幕・シーンの順。場所の無いシーンも「(No Location)」としてその位置に出す。
     1つの場所を複数のシーンが使えばそれぞれの行に出る)と、**「シーンの無い場所」**(取り込んだ順)。
     挿入でできた空のシーンと、シーンの無い場所の両方があることを前提にする。**シーンの無い場所は地図で灰色の点線**に描き分ける。
   - 場所をシーンに付ける: **一括**(Make Scenes。シーンの無い場所すべてを、移動を辿った順に選んだ幕の末尾へ新しいシーンとして足す。
@@ -502,11 +512,11 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
 - **一覧(左の`.panel-master`)は一覧の中だけでスクロールし、追加等のボタンは一覧の下の行に固定で置く**(2026-12-11ユーザー指示。
   Scenesタブの方式。一覧の末尾に置くと、項目が増えたときにスクロールの奥に隠れる)。`app.js`の`masterWithBar`で組み立てる。
   Dramaturgy EditorのCasts(人物を選んでAdd Cast。末尾にOpen Editor)・Locations(幕を選んでMake Scenes)・Acts(Add Act)・Scenes、Report Editor(段階を選んで
-  New Report、Basic Info...)、Character EditorのCharacters(Add Character・Import from Proposal...)・Groups・Relationships(AI Editorの同じ工程も)、
+  New Report)、Character EditorのCharacters(Add Character・Import from Proposal...)・Groups・Relationships(AI Editorの同じ工程も)、
   ProjectパネルのDataset(Add Dataset)。ボタンの無い一覧(Agents)はそのまま。AI Editorの右側のように狭くて一覧を詳細の上に重ねるときは、
   下の行の分だけ一覧の高さの上限を足す(30%→40%)。作品全体に効く操作(地図の取り込み・CSV等)は、一覧の上の行に置く。
-  - **アイコンだけのボタン**(2026-12-11ユーザー決定・実装): 一覧の下の狭い行のAdd Act・Add Scene・Move Up・Move Down・Add Cast・New Report・
-    Basic Info...、入力欄の隣のDetect(API URL)・Reload(Model)、Location EditorのヘッダーのShow Tree / Hide Tree・ツールバーのImport KML / GeoPackage...・Fit Allはアイコンだけにし、
+  - **アイコンだけのボタン**(2026-12-11ユーザー決定・実装): 一覧の下の狭い行のAdd Act・Add Scene・Move Up・Move Down・Add Cast・New Report、
+    見出しの横のEdit Basic Info...(Report Editor)、入力欄の隣のDetect(API URL)・Reload(Model)、Location EditorのヘッダーのShow Tree / Hide Tree・ツールバーのImport KML / GeoPackage...・Fit Allはアイコンだけにし、
     `iconOnlyAttrs`で「名前: 説明」をtitleとaria-labelに入れる。選ぶ欄と並ぶアイコンのボタンは伸ばさない(`.panel-master-bar select ~ .btn-icon`)。
     **文字を残すもの**: Save・Delete・Stop・Save Version・Finalize等の大事な・取り消しにくい操作、フォームの中の追加(Add Line・Add Feature等。
     同じ画面に＋が並び区別しにくい)、Reload Facts・Reload Columns(同じ行に意味の違う操作が並ぶ)、Make Scenes(場所からまとめて作る。Add Sceneと区別する)。
@@ -749,6 +759,6 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
     **画面の基本情報はMarkdownの文字列でなく項目と内容の表で出す**(2026-12-12ユーザー指摘「Markdownだと見にくい」。APIの`basic`=`[{label, value}]`。
     行は出力と同じ`production_report_writer.basic_rows`。Markdownは出力の形であって、画面の表示には使わない)。
     基本情報の固定項目の編集は、Basic Infoの見出しの横の歯車(2026-12-12ユーザー指摘。一覧の下より分かりやすい)。
-    **表記は他の画面と同じく英語**(見出し・項目名・ボタン・状態。Report N・Draft/Finalized・Draft with AI等。2026-12-12ユーザー指摘)。
+    **表記は他の画面と同じく英語**(見出し・項目名・ボタン・状態。Report N・Draft/Finalized等。章を生成AIに書かせるチェックは、生成AIのアイコン+Draft。2026-12-12ユーザー指摘)。
     報告書の中身(基本情報の表の行・事実・章の文章・出力)は日本語のまま。段階・章の英語名は画面の対応表(`RP_STAGE_LABELS`・
     `RP_SECTION_LABELS`)に持ち、報告書に載る日本語の名前は説明として横に添える。

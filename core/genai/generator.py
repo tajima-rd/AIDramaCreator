@@ -15,7 +15,6 @@
 
 import abc
 import mimetypes
-from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import Literal, Optional, TypeVar, Union
@@ -44,12 +43,20 @@ class ThinkingLevel(Enum):
     HIGH = "HIGH"
 
 
-@dataclass(frozen=True)
 class Attachment:
-    """メッセージに添付するファイル(論文のPDF・画像等)。"""
+    """メッセージに添付するファイル(論文のPDF・画像等)。値として比べる(同じ中身・種類なら等しい)。"""
 
-    data: bytes
-    mime_type: str
+    def __init__(self, data: bytes, mime_type: str):
+        self.data: bytes = data
+        self.mime_type: str = mime_type
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Attachment):
+            return NotImplemented
+        return (self.data, self.mime_type) == (other.data, other.mime_type)
+
+    def __hash__(self) -> int:
+        return hash((self.data, self.mime_type))
 
     @classmethod
     def from_file(cls, path: Union[str, Path], mime_type: Optional[str] = None) -> "Attachment":
@@ -60,42 +67,78 @@ class Attachment:
         return cls(data=path.read_bytes(), mime_type=mime_type)
 
 
-@dataclass
 class Message:
-    """会話の1メッセージ。roleはuser(利用者)かassistant(生成AI)。"""
+    """会話の1メッセージ。roleはuser(利用者)かassistant(生成AI)。値として比べる。"""
 
-    role: Literal["user", "assistant"]
-    text: str
-    attachments: list[Attachment] = field(default_factory=list)
+    def __init__(self, role: Literal["user", "assistant"], text: str, attachments: Optional[list[Attachment]] = None):
+        self.role: Literal["user", "assistant"] = role
+        self.text: str = text
+        self.attachments: list[Attachment] = list(attachments or [])
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Message):
+            return NotImplemented
+        return (self.role, self.text, self.attachments) == (other.role, other.text, other.attachments)
+
+    __hash__ = None  # 中身(添付)が変わり得るので、辞書のキーにしない
+
+    def __repr__(self) -> str:
+        return f"Message(role={self.role!r}, text={self.text!r}, attachments={len(self.attachments)})"
 
 
-@dataclass(frozen=True)
 class TextConfig:
-    """文章生成の設定。Noneの項目は提供元の既定に任せる。"""
+    """文章生成の設定。Noneの項目は提供元の既定に任せる。値として比べる。"""
 
-    temperature: Optional[float] = 0.7
-    top_p: Optional[float] = 0.95
-    top_k: Optional[int] = None
-    max_output_tokens: Optional[int] = None
-    thinking_level: Optional[ThinkingLevel] = None
-    # 本文中のURLの中身を生成AIに読ませる(提供元が対応している場合)
-    use_url_context: bool = False
+    def __init__(
+        self,
+        temperature: Optional[float] = 0.7,
+        top_p: Optional[float] = 0.95,
+        top_k: Optional[int] = None,
+        max_output_tokens: Optional[int] = None,
+        thinking_level: Optional[ThinkingLevel] = None,
+        use_url_context: bool = False,
+    ):
+        self.temperature: Optional[float] = temperature
+        self.top_p: Optional[float] = top_p
+        self.top_k: Optional[int] = top_k
+        self.max_output_tokens: Optional[int] = max_output_tokens
+        self.thinking_level: Optional[ThinkingLevel] = thinking_level
+        # 本文中のURLの中身を生成AIに読ませる(提供元が対応している場合)
+        self.use_url_context: bool = use_url_context
+
+    def _values(self) -> tuple:
+        return (self.temperature, self.top_p, self.top_k, self.max_output_tokens, self.thinking_level, self.use_url_context)
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, TextConfig):
+            return NotImplemented
+        return self._values() == other._values()
+
+    def __hash__(self) -> int:
+        return hash(self._values())
 
 
-@dataclass(frozen=True)
 class SpeechConfig:
-    """音声合成の設定。"""
+    """音声合成の設定。値として比べる。"""
 
-    temperature: Optional[float] = 1.0
+    def __init__(self, temperature: Optional[float] = 1.0):
+        self.temperature: Optional[float] = temperature
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, SpeechConfig):
+            return NotImplemented
+        return self.temperature == other.temperature
+
+    def __hash__(self) -> int:
+        return hash(self.temperature)
 
 
 # 埋め込む文章の役割。検索される側(資料の断片)か、検索する側(問い)か
 EmbeddingPurpose = Literal["document", "query"]
 
 
-@dataclass(frozen=True)
 class EmbeddingConfig:
-    """埋め込みの設定。
+    """埋め込みの設定。値として比べる。
 
     dimensionsは出力するベクトルの長さ(提供元が対応していれば。Noneならモデルの既定)。
     document_prefix/query_prefixは、役割を文章の先頭の決まった文字列で区別するモデル
@@ -103,12 +146,24 @@ class EmbeddingConfig:
     (GeminiのtaskType)では空のままでよい。
     """
 
-    dimensions: Optional[int] = None
-    document_prefix: str = ""
-    query_prefix: str = ""
+    def __init__(self, dimensions: Optional[int] = None, document_prefix: str = "", query_prefix: str = ""):
+        self.dimensions: Optional[int] = dimensions
+        self.document_prefix: str = document_prefix
+        self.query_prefix: str = query_prefix
+
+    def _values(self) -> tuple:
+        return (self.dimensions, self.document_prefix, self.query_prefix)
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, EmbeddingConfig):
+            return NotImplemented
+        return self._values() == other._values()
+
+    def __hash__(self) -> int:
+        return hash(self._values())
 
 
-PromptInput = str | Prompt | list[Message]
+PromptInput = Union[str, Prompt, list[Message]]
 
 
 def to_messages(prompt: PromptInput, attachments: Optional[list[Attachment]] = None) -> list[Message]:

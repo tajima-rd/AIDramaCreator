@@ -19,7 +19,6 @@ import copy
 import os
 import re
 import sys
-from dataclasses import dataclass
 
 import yaml
 
@@ -43,14 +42,14 @@ class HandoffError(Exception):
     pass
 
 
-@dataclass
 class Unit:
     """1つのあらすじと、そこから作る台詞・原稿・音声。"""
 
-    plot_file: str
-    script_file: str
-    scene_id: str
-    source: SceneUnit  # モデル定義YAMLのシーン
+    def __init__(self, plot_file: str, script_file: str, scene_id: str, source: SceneUnit):
+        self.plot_file: str = plot_file
+        self.script_file: str = script_file
+        self.scene_id: str = scene_id
+        self.source: SceneUnit = source  # モデル定義YAMLのシーン
 
 
 def open_project(root_dir: str, with_generators: bool):

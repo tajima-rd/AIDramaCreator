@@ -14,7 +14,6 @@
 
 import hashlib
 import json
-from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Optional, Union
 
@@ -39,15 +38,23 @@ def normalized(vectors: Union[list[list[float]], np.ndarray]) -> np.ndarray:
     return array / np.where(norms == 0, 1, norms)
 
 
-@dataclass
 class ChunkIndex:
-    source: str
-    chunks: list[Chunk]
-    source_hash: str = ""
-    embedding_model: Optional[str] = None
-    vectors: Optional[np.ndarray] = field(default=None, repr=False)  # (断片の数, 次元)、各行の長さは1
+    def __init__(
+        self,
+        source: str,
+        chunks: list[Chunk],
+        source_hash: str = "",
+        embedding_model: Optional[str] = None,
+        vectors: Optional[np.ndarray] = None,
+    ):
+        self.source: str = source
+        self.chunks: list[Chunk] = chunks
+        self.source_hash: str = source_hash
+        self.embedding_model: Optional[str] = embedding_model
+        self.vectors: Optional[np.ndarray] = vectors  # (断片の数, 次元)、各行の長さは1
+        self._check()
 
-    def __post_init__(self) -> None:
+    def _check(self) -> None:
         if (self.vectors is None) != (self.embedding_model is None):
             raise ValueError("埋め込みのベクトルとモデル名は、両方あるか両方無いかのどちらかです。")
         if self.vectors is not None and len(self.vectors) != len(self.chunks):
@@ -65,7 +72,7 @@ class ChunkIndex:
         """断片を埋め込んだ索引を返す(自身は変えない)。"""
         vectors = embedder.embed([c.text for c in self.chunks], "document") if self.chunks else []
         array = normalized(vectors) if self.chunks else np.zeros((0, 0), dtype=np.float32)
-        return replace(self, embedding_model=embedder.model_name, vectors=array)
+        return ChunkIndex(self.source, self.chunks, self.source_hash, embedder.model_name, array)
 
     def save(self, path: Union[str, Path]) -> None:
         meta = {

@@ -663,6 +663,8 @@ input[type=file]:disabled::file-selector-button { opacity: 0.5; cursor: default;
   margin: 4px 0 10px;
   border-bottom: 1px solid var(--divider);
 }
+/* 英語の見出しに添える日本語の説明(例: Basic Info 基本情報) */
+.panel-section-title .field-hint { font-weight: normal; margin-left: 4px; }
 .panel-subsection-title {
   font-size: var(--fs-sm);
   font-weight: 600;
@@ -1009,7 +1011,7 @@ production-report-view { display: flex; flex-direction: column; flex: 1 1 0; min
 .rp-section { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
 .rp-section-head { display: flex; align-items: baseline; gap: 12px; }
 .rp-section-head .panel-section-title { flex: 1 1 auto; }
-.rp-section-head .panel-section-title .field-hint, .rp-head h2 .field-hint { font-weight: normal; margin-left: 4px; }
+.rp-head h2 .field-hint { font-weight: normal; margin-left: 4px; }
 .rp-title-btn { margin-left: 6px; vertical-align: middle; padding: 2px 4px; }
 .rp-title-btn svg { width: 14px; height: 14px; }
 .rp-ai { font-size: var(--fs-sm); display: flex; align-items: center; gap: 4px; white-space: nowrap; }

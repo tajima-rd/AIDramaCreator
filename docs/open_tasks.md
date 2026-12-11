@@ -39,11 +39,13 @@
 - [x] エージェントの既定の2段(システム既定`core/default/agents/`・プロジェクトのユーザー既定)と、Agentsタブの既定の読み込み(2026-10-02)
 - [ ] システム既定の文面(役割・厳守事項・禁止事項・タスク)の見直し(暫定。ユーザー)
 - [ ] 作品があるプロジェクトへの取り込みで`key`が衝突する([known_issues.md](known_issues.md))
-- [ ] エージェントの情報からSystemを組み立てる`core/prompt`の共通の部品と、生成AIを呼ぶ処理(`service/process`)。制作の流れのプロンプトをそこへ移すか
-- [ ] SQLiteの残り: Datasetの台帳と作品の結び付け
+- [x] エージェントの情報からSystemを組み立てる`core/prompt`の共通の部品(`agent_instruction.py`)と、生成AIを呼ぶ処理(`service/process/genai`)
+- [ ] 制作の流れ(main.py)のプロンプトを、エージェントの情報から組み立てる形へ移すか
+- [ ] SQLiteの残り: Datasetの台帳と作品の結び付け(台帳の`drama_id`は地図の補助情報のDatasetで使っている。作品ごとのDatasetの一覧等は未実装)
 - [x] Web GUIの枠(`apps/AIDC-Console`: メニューバー・Tree・パネル、Project Overview・Data Viewer。2026-10-01)
 - [x] GUI: EditメニューとDramaturgy Editor(Properties・Acts)、Treeの作品の一覧(2026-10-01)
-- [ ] GUI: Dramaturgy Editorに人物・場所・シーン等のタブを足す。Treeに作品の中(Act→Scene等)を並べるか(ユーザーと相談)
+- [x] GUI: Dramaturgy Editorに人物・場所・シーン等のタブを足す(Casts・Locations・Scenes)
+- [ ] GUI: Treeに作品の中(Act→Scene等)を並べるか(ユーザーと相談)
 - [x] 文章生成の設定を作品作り用(`creative_llm`)と作業補助用(`assistive_llm`)に分ける(2026-10-02)
 - [x] GUI: 人物パネル(Characters・Groups・Relationships。プロジェクト全体)と企画書の登場人物の取り込み(2026-10-02)。[architecture.md](architecture.md) 9節
 - [ ] 企画書の取り込みの矛盾の理由の保存・再確認(仕組みは保留)

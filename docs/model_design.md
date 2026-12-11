@@ -148,7 +148,7 @@ UMLからの変更(2026-09-30ユーザー承認): `Profile`をなくし、`Chara
 
 ## モデルの組み立てと生成AIとの受け渡し(2026-09-30ユーザー決定。作品・agentとも実装済み)
 
-QIDMに準じる(`core/model/factory.py`・`core/schema/formats/domain_definition.py`・`core/infra/io/model_definition_*`)。
+QIDMに準じる(`core/model/drama/factory.py`・`core/model/agent/factory.py`・`core/schema/formats/dramaturgy_definition.py`・`core/infra/io/model_definition_*`)。
 
 - **Factoryは関数の集まり**(クラスの継承にしない): `core/model/drama/factory.py`・`core/model/agent/factory.py`に`build_*`を並べる。
   値からエンティティを組み立てて返すだけで、DB・ファイルに触れない。既存の識別子を保てる(QIDMの`_keeps_id`)。

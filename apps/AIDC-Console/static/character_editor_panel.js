@@ -25,13 +25,13 @@ const CE_NEW = "__new__";
 
 // 語尾の種類(core.model.drama.speech_style.SentenceEndingKind)と表示名
 const CE_ENDING_KINDS = [
-  ["normal", "通常"],
-  ["conjecture", "推測"],
-  ["question", "疑問"],
-  ["negation", "否定"],
-  ["command", "命令"],
-  ["request", "依頼"],
-  ["exclamation", "感嘆"],
+  ["normal", "Normal"],
+  ["conjecture", "Conjecture"],
+  ["question", "Question"],
+  ["negation", "Negation"],
+  ["command", "Command"],
+  ["request", "Request"],
+  ["exclamation", "Exclamation"],
 ];
 
 // 語尾の例の区切り(1つの入力欄に複数の例を書く)
@@ -87,6 +87,12 @@ customElements.define(
           return;
         }
         await this.reloadContent();
+        const character = characterKey ? this.characterByKey(characterKey) : null;
+        if (character) {
+          this.activeTab = "characters";
+          this.selectedCharacterId = character.id;
+          this.render();
+        }
       } catch (e) {
         showApiError(e);
       }
@@ -101,12 +107,6 @@ customElements.define(
       this.importResults = {};
       try {
         await this.reloadContent();
-        const character = characterKey ? this.characterByKey(characterKey) : null;
-        if (character) {
-          this.activeTab = "characters";
-          this.selectedCharacterId = character.id;
-          this.render();
-        }
       } catch (e) {
         showApiError(e);
       }
@@ -441,7 +441,7 @@ customElements.define(
       const biographiesHtml = form.biographies
         .map((b, i) => {
           const periodOptions = [
-            `<option value="" ${b.period ? "" : "selected"}>(時期を選ぶ)</option>`,
+            `<option value="" ${b.period ? "" : "selected"}>(Select Period)</option>`,
             ...nodes.map((n) => `<option value="${escapeAttr(n.key)}" ${n.key === b.period ? "selected" : ""}>${escapeHtml(this.nodeLabel(n.key))}</option>`),
           ].join("");
           const relationshipChecks = ownRelationships
@@ -727,7 +727,7 @@ customElements.define(
       const name = (pc.name || "").trim();
       const card = (status, message, actions) => `
         <div class="ci-card">
-          <div class="ci-head"><span class="ci-name">${escapeHtml(name || "(名前なし)")}</span><span class="dataset-badge">${escapeHtml(status)}</span></div>
+          <div class="ci-head"><span class="ci-name">${escapeHtml(name || "(No Name)")}</span><span class="dataset-badge">${escapeHtml(status)}</span></div>
           ${pc.description ? `<div class="ci-description">${escapeHtml(pc.description)}</div>` : ""}
           ${message}
           ${actions ? `<div class="panel-actions">${actions}</div>` : ""}
@@ -742,8 +742,8 @@ customElements.define(
         `<button type="button" class="btn ${primary ? "btn-primary" : ""}" data-import-action="${action}" data-name="${escapeAttr(name)}" ${busy ? "disabled" : ""}>${
           importIcons[action] ? iconLabel(importIcons[action], label) : label
         }</button>`;
-      if (!registered) return card("未登録", "", running ? "Generating..." : button("create", "Import", true));
-      const status = `登録済み${inWork ? "(この作品の登場人物)" : ""}`;
+      if (!registered) return card("Not Registered", "", running ? "Generating..." : button("create", "Import", true));
+      const status = `Registered${inWork ? " (in This Work)" : ""}`;
       const result = this.importResults[name];
       if (!result) return card(status, "", running ? "Checking..." : button("check", "Check", false));
       // Checkの結果: 矛盾があればキャンセル・統合・置き換え、無ければ同じ人物として作品に加えるか統合する
@@ -950,7 +950,7 @@ customElements.define(
 
     renderRelationshipsTab(body) {
       const characterOptions = [
-        `<option value="">(すべての人物)</option>`,
+        `<option value="">(All Characters)</option>`,
         ...this.characters().map(
           (c) => `<option value="${escapeAttr(c.key)}" ${c.key === this.relationshipFilter ? "selected" : ""}>${escapeHtml(c.name)}</option>`
         ),
@@ -1000,12 +1000,12 @@ customElements.define(
       const r = relationship || { source: { ref: this.relationshipFilter }, target: { ref: "" } };
       const characterSelect = (id, current) =>
         `<select id="${id}">${[
-          `<option value="" ${current ? "" : "selected"}>(選ぶ)</option>`,
+          `<option value="" ${current ? "" : "selected"}>(Select)</option>`,
           ...this.characters().map((c) => `<option value="${escapeAttr(c.key)}" ${c.key === current ? "selected" : ""}>${escapeHtml(c.name)}</option>`),
         ].join("")}</select>`;
       const period = r.period ? r.period.ref : "";
       const periodOptions = [
-        `<option value="" ${period ? "" : "selected"}>(時期を決めない)</option>`,
+        `<option value="" ${period ? "" : "selected"}>(No Period)</option>`,
         ...this.temporalNodes().map((n) => `<option value="${escapeAttr(n.key)}" ${n.key === period ? "selected" : ""}>${escapeHtml(this.nodeLabel(n.key))}</option>`),
       ].join("");
       const usages = relationship ? this.relationshipUsages(relationship) : [];

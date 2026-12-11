@@ -10,11 +10,10 @@ AI Editorの配役の工程(docs/architecture.md 9節・10節)。相談相手は
 (削除は利用者がDramaturgy EditorのCastsタブで行う)。人物の設定は変えさせない。
 """
 
-from typing import Optional
+from typing import Optional, Protocol
 
 from pydantic import BaseModel, Field
 
-from core.genai import VoiceInfo
 from core.genai.prompt import BulletInstruction, ForbiddenRule, MandatoryRule, Prompt, Section
 from core.model.agent import Actor
 from core.model.agent.base_agent import BaseAgent
@@ -23,6 +22,21 @@ from core.prompt.agent_instruction import agent_task_sections
 from core.prompt.ai_build.common import COMMON_RULES, BuildMode, EvidenceItem
 from core.prompt.character_import import proposal_text
 from core.prompt.drama_production.dialogue import character_profile
+
+
+class VoiceFacts(Protocol):
+    """
+    声の一覧の1つの声のうち、生成AIに渡す特徴(core.genai.VoiceInfoがこの形を満たす)。promptはgenai.promptの外の
+    core.genaiに依存しない決まり(docs/architecture.md 1.1)なので、型を借りずに使う属性だけを書く。
+    """
+
+    voice_id: str
+    gender: Optional[str]
+    pitch: Optional[str]
+    accent: Optional[str]
+    persona: Optional[str]
+    description: Optional[str]
+
 
 CASTING_TASK = "cast_character"
 VOICE_TASK = "assign_voice"
@@ -122,7 +136,7 @@ def _actor_of(dramaturgy: Dramaturgy, cast: Cast) -> Optional[Actor]:
     return next((a for a in dramaturgy.agents if isinstance(a, Actor) and a.casting_id == cast.id), None)
 
 
-def casting_context(dramaturgy: Dramaturgy, voices: list[VoiceInfo], language: Optional[str], problem: Optional[str]) -> str:
+def casting_context(dramaturgy: Dramaturgy, voices: list["VoiceFacts"], language: Optional[str], problem: Optional[str]) -> str:
     """Castingの工程に渡す今の内容(企画書・登場人物の設定・今の配役と選んである声・選べる声の一覧)。
     languageは声の一覧の言語、problemは声の一覧が使えない理由(使えればNone)。"""
     lines = [proposal_text(dramaturgy.proposal), "", "# この作品の登場人物"]
@@ -139,6 +153,6 @@ def casting_context(dramaturgy: Dramaturgy, voices: list[VoiceInfo], language: O
     return "\n".join(lines)
 
 
-def voice_text(voice: VoiceInfo) -> str:
+def voice_text(voice: "VoiceFacts") -> str:
     facts = [voice.gender, f"声の高さ{voice.pitch}" if voice.pitch else None, voice.accent, voice.persona, voice.description]
     return f"* {voice.voice_id}: " + " / ".join(f for f in facts if f)

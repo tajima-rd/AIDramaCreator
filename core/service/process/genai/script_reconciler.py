@@ -143,7 +143,9 @@ def _world_stage(task_code: str) -> Stage:
         prompts.RECONCILE_TASK,
         world_prompts.REPLIES[task_code],
         lambda agent: prompts.world_prompt(agent, task_code),
-        lambda project, model, dramaturgy, scene_ids: prompts.world_reconcile_context(model, dramaturgy),
+        lambda project, model, dramaturgy, scene_ids: prompts.world_reconcile_context(
+            dramaturgy, model.characters, model.character_groups, model.relationships
+        ),
         patch,
         lambda reply: {k: [i.model_dump() for i in getattr(reply, k)] for k in keys if hasattr(reply, k)},
     )
@@ -173,7 +175,9 @@ STAGES: dict[str, Stage] = {
         prompts.CHECK_TASK,
         prompts.ReconcileCheckReply,
         prompts.check_prompt,
-        lambda project, model, dramaturgy, scene_ids: prompts.check_context(model, dramaturgy),
+        lambda project, model, dramaturgy, scene_ids: prompts.check_context(
+            dramaturgy, model.characters, model.character_groups, model.relationships
+        ),
     ),
     "casting": Stage(
         "casting_director",

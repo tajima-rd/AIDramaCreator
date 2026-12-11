@@ -13,7 +13,6 @@
 """
 
 import os
-from dataclasses import dataclass
 from typing import Optional
 from urllib.parse import urlsplit
 
@@ -35,16 +34,24 @@ API_KEY_REQUIRED = {
 }
 
 
-@dataclass(frozen=True)
 class OpenAiCompatibleServer:
     """OpenAI互換のサーバーの種類ごとの違い。api_urlにはサーバーのURLだけを書けばよい。"""
 
-    chat_path: str  # chat/completions
-    models_path: str  # モデル一覧
-    health_path: str  # 応答の確認(URLの自動検出)
-    default_url: str  # 手元で動かす場合の既定のURL
-    url_env: Optional[str] = None  # 接続先のURLを持つ環境変数(あれば候補にする)
-    embeddings_path: Optional[str] = None  # 埋め込み(embeddings)。Noneなら埋め込みには使わない
+    def __init__(
+        self,
+        chat_path: str,
+        models_path: str,
+        health_path: str,
+        default_url: str,
+        url_env: Optional[str] = None,
+        embeddings_path: Optional[str] = None,
+    ):
+        self.chat_path: str = chat_path  # chat/completions
+        self.models_path: str = models_path  # モデル一覧
+        self.health_path: str = health_path  # 応答の確認(URLの自動検出)
+        self.default_url: str = default_url  # 手元で動かす場合の既定のURL
+        self.url_env: Optional[str] = url_env  # 接続先のURLを持つ環境変数(あれば候補にする)
+        self.embeddings_path: Optional[str] = embeddings_path  # 埋め込み(embeddings)。Noneなら埋め込みには使わない
 
 
 OPENAI_COMPATIBLE_SERVERS = {
@@ -192,11 +199,13 @@ def list_models(kind: str, client: str, *, api_url: Optional[str] = None, api_ke
     )
 
 
-@dataclass(frozen=True)
 class ApiUrlCandidate:
-    url: str
-    source: str  # 候補の出どころ(環境変数名か"default")
-    reachable: bool
+    """OpenAI互換のサーバーの接続先の候補。"""
+
+    def __init__(self, url: str, source: str, reachable: bool):
+        self.url: str = url
+        self.source: str = source  # 候補の出どころ(環境変数名か"default")
+        self.reachable: bool = reachable
 
 
 def _normalize_server_url(value: str, server: OpenAiCompatibleServer) -> str:

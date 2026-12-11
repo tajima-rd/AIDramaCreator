@@ -222,7 +222,7 @@ customElements.define(
         })
         .join("");
       return `
-        <h3 class="panel-section-title">直したシーンと、その意図</h3>
+        <h3 class="panel-section-title">Edited Scenes and Intent <span class="field-hint">直したシーンと、その意図</span></h3>
         <p>手で直した台本を正として、シーンのあらすじ → 幕・作品のあらすじ → 配役・人物・企画書の順に、1工程ずつ合わせます。
           各工程は、Proposeを押したときだけ生成AIを呼びます。</p>
         ${unsaved ? `<p class="field-error">Saveしていない台詞・演出の入力が${unsaved}シーンにあります。先にSave Allで保存してください(下書きの台本を使うため)。</p>` : ""}
@@ -245,7 +245,7 @@ customElements.define(
       const labels = this.sceneEntries().filter((e) => this.sceneIds.has(e.value.id)).map((e) => e.label);
       const lines = (items) => escapeHtml(items.join("\n"));
       return `
-        <h3 class="panel-section-title">終わり — 変更の記録に残す</h3>
+        <h3 class="panel-section-title">Done <span class="field-hint">変更の記録に残す</span></h3>
         <p>${changes.length ? `${changes.length}か所を下書きに反映しました。確定するにはSave Versionを押してください。` : "下書きに反映したものはありません。"}</p>
         ${this.directionStale.length ? `<p class="field-warning field-hint">演出付きの原稿が台詞と食い違うシーン: ${escapeHtml(this.directionStale.join("、"))}(DirectionタブでClear Directionしてから付け直してください)</p>` : ""}
         <p class="field-hint">なぜ変えたかを、変更の記録(制作報告書の「企画からの変更」の材料)に残します。必要に応じて直してから記録してください(1行に1項目)。</p>
@@ -266,7 +266,7 @@ customElements.define(
       const acts = [...new Map(entries.map((e) => [e.act, e.actValue])).entries()];
       const text = (path, label, value, current) => `
         <div class="field"><label>${escapeHtml(label)}</label>
-          ${current !== undefined ? `<div class="rc-current"><span class="field-hint">今:</span> ${escapeHtml(current || "(なし)")}</div>` : ""}
+          ${current !== undefined ? `<div class="rc-current"><span class="field-hint">Current:</span> ${escapeHtml(current || "(None)")}</div>` : ""}
           <textarea rows="${Math.min(8, Math.max(2, Math.ceil((value || "").length / 60)))}" data-rc-field="${path}">${escapeHtml(value || "")}</textarea></div>`;
       const item = (path, title, inner) => `
         <div class="rc-item"><label class="rc-item-head"><input type="checkbox" data-rc-item="${path}" checked> <b>${escapeHtml(title)}</b></label>${inner}</div>`;

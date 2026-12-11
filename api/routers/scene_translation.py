@@ -10,10 +10,8 @@ from fastapi.concurrency import run_in_threadpool
 
 from api.routers._http import _bad_request
 from api.yaml_io import parse_yaml_body, yaml_response
-from core.genai.rate_limit import RateLimitError
-from core.infra.store.drama_version_store import DraftNotFoundError
-from core.project.project import ProjectNotFoundError
 from core.schema.api.scene_translation import SceneTranslationRequest
+from core.service.api import DraftNotFoundError, ProjectNotFoundError, RateLimitError
 from core.service.api import scene_translation as scene_translation_api
 
 router = APIRouter()

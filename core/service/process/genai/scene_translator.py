@@ -49,7 +49,10 @@ def _scene(dramaturgy: Dramaturgy, scene_id: str) -> tuple[Scene, int]:
 
 def _language_name(code: str) -> str:
     entry = next((e for e in read_languages() if e.code == code), None)
-    return f"{entry.label}・{entry.name}({code})" if entry else code
+    if not entry:
+        return code
+    # 英語の名前とその言語での名前(同じなら1つ)とコード。例: Japanese・日本語(ja)
+    return f"{entry.label}({code})" if entry.label == entry.name else f"{entry.label}・{entry.name}({code})"
 
 
 def translate_scene(

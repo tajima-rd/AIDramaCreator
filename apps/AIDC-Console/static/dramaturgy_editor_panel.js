@@ -33,14 +33,14 @@ let DRAMATURGY_LANGUAGES = null;
 
 // 役の重さ(core.model.drama.cast.CastBilling)と表示名。空は未設定
 const CAST_BILLINGS = [
-  ["", "(未設定)"],
-  ["lead", "主役"],
-  ["supporting", "脇役"],
-  ["minor", "端役"],
+  ["", "(Not Set)"],
+  ["lead", "Lead"],
+  ["supporting", "Supporting"],
+  ["minor", "Minor"],
 ];
 // 声を当てるときの性別(core.model.drama.cast.VoiceGender)
 const CAST_VOICE_GENDERS = [
-  ["", "(未設定)"],
+  ["", "(Not Set)"],
   ["male", "male"],
   ["female", "female"],
   ["neutral", "neutral"],
@@ -48,10 +48,10 @@ const CAST_VOICE_GENDERS = [
 
 // 移動(SiteFlow)の向き([値, 表示])。値は線を引いた向き(origin→destination)に対する向き。空は未設定
 const SITE_FLOW_DIRECTIONS = [
-  ["", "(未設定)"],
-  ["forward", "forward(origin→destination)"],
-  ["backward", "backward(destination→origin)"],
-  ["both", "both(双方向)"],
+  ["", "(Not Set)"],
+  ["forward", "Forward (Origin → Destination)"],
+  ["backward", "Backward (Destination → Origin)"],
+  ["both", "Both Ways"],
 ];
 
 // WKTの形の種類(POLYGON等)。無ければnull
@@ -386,11 +386,13 @@ customElements.define(
     // 言語の表示名(一覧に無いコードはコードのまま)
     languageLabel(code) {
       const entry = this.languages.find((l) => l.code === code);
-      return entry ? `${entry.label}・${entry.name}(${code})` : code;
+      if (!entry) return code;
+      // 英語の名前とその言語での名前(同じなら1つ)とコード。例: Japanese · 日本語 (ja)
+      return entry.label === entry.name ? `${entry.label} (${code})` : `${entry.label} · ${entry.name} (${code})`;
     }
 
     // 言語のプルダウンの選択肢。一覧に無い今の値も残す。emptyは未設定の選択肢の文言(nullなら出さない)
-    languageOptions(selected, { exclude = [], empty = "(未設定)", note = () => "" } = {}) {
+    languageOptions(selected, { exclude = [], empty = "(Not Set)", note = () => "" } = {}) {
       const codes = this.languages.map((l) => l.code).filter((code) => !exclude.includes(code));
       if (selected && !codes.includes(selected) && !exclude.includes(selected)) codes.push(selected);
       return (
@@ -442,7 +444,7 @@ customElements.define(
     // 変更が無ければグレー、確定していない変更があれば緑。
     renderHeader() {
       const header = this.querySelector("#de-header");
-      const title = this.dramaturgy ? this.dramaturgy.title : "(削除済み)";
+      const title = this.dramaturgy ? this.dramaturgy.title : "(Deleted)";
       header.innerHTML = `
         <div class="panel-header-row">
           <span class="panel-header-title">Dramaturgy Editor — ${escapeHtml(title)}</span>
@@ -564,11 +566,11 @@ customElements.define(
         return;
       }
       const busy = !!this.recordingBusy;
-      const sourceLabel = { text: "原稿の音声にする文", translation: "原稿の訳文" };
+      const sourceLabel = { text: "Reads Direction Text", translation: "Reads Translation" };
       const options = list.languages
         .map(
           (l) =>
-            `<option value="${escapeAttr(l.code)}" ${l.code === list.language ? "selected" : ""}>${escapeHtml(this.languageLabel(l.code))} — ${sourceLabel[l.source]}を読む</option>`
+            `<option value="${escapeAttr(l.code)}" ${l.code === list.language ? "selected" : ""}>${escapeHtml(this.languageLabel(l.code))} — ${sourceLabel[l.source]}</option>`
         )
         .join("");
       const ready = list.scenes.filter((s) => !s.problems.length);
@@ -851,7 +853,7 @@ customElements.define(
       const stale = (row) => !!(row.id && directed.get(row.id)) && bare(directed.get(row.id).text) !== bare(row.text);
       const rows = SceneEdits.current("script", this.dramaturgy, entry.scene);
       const castOptions = (selected) =>
-        `<option value="">(話者)</option>` +
+        `<option value="">(Speaker)</option>` +
         casts
           .map(
             (c) =>
@@ -1669,7 +1671,7 @@ customElements.define(
             ${textField("dc_pace", "Pace", performance.pace || "", "話す速さ")}
             <div class="field">
               <label for="dc_language">Language</label>
-              <select id="dc_language">${this.languageOptions(cast.language || "", { empty: "(作品の言語)" })}</select>
+              <select id="dc_language">${this.languageOptions(cast.language || "", { empty: "(Work Language)" })}</select>
               <div class="field-hint">既定の声の言語(1つ。空なら作品のOutput Language)。ほかの言語の声は下のVoices by Languageで選びます</div>
               ${this.isKnownLanguage(cast.language) ? "" : `<div class="field-hint field-warning">「${escapeHtml(cast.language)}」は言語のコードではありません。言語を1つ選び直してSaveしてください(それまでは作品の言語として扱います)。</div>`}
             </div>
@@ -1733,8 +1735,8 @@ customElements.define(
           const control = result.error
             ? `<input type="text" data-lang-voice="${escapeAttr(code)}" value="${escapeAttr(selected)}" placeholder="声の識別子">`
             : `<select data-lang-voice="${escapeAttr(code)}">
-                <option value="">(既定の声を使う)</option>
-                ${unknown ? `<option value="${escapeAttr(selected)}" selected>${escapeHtml(selected)}(一覧に無い声)</option>` : ""}
+                <option value="">(Use Default Voice)</option>
+                ${unknown ? `<option value="${escapeAttr(selected)}" selected>${escapeHtml(selected)} (not in list)</option>` : ""}
                 ${voices.map((v) => `<option value="${escapeAttr(v.voice_id)}" ${v.voice_id === selected ? "selected" : ""}>${escapeHtml(voiceLabel(v))}</option>`).join("")}
               </select>`;
           return `<div class="field"><label>${escapeHtml(this.languageLabel(code))}</label>${control}
@@ -1747,7 +1749,7 @@ customElements.define(
           既定の声のままだと、ほかの言語をうまく読めないことがあります。</div>
         ${rows || `<p class="field-hint">作品にほかの言語がありません(ScenesタブのTranslationで訳文を作るか、下で言語を足せます)。</p>`}
         <div class="panel-actions">
-          <select id="dc_add_voice_language"><option value="">(言語を足す)</option>${addable
+          <select id="dc_add_voice_language"><option value="">(Add Language)</option>${addable
             .map((l) => `<option value="${escapeAttr(l.code)}">${escapeHtml(this.languageLabel(l.code))}</option>`)
             .join("")}</select>
         </div>`;
@@ -1796,8 +1798,8 @@ customElements.define(
       const selector = result.error
         ? `${textField("dc_voice_name", "Voice", current, "声の識別子")}<div class="field-hint">声の一覧を取得できません: ${escapeHtml(result.error)}</div>`
         : `<div class="field"><label for="dc_voice_name">Voice</label><select id="dc_voice_name">
-            <option value="">(なし)</option>
-            ${!known && current ? `<option value="${escapeAttr(current)}" selected>${escapeHtml(current)}(一覧に無い声)</option>` : ""}
+            <option value="">(None)</option>
+            ${!known && current ? `<option value="${escapeAttr(current)}" selected>${escapeHtml(current)} (not in list)</option>` : ""}
             ${voices.map((v) => `<option value="${escapeAttr(v.voice_id)}" ${v.voice_id === current ? "selected" : ""}>${escapeHtml(voiceLabel(v))}</option>`).join("")}
           </select>
           <div class="field-hint">${escapeHtml(result.provider)} · ${escapeHtml(result.model)} の声(言語: ${escapeHtml(language || "すべて")}、${voices.length}件)</div></div>
@@ -2054,7 +2056,7 @@ customElements.define(
           ${
             flows.length
               ? `<div class="data-table-wrap"><table class="data-table">
-                  <thead><tr><th>Name</th><th>Origin → Destination</th><th>Direction</th></tr></thead>
+                  <thead><tr><th>Name</th><th>Origin → Destination</th><th>Flow</th></tr></thead>
                   <tbody>${flowRows}</tbody>
                 </table></div>
                 <div class="panel-actions panel-actions--sticky"><button type="button" class="btn" id="dl_save_flows">${iconLabel("save", "Save Site Flows")}</button></div>`
@@ -2217,7 +2219,7 @@ customElements.define(
         if (noSynopsis) item.title = "Synopsis(あらすじ)がまだありません";
         const place = scene.location ? names.get(scene.location.ref) : null;
         item.innerHTML =
-          `<div class="item-alias">${escapeHtml(scene.title || "(無題)")}</div>` +
+          `<div class="item-alias">${escapeHtml(scene.title || "(Untitled)")}</div>` +
           `<div class="item-name">Act ${(act.order ?? 0) + 1} · Scene ${(scene.order ?? 0) + 1}${place ? ` · ${escapeHtml(place)}` : ""}</div>`;
         item.addEventListener("click", () => {
           this.selectedSceneId = scene.id;
@@ -2297,7 +2299,7 @@ customElements.define(
       const current = scene.location ? scene.location.ref : "";
       const locations = this.dramaturgyLocations();
       // 作品で使っていない場所を参照しているシーンも、その場所を選択肢に残す
-      const options = [{ key: "", name: "(なし)" }, ...locations];
+      const options = [{ key: "", name: "(None)" }, ...locations];
       if (current && !locations.some((l) => l.key === current)) {
         const other = (this.content.locations || []).find((l) => l.key === current);
         options.push({ key: current, name: `${other ? other.name : current}(作品で使っていない場所)` });
@@ -2415,7 +2417,7 @@ customElements.define(
           </div>
           <div class="field">
             <label for="dsa_location">Location</label>
-            <select id="dsa_location"><option value="">(なし)</option>${locations
+            <select id="dsa_location"><option value="">(None)</option>${locations
               .map((l) => `<option value="${escapeAttr(l.key)}">${escapeHtml(l.name)}</option>`)
               .join("")}</select>
           </div>
@@ -2508,7 +2510,7 @@ customElements.define(
         item.className = "panel-master-item" + (act.id === this.selectedActId ? " selected" : "");
         item.innerHTML =
           `<div class="item-alias">Act ${(act.order ?? 0) + 1}</div>` +
-          `<div class="item-name">${escapeHtml(act.title || "(無題)")} · シーン ${(act.scenes || []).length}</div>`;
+          `<div class="item-name">${escapeHtml(act.title || "(Untitled)")} · ${(act.scenes || []).length} Scenes</div>`;
         item.addEventListener("click", () => {
           this.selectedActId = act.id;
           this.renderBody();

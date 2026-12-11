@@ -8,7 +8,6 @@ ProjectLayoutが定義する。
 """
 
 import os
-from dataclasses import asdict, fields
 from typing import Optional
 
 import yaml
@@ -19,6 +18,7 @@ from core.project.project import (
     DRAFTS_DIRNAME,
     PROJECT_DB_FILENAME,
     PROTOCOL_VERSION,
+    ConnectionSetting,
     EmbeddingSetting,
     LlmSetting,
     Project,
@@ -54,17 +54,17 @@ def read_project(root_dir: str) -> Project:
     )
 
 
-def _setting_from_spec(cls, spec: Optional[dict]):
-    # 知らない項目は無視する(以前のapi_key_env等。APIキーの名前は今は提供元と接続先から決まる)。
+def _setting_from_spec(cls: type[ConnectionSetting], spec: Optional[dict]) -> Optional[ConnectionSetting]:
+    # client・model・api_urlだけを読む(APIキーは持たない。キーの名前は提供元と接続先から決まる)。
     if not spec:
         return None
-    known = {f.name for f in fields(cls)}
-    return cls(**{k: v for k, v in spec.items() if k in known})
+    return cls(client=spec["client"], model=spec["model"], api_url=spec.get("api_url"))
 
 
-def _setting_to_spec(setting) -> dict:
+def _setting_to_spec(setting: ConnectionSetting) -> dict:
     # 未設定(None)の項目はproject.yamlに書かない。
-    return {k: v for k, v in asdict(setting).items() if v is not None}
+    spec = {"client": setting.client, "model": setting.model, "api_url": setting.api_url}
+    return {k: v for k, v in spec.items() if v is not None}
 
 
 def write_project(project: Project) -> None:

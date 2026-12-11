@@ -10,8 +10,7 @@ from fastapi import APIRouter, HTTPException
 
 from api.routers._http import _bad_request
 from api.yaml_io import yaml_response
-from core.genai.rate_limit import RateLimitError
-from core.project.project import ProjectNotFoundError
+from core.service.api import ProjectNotFoundError, RateLimitError
 from core.service.api import voice as voice_api
 
 router = APIRouter()

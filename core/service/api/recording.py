@@ -11,6 +11,9 @@ from core.infra.io.model_definition_reader import ModelDefinition
 from core.infra.store import recording_store
 from core.infra.store.project_file_store import read_project
 from core.infra.store.project_registry_store import resolve_layout
+from core.infra.store.recording_store import (
+    MEDIA_TYPE as MEDIA_TYPE,  # 音声の種類(インターフェースが応答に付ける)
+)
 from core.model.drama import Act, Dramaturgy, Scene
 from core.project.project import ProjectLayout
 from core.schema.api.recording import (

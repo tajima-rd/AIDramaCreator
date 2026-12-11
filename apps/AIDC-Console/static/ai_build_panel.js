@@ -588,7 +588,7 @@ customElements.define(
           const label = PROPOSAL_FIELD_LABELS[field] || field;
           const value = m.proposal[field];
           if (field === "characters") {
-            const rows = (value || []).map((c) => `<li>${escapeHtml(c.name || "(名前なし)")}: ${escapeHtml(c.description || "")}</li>`).join("");
+            const rows = (value || []).map((c) => `<li>${escapeHtml(c.name || "(No Name)")}: ${escapeHtml(c.description || "")}</li>`).join("");
             return `<li><b>${label}</b>${rows ? `<ul>${rows}</ul>` : ` <span class="field-hint">(空にする)</span>`}</li>`;
           }
           return `<li><b>${label}</b>: ${value ? escapeHtml(value).replace(/\n/g, "<br>") : `<span class="field-hint">(空にする)</span>`}</li>`;

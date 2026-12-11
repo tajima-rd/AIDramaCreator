@@ -8,12 +8,6 @@
   idが無ければ`key`で同じ要素を探すため、別の作品の幕と取り違えるか、重複として断られる(`core/infra/io/model_definition_patch.py`)。
   取り込む側のYAMLの`key`を、重ねる先と衝突しない形に扱う必要がある。
 
-- **2026-10-05より前に作った`project.db`では、AI Editorが動かない**(2026-10-05)。会話の表`ai_build_message`に`scene_id`の列を足したが、
-  旧来の形との互換性は考えない方針(CLAUDE.md)なので、既存の表を作り直す処理は置いていない(列の無い表に索引を作れずエラーになる)。
-  既存のプロジェクトで使うには、その`project.db`で`ALTER TABLE ai_build_message ADD COLUMN scene_id TEXT`と
-  `DROP INDEX ai_build_message_by_step`を行う(索引は次に開いたとき作り直される。会話は残り、既存の発言はScript以外の工程のものなのでscene_idは空でよい)。
-  2026-10-05に、レジストリにあるTEST_PROJECT_00・02はこの方法で直した。
-
 - **Geminiの上限(1分あたりの入力トークン数・TPM等)にかかると、一括処理・遡り修正が失敗する**(2026-12-10発見。第1段階の対策は実装済み、第2・第3段階は未実装)。
   `core/genai/gemini`は429(RESOURCE_EXHAUSTED)で待たずに失敗し、サーバーは他の失敗と区別せず502にしていた。かかりやすいのは、
   1回の送信が大きいもの(遡り修正のScenesで多くのシーンを1回に送る・Check等で企画書と人物を重複して送る、Draft All Scenes/Directionsで資料を
@@ -43,6 +37,6 @@
 - `main.py`は、`system_instruction`と`TextConfig`(思考の深さ・temperature等)を直書きしている(接続先は`<root_dir>/project.yaml`の`genai`)。
 - `core/prompt/reference_search.py`の「発言から検索語を作る」指示(`SEARCH_TERMS_INSTRUCTIONS`)は、QIDMのモデル作成
   (Domain・Feature・Factor)向けの文面のまま。使うのは対話方式の制作から(まだ使っていない)。
-- ruffの指摘が22件ある(`ruff check core api tests main.py`、2026-09-30)。多くは旧`lib/`から移したコード(`_legacy_drama.py`の`List`等の
-  古い型の書き方・importの並び・同名のproperty)、ほかはテストのimportの並び、
-  QIDMにも元からあるもの(`B905`・`F541`・`UP042`)。
+- ruffの指摘が55件ある(`ruff check core api tests main.py scripts`、2026-12-12)。内訳: `F811`24件(テストがfixture`fake`等をimportして
+  引数で受ける形。実害は無い)・`I001`22件(importの並び。`--fix`で直る)・旧`lib/`から移したコード(`_legacy_drama.py`の`List`・同名のproperty)・
+  未使用のimport(`core/prompt/character_import.py`の`TextBlock`等)・QIDMにも元からあるもの(`B905`・`F541`・`UP042`)。

@@ -329,7 +329,9 @@ def _world_handler(task_code: str) -> _StepHandler:
     return _StepHandler(
         world_prompts.REPLIES[task_code],
         world_prompts.world_prompt,
-        lambda project, model, dramaturgy, scene_id: world_prompts.world_context(model, dramaturgy),
+        lambda project, model, dramaturgy, scene_id: world_prompts.world_context(
+            dramaturgy, model.characters, model.character_groups, model.relationships
+        ),
         _world_patch,
         _world_display,
     )

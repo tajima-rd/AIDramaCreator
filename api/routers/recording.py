@@ -11,12 +11,10 @@ from fastapi.responses import FileResponse
 
 from api.routers._http import _bad_request, _not_found
 from api.yaml_io import parse_yaml_body, yaml_response
-from core.genai.rate_limit import RateLimitError
-from core.infra.store.drama_version_store import DraftNotFoundError
-from core.infra.store.recording_store import MEDIA_TYPE
-from core.project.project import ProjectNotFoundError
 from core.schema.api.recording import RecordingCreateRequest
+from core.service.api import DraftNotFoundError, ProjectNotFoundError, RateLimitError
 from core.service.api import recording as recording_api
+from core.service.api.recording import MEDIA_TYPE
 
 router = APIRouter()
 

@@ -859,7 +859,7 @@ async function loadGroupChildren(node) {
       }));
     }
     if (node.children.length === 0) {
-      node.children = [{ id: `${node.id}:empty`, label: "(空)", kind: "empty" }];
+      node.children = [{ id: `${node.id}:empty`, label: "(Empty)", kind: "empty" }];
     }
   } catch (e) {
     showApiError(e);
@@ -976,7 +976,7 @@ async function actionNewDramaturgy() {
   }
   const languageSelect = (id, label, selected, hint) =>
     `<div class="field"><label for="${id}">${label}</label><select id="${id}">
-      <option value="">(未設定)</option>
+      <option value="">(Not Set)</option>
       ${languages
         .map((l) => `<option value="${escapeAttr(l.code)}" ${l.code === selected ? "selected" : ""}>${escapeHtml(`${l.label}・${l.name}(${l.code})`)}</option>`)
         .join("")}

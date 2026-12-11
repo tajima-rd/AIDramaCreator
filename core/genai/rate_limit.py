@@ -16,7 +16,6 @@ import random
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
 from typing import Literal, Optional
 
 usage_logger = logging.getLogger("core.genai.usage")
@@ -30,12 +29,14 @@ LIMIT_LABELS = {
 }
 
 
-@dataclass(frozen=True)
 class RequestPolicy:
-    min_interval: float = 2.0  # 同じモデルへの送信の最小間隔(秒)
-    max_retries: int = 3  # 上限・一時的な失敗のときに送り直す回数
-    max_wait: float = 60.0  # 1回の待ちの上限(秒)
-    base_wait: float = 5.0  # 提供元が待ち時間を示さないときの最初の待ち(回ごとに倍にする)
+    """送り方の決まり(生成器ごと)。"""
+
+    def __init__(self, min_interval: float = 2.0, max_retries: int = 3, max_wait: float = 60.0, base_wait: float = 5.0):
+        self.min_interval: float = min_interval  # 同じモデルへの送信の最小間隔(秒)
+        self.max_retries: int = max_retries  # 上限・一時的な失敗のときに送り直す回数
+        self.max_wait: float = max_wait  # 1回の待ちの上限(秒)
+        self.base_wait: float = base_wait  # 提供元が待ち時間を示さないときの最初の待ち(回ごとに倍にする)
 
 
 DEFAULT_POLICY = RequestPolicy()

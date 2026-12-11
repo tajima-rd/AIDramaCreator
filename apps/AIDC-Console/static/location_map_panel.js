@@ -22,7 +22,7 @@
  * - 「シーンの順」の一覧の直下(シーンの無い場所との境目の手前)にMove Up・Move Down(選んだシーンを幕の中で1つずつ)。
  *   Move To(幕をまたげる)はSceneの詳細のOrder。
  * - 左の列の一覧は、それぞれの一覧の中でスクロールする。「シーンの順」と「シーンの無い場所」の高さは、間の境目のドラッグで分ける。
- * - Locationsの一覧は「シーンの順」(すべてのシーン。場所の無いシーンも「(場所なし)」としてその位置に出す。1つの場所を複数のシーンが
+ * - Locationsの一覧は「シーンの順」(すべてのシーン。場所の無いシーンも「(No Location)」としてその位置に出す。1つの場所を複数のシーンが
  *   使えば、それぞれの行に出る)と「シーンの無い場所」(取り込んだ順)に分ける(2026-12-11ユーザー決定)。シーンの無い場所は地図で灰色の点線。
  * - 場所をシーンに付ける: 一括(シーンの無い場所すべてを、移動を辿った順に選んだ幕の末尾へ新しいシーンとして足す。場所の無いシーンは埋めない)と、
  *   個別(新しいシーンとして幕・位置を選んで挿入するか、場所の無いシーンに割り当てる)。場所の無いシーンの行からも場所を割り当てられる。
@@ -34,19 +34,19 @@
 
 const MAP_BASE_LAYERS = [
   {
-    label: "地理院タイル(標準)",
+    label: "GSI Tiles (Standard)",
     url: "https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png",
     options: { maxNativeZoom: 18 },
     attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>',
   },
   {
-    label: "地理院タイル(淡色)",
+    label: "GSI Tiles (Pale)",
     url: "https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png",
     options: { maxNativeZoom: 18 },
     attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>',
   },
   {
-    label: "地理院タイル(写真)",
+    label: "GSI Tiles (Photo)",
     url: "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg",
     options: { maxNativeZoom: 18 },
     attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>',
@@ -464,7 +464,7 @@ customElements.define(
       this.auxiliaryGroups = [];
       this.auxiliaryMappings = {}; // 補助情報の層の名前→{Locationの属性: 地物の属性の名前}(層の中で何度も変換するときに選び直さない)
       this.layerControl = L.control
-        .layers(baseLayers, { Locations: this.locationGroup, "Site Flows": this.flowGroup, Directions: this.arrowGroup }, { collapsed: true })
+        .layers(baseLayers, { Locations: this.locationGroup, "Site Flows": this.flowGroup, "Flow Arrows": this.arrowGroup }, { collapsed: true })
         .addTo(map);
       L.control.scale({ imperial: false }).addTo(map);
 
@@ -581,7 +581,7 @@ customElements.define(
           .map((k) => `<option value="${escapeAttr(k)}" ${mapping[field] === k ? "selected" : ""}>${escapeHtml(k)}</option>`)
           .join("");
         return `<tr><th><label for="lm_conv_${field}">${label}</label></th>
-          <td><select id="lm_conv_${field}" data-conv-field="${field}"><option value="">(なし)</option>${options}</select></td></tr>`;
+          <td><select id="lm_conv_${field}" data-conv-field="${field}"><option value="">(None)</option>${options}</select></td></tr>`;
       }).join("");
       return `${this.propertiesHtml(layerName, feature.properties)}
         <div class="lm-popup-convert">
@@ -903,9 +903,9 @@ customElements.define(
       if (this.sceneRows.length === 0) scenes.innerHTML = `<div class="panel-master-empty">(No Scenes)</div>`;
       for (const row of this.sceneRows) {
         const item = row.locationId ? this.locationItem(row.locationId) : null;
-        let place = "(場所なし)";
-        if (item) place = item.data.name || "(名前なし)";
-        else if (row.locationId) place = `${(this.locationById.get(row.locationId) || {}).name || "?"}(この作品の場所の一覧に無い)`;
+        let place = "(No Location)";
+        if (item) place = item.data.name || "(No Name)";
+        else if (row.locationId) place = `${(this.locationById.get(row.locationId) || {}).name || "?"} (not in this work)`;
         // 選んだシーンと、選んだ場所を使うシーンの行を強調する
         const selected = row.scene.id === this.selectedSceneId || (!!item && item.uid === this.selectedUid);
         const sceneRow = this.listRow(
@@ -964,7 +964,7 @@ customElements.define(
       for (const item of unused) {
         const sub = !item.layer ? "形なし(地図に出ません)" : item.data.id ? "" : "新しい場所(Saveで作られます)";
         list.appendChild(
-          this.listRow(item.data.name || "(名前なし)", sub, item.uid === this.selectedUid, () => {
+          this.listRow(item.data.name || "(No Name)", sub, item.uid === this.selectedUid, () => {
             this.select(item.uid);
             this.focus(item);
           })
@@ -983,7 +983,7 @@ customElements.define(
             ? "Saveで、端点を含む場所から決まります"
             : `${names.get(item.data.origin_id) || "?"} → ${names.get(item.data.destination_id) || "?"}`;
         list.appendChild(
-          this.listRow(item.data.name || "(名前なし)", sub, item.uid === this.selectedUid, () => {
+          this.listRow(item.data.name || "(No Name)", sub, item.uid === this.selectedUid, () => {
             this.select(item.uid);
             this.focus(item);
           })
@@ -1037,7 +1037,7 @@ customElements.define(
             <div class="field"><label>Origin → Destination</label><div>${escapeHtml(ends)}</div></div>
             <div class="field"><label for="lm_name">Name</label><input type="text" id="lm_name" data-key="name" value="${value("name")}"></div>
             <div class="field">
-              <label for="lm_direction">Direction</label>
+              <label for="lm_direction">Flow</label>
               <select id="lm_direction" data-key="direction">${SITE_FLOW_DIRECTIONS.map(
                 ([v, label]) => `<option value="${v}" ${(item.data.direction || "") === v ? "selected" : ""}>${escapeHtml(label)}</option>`
               ).join("")}</select>
@@ -1087,8 +1087,8 @@ customElements.define(
       const add = this.workActs.length
         ? `
           <div class="field lm-add-mode">
-            <label><input type="radio" name="lm_add_mode" value="insert" checked> 新しいシーンとして挿入</label>
-            <label><input type="radio" name="lm_add_mode" value="assign" ${empty.length ? "" : "disabled"}> 場所の無いシーンに割り当てる${
+            <label><input type="radio" name="lm_add_mode" value="insert" checked> Insert as New Scene</label>
+            <label><input type="radio" name="lm_add_mode" value="assign" ${empty.length ? "" : "disabled"}> Assign to Scene without Location${
               empty.length ? "" : "(場所の無いシーンはありません)"
             }</label>
           </div>
@@ -1170,10 +1170,10 @@ customElements.define(
       const free = locations.filter((i) => !this.hasScene(i));
       const used = locations.filter((i) => this.hasScene(i));
       const options = (items) =>
-        items.map((i) => `<option value="${i.uid}">${escapeHtml(i.data.name || "(名前なし)")}</option>`).join("");
+        items.map((i) => `<option value="${i.uid}">${escapeHtml(i.data.name || "(No Name)")}</option>`).join("");
       let current;
       if (placeItem) {
-        current = `<div class="lm-scene-place"><b>${escapeHtml(placeItem.data.name || "(名前なし)")}</b>
+        current = `<div class="lm-scene-place"><b>${escapeHtml(placeItem.data.name || "(No Name)")}</b>
           <button type="button" class="btn" id="lm_scene_open_location">${iconLabel("map", "Edit Location")}</button></div>`;
       } else if (row.locationId) {
         current = `<div class="field-hint">このシーンの場所「${escapeHtml((this.locationById.get(row.locationId) || {}).name || "?")}」は、この作品の場所の一覧に無いので地図に出ません。</div>`;
@@ -1408,7 +1408,7 @@ customElements.define(
         const title = edit ? edit.title : row.scene.title;
         const synopsis = edit ? edit.synopsis : row.scene.synopsis;
         const locationId = edit ? edit.locationId : row.locationId;
-        const options = [`<option value="">(なし)</option>`]
+        const options = [`<option value="">(None)</option>`]
           .concat(
             locations.map(
               (i) => `<option value="${escapeAttr(i.data.id)}" ${i.data.id === locationId ? "selected" : ""}>${escapeHtml(i.data.name || "")}</option>`
@@ -1463,7 +1463,7 @@ customElements.define(
             <td><select data-attr="direction">${options}</select></td>
           </tr>`;
         });
-      wrap.innerHTML = this.attrTableHtml([["Name", "30%"], ["Origin → Destination", "auto"], ["Direction", "16em"]], rows, "移動がありません。");
+      wrap.innerHTML = this.attrTableHtml([["Name", "30%"], ["Origin → Destination", "auto"], ["Flow", "16em"]], rows, "移動がありません。");
       this.wireItemTable(wrap);
     }
 
@@ -1472,7 +1472,7 @@ customElements.define(
         .filter((i) => i.kind === "location")
         .map((item) => {
           const scenes = this.scenesOf(item.data.id).map((r) => `Act ${r.actNumber} · Scene ${r.sceneNumber}`);
-          const note = !item.data.id ? "(未保存の場所)" : scenes.length ? scenes.join("、") : "(シーンなし)";
+          const note = !item.data.id ? "(Unsaved)" : scenes.length ? scenes.join(", ") : "(No Scenes)";
           return `<tr data-uid="${item.uid}"${item.attrEdited ? ` class="attr-row-edited"` : ""}>
             ${this.attrTextCell("name", item.data.name)}
             ${this.attrTextCell("address", item.data.address)}

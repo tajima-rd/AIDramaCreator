@@ -12,11 +12,13 @@ from fastapi.concurrency import run_in_threadpool
 
 from api.routers._http import _bad_request, _not_found
 from api.yaml_io import parse_yaml_body, yaml_response
-from core.genai.rate_limit import RateLimitError
-from core.infra.store.drama_version_store import DraftNotFoundError
-from core.project.dataset import DatasetNotFoundError
-from core.project.project import ProjectNotFoundError
 from core.schema import AiBuildProposalActionRequest, AiBuildSendRequest
+from core.service.api import (
+    DatasetNotFoundError,
+    DraftNotFoundError,
+    ProjectNotFoundError,
+    RateLimitError,
+)
 from core.service.api import ai_build as ai_build_api
 
 router = APIRouter()

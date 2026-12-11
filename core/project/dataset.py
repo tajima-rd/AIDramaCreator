@@ -12,7 +12,6 @@ Datasetはfile_id(filenameに依存しない不変の識別子、project.dbのda
 """
 
 import os
-from dataclasses import dataclass
 from typing import Optional
 
 from core.project.project import ProjectLayout
@@ -50,14 +49,14 @@ def metadata_filename(filename: str) -> str:
     return f"{filename}{METADATA_SUFFIX}"
 
 
-@dataclass(frozen=True)
 class Dataset:
     """プロジェクト内の1つのDataset。"""
 
-    filename: str
-    layout: ProjectLayout
-    file_id: Optional[str] = None
-    drama_id: Optional[str] = None
+    def __init__(self, filename: str, layout: ProjectLayout, file_id: Optional[str] = None, drama_id: Optional[str] = None):
+        self.filename: str = filename
+        self.layout: ProjectLayout = layout
+        self.file_id: Optional[str] = file_id
+        self.drama_id: Optional[str] = drama_id
 
     @property
     def file_format(self) -> str:

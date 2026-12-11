@@ -118,7 +118,7 @@ def test_translate_returns_translations_without_changing_draft(client, ctx, fake
     # 訳すのは原稿の音声にする文(感情タグ入り)、原稿が無ければ台詞。担当は作品のStageManager
     call = fake["generator"].calls[0]
     request = call["messages"][-1].text
-    for text in ("日本語・日本語(ja) → 韓国語・한국어(ko)", "1. 西谷: [excited] ようこそ。", "2. 客: どうも。", "わし"):
+    for text in ("Japanese・日本語(ja) → Korean・한국어(ko)", "1. 西谷: [excited] ようこそ。", "2. 客: どうも。", "わし"):
         assert text in request
     assert "舞台監督" in call["system"] and "翻訳する" in call["system"] and "[whispers]" in call["system"]
     assert _scene(client, ctx) == before

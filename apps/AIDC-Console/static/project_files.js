@@ -69,7 +69,7 @@ function wireFolderField(box, id, { mode = "folder", workspace, onChange = () =>
       : `<li class="recent-empty">(フォルダはありません)</li>`;
     picker.innerHTML = `
       <div class="folder-picker-bar">
-        <select data-fp-shortcut title="起点"><option value="">移動...</option>${shortcuts}</select>
+        <select data-fp-shortcut title="起点"><option value="">Go to...</option>${shortcuts}</select>
         <button type="button" class="btn" data-fp-up ${listing.parent ? "" : "disabled"} title="1つ上のフォルダ">↑</button>
         <span class="folder-picker-path" title="${escapeAttr(listing.path)}"><bdi>${escapeHtml(listing.path)}</bdi></span>
       </div>

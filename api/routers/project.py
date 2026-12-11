@@ -11,7 +11,6 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 from api.yaml_io import parse_yaml_body, yaml_response
-from core.project.project import ProjectConflictError
 from core.schema import (
     ProjectCreateRequest,
     ProjectOpenRequest,
@@ -19,6 +18,7 @@ from core.schema import (
     ProjectSaveAsRequest,
     ProjectUpdatePathRequest,
 )
+from core.service.api import ProjectConflictError
 from core.service.api import project as project_api
 
 MAX_ARCHIVE_BYTES = 8 * 1024**3  # 取り込むzipの上限

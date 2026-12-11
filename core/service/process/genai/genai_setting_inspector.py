@@ -4,7 +4,6 @@
 APIキーの状態(値そのものは返さず、名前と伏せ字だけ)。
 """
 
-from dataclasses import dataclass
 from typing import Optional
 
 from core.genai.factory import (
@@ -18,12 +17,12 @@ from core.infra.store import secret_env_store
 from .generator_builder import GenaiSetting, api_key_name, saved_api_key
 
 
-@dataclass(frozen=True)
 class ApiKeyState:
-    name: str  # ~/.aidc/secrets.envでの名前(提供元と接続先から決まる)
-    required: bool
-    available: bool
-    masked: Optional[str]  # 先頭と末尾の4文字だけ(短いキーは全て伏せる)
+    def __init__(self, name: str, required: bool, available: bool, masked: Optional[str]):
+        self.name: str = name  # ~/.aidc/secrets.envでの名前(提供元と接続先から決まる)
+        self.required: bool = required
+        self.available: bool = available
+        self.masked: Optional[str] = masked  # 先頭と末尾の4文字だけ(短いキーは全て伏せる)
 
 
 def mask_secret(value: str) -> str:

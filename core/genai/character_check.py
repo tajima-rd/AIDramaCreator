@@ -15,7 +15,6 @@
 """
 
 import unicodedata
-from dataclasses import dataclass
 from typing import Optional, Union
 
 REPLACEMENT_CHARACTER = "�"
@@ -35,11 +34,21 @@ REASON_TEXTS = {
 }
 
 
-@dataclass(frozen=True)
 class CharacterIssue:
-    char: str
-    reason: str  # REASON_TEXTSのキー
-    blocking: bool  # Trueなら直す必要がある(Falseは利用者が認めればそのままでよい)
+    """文の中の問題のある文字1つ。値として比べる。"""
+
+    def __init__(self, char: str, reason: str, blocking: bool):
+        self.char: str = char
+        self.reason: str = reason  # REASON_TEXTSのキー
+        self.blocking: bool = blocking  # Trueなら直す必要がある(Falseは利用者が認めればそのままでよい)
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, CharacterIssue):
+            return NotImplemented
+        return (self.char, self.reason, self.blocking) == (other.char, other.reason, other.blocking)
+
+    def __hash__(self) -> int:
+        return hash((self.char, self.reason, self.blocking))
 
     @property
     def codepoint(self) -> str:
@@ -74,12 +83,12 @@ def _blocking_reason(char: str) -> Optional[str]:
     return BLOCKING_CATEGORIES.get(unicodedata.category(char))
 
 
-@dataclass(frozen=True)
 class Sources:
     """出典(資料・利用者の発言)に現れる文字と文字の種類。"""
 
-    chars: frozenset[str]
-    scripts: frozenset[str]
+    def __init__(self, chars: frozenset[str], scripts: frozenset[str]):
+        self.chars: frozenset[str] = chars
+        self.scripts: frozenset[str] = scripts
 
     @classmethod
     def of(cls, texts: list[str]) -> "Sources":

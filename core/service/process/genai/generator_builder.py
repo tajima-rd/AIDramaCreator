@@ -13,7 +13,7 @@ AIDCの設定・キーの置き場所との橋渡しはここで行う。
 """
 
 import re
-from typing import Optional
+from typing import Optional, Union
 from urllib.parse import urlsplit
 
 from core.genai import (
@@ -36,7 +36,7 @@ from core.project.project import EmbeddingSetting, LlmSetting, Project, TtsSetti
 
 from .llm_role import LlmRole, llm_role_for_task
 
-GenaiSetting = LlmSetting | TtsSetting | EmbeddingSetting
+GenaiSetting = Union[LlmSetting, TtsSetting, EmbeddingSetting]
 
 # APIキーの名前で、手元を指すホスト名を1つにそろえる
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1", "0.0.0.0")

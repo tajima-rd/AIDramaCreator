@@ -5,7 +5,7 @@
  *
  * <production-report-view>:
  * 左: 報告書の一覧(第1報・第2報…)・New Report(段階を選ぶ)・Change Log(変更の記録)。
- * 右: 選んだ報告書の編集(Basic Infoの見出しの横の歯車で基本情報の固定項目を入れる。章ごとにDraft with AIを選び、文章を書く/書かせる。
+ * 右: 選んだ報告書の編集(Basic Infoの見出しの横の歯車で基本情報の固定項目を入れる。章ごとにDraft(生成AIのアイコン)を選び、文章を書く/書かせる。
  *     協議事項)・PDF/Markdownの出力・Finalize(発行)。
  * 表記は英語(見出し・項目名・ボタン・状態)。報告書の中身(出力)は日本語なので、章・段階の日本語の名前を説明として添える。
  * - 事実(表・一覧)は確定した正本から集める。未確定の変更は入らないので、Reload Factsの前にSave Versionする
@@ -219,7 +219,7 @@ customElements.define(
           <div class="rp-section-head">
             <h3 class="panel-section-title">${escapeHtml(RP_SECTION_LABELS[s.key === "progress" && r.final ? "results" : s.key] || s.title)}
               <span class="field-hint">${escapeHtml(s.title)}</span></h3>
-            <label class="rp-ai" title="チェックした章は、Draft Checkedで生成AI(Researcher)に書かせます"><input type="checkbox" data-ai="${s.key}" ${s.source === "ai" ? "checked" : ""} ${lock}> Draft with AI</label>
+            <label class="rp-ai" title="チェックした章は、Draft Checkedで生成AI(Researcher)に書かせます"><input type="checkbox" data-ai="${s.key}" ${s.source === "ai" ? "checked" : ""} ${lock}> ${iconSvg("ai_single")} Draft</label>
           </div>
           <textarea rows="5" data-text="${s.key}" ${lock} placeholder="${draft ? "この章の文章(自分で書くか、チェックして生成AIに書かせる)。無ければ事実の表だけを載せます" : ""}">${escapeHtml(s.text)}</textarea>
           <details class="rp-facts"><summary>Collected Facts <span class="field-hint">報告書に載る表・一覧</span></summary><pre>${escapeHtml(s.facts_markdown)}</pre></details>

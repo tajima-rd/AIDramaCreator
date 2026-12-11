@@ -11,7 +11,7 @@ LANGUAGES_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "default", 
 
 
 class LanguageEntry:
-    """codeはBCP 47の言語のコード(作品・訳文に保存する値)、nameはその言語での名前、labelは日本語の名前。"""
+    """codeはBCP 47の言語のコード(作品・訳文に保存する値)、nameはその言語での名前、labelは英語の名前(画面の表記)。"""
 
     def __init__(self, code: str, name: str, label: str):
         self.code: str = code

@@ -89,7 +89,7 @@
   - エージェント(演者の声`voice_name`)の置き場所。
   - 生成AIの設定: `main.py`に直書きの`system_instruction`・`TextConfig`の置き場所。
   - レジストリと`project_id`(公開APIはレジストリ、`main.py`はディレクトリを直接受け取る)、Datasetと作品の結び付け、
-    `project.yaml`の`server.base_url`・`paths`の要否、別名で保存の扱い、`core/project/project.py`の`dataclass`を素のクラスにするか。
+    `project.yaml`の`server.base_url`・`paths`の要否、別名で保存の扱い(`core/project/project.py`は2026-12-12に素のクラスにした)。
 
 ## Dramaturgy(QIDMのDomainに相当する階層)
 

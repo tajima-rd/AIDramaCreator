@@ -24,7 +24,6 @@
 """
 
 import os
-from dataclasses import dataclass
 from typing import Optional, Union
 
 from core.genai import EmbeddingGenerator, TextGenerator
@@ -65,11 +64,11 @@ from core.service.process.genai.generator_builder import build_embedding_generat
 CANDIDATES = 20
 
 
-@dataclass(frozen=True)
 class ReferenceContext:
-    text: str  # 生成AIに渡す文脈(断片ごとに「### [資料の名前 場所]」の見出し)
-    missing: list[str]  # 見つからなかった資料のfile_id
-    queries: list[str]  # 検索に使った問い(資料の言語に訳したものを含む)
+    def __init__(self, text: str, missing: list[str], queries: list[str]):
+        self.text: str = text  # 生成AIに渡す文脈(断片ごとに「### [資料の名前 場所]」の見出し)
+        self.missing: list[str] = missing  # 見つからなかった資料のfile_id
+        self.queries: list[str] = queries  # 検索に使った問い(資料の言語に訳したものを含む)
 
 
 def default_tokenizer() -> Optional[Tokenizer]:

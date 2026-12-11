@@ -8,28 +8,53 @@
 - Chunk: 検索の単位。Blockを検索に向いた長さに分けたり、短いものをまとめたりしたもの
 """
 
-from dataclasses import dataclass
 from typing import Literal
 
 BlockKind = Literal["text", "table"]
 
 
-@dataclass(frozen=True)
 class Block:
-    text: str
-    kind: BlockKind
-    locator: str
-    # 表の直前の短い段落(表の題。「Table 3. ...」等)。表を分けても各断片に付けて、題で探せるようにする
-    caption: str = ""
+    """値として比べる。"""
+
+    def __init__(self, text: str, kind: BlockKind, locator: str, caption: str = ""):
+        self.text: str = text
+        self.kind: BlockKind = kind
+        self.locator: str = locator
+        # 表の直前の短い段落(表の題。「Table 3. ...」等)。表を分けても各断片に付けて、題で探せるようにする
+        self.caption: str = caption
+
+    def _values(self) -> tuple:
+        return (self.text, self.kind, self.locator, self.caption)
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Block):
+            return NotImplemented
+        return self._values() == other._values()
+
+    def __hash__(self) -> int:
+        return hash(self._values())
 
 
-@dataclass(frozen=True)
 class Chunk:
-    chunk_id: str  # 資料の中で一意("<source>#<番号>")
-    source: str  # 資料の名前(ファイル名等、使う側が決める)
-    text: str
-    kind: BlockKind
-    locator: str
+    """値として比べる(保存した索引を読み戻したものと比べる)。"""
+
+    def __init__(self, chunk_id: str, source: str, text: str, kind: BlockKind, locator: str):
+        self.chunk_id: str = chunk_id  # 資料の中で一意("<source>#<番号>")
+        self.source: str = source  # 資料の名前(ファイル名等、使う側が決める)
+        self.text: str = text
+        self.kind: BlockKind = kind
+        self.locator: str = locator
+
+    def _values(self) -> tuple:
+        return (self.chunk_id, self.source, self.text, self.kind, self.locator)
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Chunk):
+            return NotImplemented
+        return self._values() == other._values()
+
+    def __hash__(self) -> int:
+        return hash(self._values())
 
     @property
     def label(self) -> str:

@@ -16,9 +16,8 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 from core.genai.prompt import BulletInstruction, ForbiddenRule, MandatoryRule, Prompt, Section
-from core.infra.io.model_definition_reader import ModelDefinition
 from core.model.agent.base_agent import BaseAgent
-from core.model.drama import Dramaturgy, Scene
+from core.model.drama import Character, CharacterGroup, Dramaturgy, Relationship, Scene
 from core.prompt.agent_instruction import agent_task_sections
 from core.prompt.ai_build.casting import BILLING_LABELS, CastingReply, cast_text
 from core.prompt.ai_build.characters import REPLIES as WORLD_REPLIES
@@ -301,15 +300,24 @@ def speaker_stats(dramaturgy: Dramaturgy) -> list[str]:
     return lines or ["(配役が無い)"]
 
 
-def check_context(model: ModelDefinition, dramaturgy: Dramaturgy) -> str:
+def check_context(
+    dramaturgy: Dramaturgy,
+    characters: list[Character],
+    character_groups: list[CharacterGroup],
+    relationships: list[Relationship],
+) -> str:
     """企画書・人物系(world_context。企画書と人物の設定は1回だけ)・作品と幕とシーンのあらすじ・台詞の量。"""
-    return "\n".join(
-        [world_context(model, dramaturgy), "", *_work_header(dramaturgy), "", *story_outline(dramaturgy), "", *speaker_stats(dramaturgy)]
-    )
+    world = world_context(dramaturgy, characters, character_groups, relationships)
+    return "\n".join([world, "", *_work_header(dramaturgy), "", *story_outline(dramaturgy), "", *speaker_stats(dramaturgy)])
 
 
-def world_reconcile_context(model: ModelDefinition, dramaturgy: Dramaturgy) -> str:
-    return check_context(model, dramaturgy)
+def world_reconcile_context(
+    dramaturgy: Dramaturgy,
+    characters: list[Character],
+    character_groups: list[CharacterGroup],
+    relationships: list[Relationship],
+) -> str:
+    return check_context(dramaturgy, characters, character_groups, relationships)
 
 
 def casting_reconcile_context(dramaturgy: Dramaturgy) -> str:
