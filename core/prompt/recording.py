@@ -1,7 +1,7 @@
 # core/prompt/recording.py
 """
 音声の生成(Dramaturgy EditorのRecordingタブ)で、演出付きの台詞(Dialogue)1つを音声合成に渡す指示。
-旧来の音声の生成(core/prompt/drama_production/sound.py)と同じ構成(AUDIO PROFILE・THE SCENE・DIRECTOR'S NOTES・TRANSCRIPT)。
+構成(AUDIO PROFILE・THE SCENE・DIRECTOR'S NOTES・TRANSCRIPT)は、削除した旧来の音声の生成(2026-12-12まで)から引き継いだもの。
 生成AIは呼ばない。
 
 - 見出しに番号を付けない素のMarkdownにし、「TRANSCRIPTだけを、その言語で読む」と明記する。

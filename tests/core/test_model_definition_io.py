@@ -503,7 +503,7 @@ def test_reference_by_id_is_not_accepted():
 
 def test_sample_data_is_readable(tmp_path):
     # apps/sample_data/令和但馬道中膝栗毛(分割方式のモデル定義YAML)。モデル定義はdrama/とagent/で、
-    # apps/sample_data直下のproject.yamlはプロジェクトの見本(モデル定義ではない)。main.pyと同じく、2つをmodel/に複製して読む
+    # apps/sample_data直下のproject.yamlはプロジェクトの見本(モデル定義ではない)。2つをmodel/に複製して読む
     repo = Path(__file__).resolve().parents[2]
     for part in ("drama", "agent"):
         shutil.copytree(

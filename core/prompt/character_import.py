@@ -27,7 +27,7 @@ from core.model.agent.base_agent import BaseAgent
 from core.model.drama import Character
 from core.model.drama.proposal import Proposal, ProposalCharacter
 from core.prompt.agent_instruction import agent_task_sections
-from core.prompt.drama_production.dialogue import character_profile
+from core.prompt.character_profile import character_profile
 
 IMPORT_TASK = "import_proposal_character"
 CONFLICT_TASK = "check_character_conflict"

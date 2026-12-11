@@ -1,44 +1,27 @@
 # 実装済みの範囲
 
-2026-09-29時点。旧`lib/`を`core/`へ移し、別プロジェクト(QIDM)の構成に寄せてパッケージを切り分けている途中。
+2026-12-12時点。
 
 ## 動くもの
 
-`main.py`(ローカルでのスクリプト実行)による制作の流れ。`.venv/bin/python main.py <root_dir> [開始する工程] [--plot 名前]`。
-`plot/`のあらすじを名前順に並べ、n番目(0から)を`script_nnn.txt`・`scene_nnn.yaml`・`scene_nnn.mp3`に対応させる。
-各工程の直後に、出力が次の工程に引き継げるかを検査し(台詞の形式と話者、原稿のYAMLの構造・`scene_id`・記入欄の残り・
-`Scene`への組み立て、音声の長さと無音)、合格すれば次へ進み、不合格ならそこで止める(終了コード1)。
-開始する工程は`dialogue`(既定)・`scene`・`sound`、検査のみは`check-dialogue`・`check-scene`・`check-sound`。
+APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)による作品作り(企画書 → 人物 → あらすじ → 配役と声 → 台本 →
+演出付きの原稿 → 訳文 → 音声。[overview.md](overview.md)「制作の流れ」)。各画面の実装は下の節。
 
-| 工程 | 関数 | 入力 → 出力 |
-| --- | --- | --- |
-| 台詞の生成 | `core/service/process/production/dialogue_generator.py` | `plot/*.txt`+`character/*.txt` → `script/*.txt` |
-| 原稿の生成 | `core/service/process/production/scene_generator.py` | `script/*.txt` → `scene/*.yaml`(`scene_id`はシステムが付ける) |
-| 音声の生成 | `core/service/process/production/sound_generator.py` | `scene/*.yaml`+`actor/*.yaml` → `sound/*.mp3`(pydubで連結。ffmpegが必要) |
-
-- 各工程はワンショット(生成AIへの1回の依頼)。プロンプトは`core/prompt/drama_production/`(`dialogue`・`scene`・`sound`)。
-- 生成AIは`core/genai`の`create_text_generator`/`create_speech_generator`(Gemini)を使う。APIキーは`~/.aidc/secrets.env`の
-  `AIDC_GEMINI_API_KEY`(`generator_builder.saved_api_key`。無ければ未設定の旨で止まる)。
-- `main.py`が見るのは`<root_dir>/model/`(モデル定義YAML)だけ(旧来のテキストのファイルの形は2026-10-01に削除)。`apps/sample_data/`を指定すると断る。
-- モデル定義YAMLからの実行(2026-09-30): `apps/sample_data/令和但馬道中膝栗毛`の`drama/`・`agent/`を`<root_dir>/model/`に、`project.yaml`を`<root_dir>/`に複製して使う。仲介は
-  `core/service/process/production/_model_definition_project.py`(暫定。現行の工程が使う`Project`と同じ入口をモデルから用意する)。
-  人物設定は配役のある人物(話者)の`Character`から文章にし(`core/prompt/drama_production/dialogue.py`の`character_profile`)、
-  話者名はフルネーム(照合では空白を無視)。台詞は`model/scripts/`に書き戻し、原稿は`work/scene/`(旧来の形。`Dialogue`に`context`が
-  無いため)、音声は`sound/`。2026-09-30、`Project/TEST_PROJECT_02`で`plot_001`を音声まで完走した(台詞12行、音声103.6秒)。
-  2026-10-01から、話者は演者(`Actor`)のいる配役の人物で、声は演者、演じ方は`Cast.performance`(音声合成への指示のAUDIO PROFILE)、
-  生成AIは`<root_dir>/project.yaml`の`genai`(無ければ既定)。`Project/TEST_PROJECT_03`(新しい`apps/sample_data`+`project.yaml`)で、
-  `TEST_PROJECT_02`の台詞・原稿・音声に対する検査が通ることを確かめた(生成AIは呼んでいない。音声は演じ方を入れる前のもの)。
+- 2026-12-12、旧来の制作の流れ(`main.py`。テキストの作業ファイルで、あらすじ → 台詞 → 原稿 → 音声を通すスクリプト)を、それだけが使う
+  プロンプト・工程・旧来のモデル(`_legacy_drama.py`)と一緒に削除した(同じ工程がGUI・公開APIにそろったため。ユーザー決定。
+  [architecture.md](architecture.md) 5.1節)。共通に使う人物設定の文章は`core/prompt/character_profile.py`へ移した
+  (テストは`tests/core/test_character_profile.py`)。
 
 ## 作品とエージェントのモデル(クラスと属性のみ、2026-09-30)
 
 - `core/model/drama/`(作品)と`core/model/agent/`(参加者)に、[model_design.md](model_design.md)のクラスと属性を定義した。
-  構成は2026-10-01にユーザーが承認した。機能(メソッド)はまだ無い。制作の流れ(main.py)からはまだ使っていない。
-- `core/model/`は純粋なモデルだけにした。現行の制作の流れが使うものは外へ移した: 旧`core/model/drama.py`→`core/schema/formats/_legacy_drama.py`、
+  構成は2026-10-01にユーザーが承認した。機能(メソッド)はまだ無い。
+- `core/model/`は純粋なモデルだけにした。旧来の制作の流れが使うものは外へ移した: 旧`core/model/drama.py`→`core/schema/formats/_legacy_drama.py`(2026-12-12に削除)、
   旧`core/model/project.py`は旧来の`Project`として移した後、2026-10-01に削除した。空の`core/model/factory.py`は削除した。
 - モデル定義YAML(作品の側): `core/model/drama/factory.py`(`build_*`)・`core/schema/formats/dramaturgy_definition.py`・
   `core/infra/io/model_definition_reader.py`・`model_definition_writer.py`。1ファイルでも分割した複数のファイル(シーンごとのプロット・台詞・原稿も別のファイル)でも読み書きでき、
   識別子を保って往復できる(2026-09-30。形は2026-10-01承認。[model_design.md](model_design.md))。テストは`tests/core/test_model_definition_io.py`。
-  公開API・制作の流れからはまだ使っていない。
+  公開API(`drama_draft`の取り込み・書き出し)から使う。
 - `apps/sample_data/`: 作品ごとのディレクトリに分けた(2026-10-01ユーザー)。`令和但馬道中膝栗毛/`はサンプルの人物・プロット・配役を分割方式のモデル定義YAMLにしたもの(旧来のサンプル`apps/sample_project`から変換。元は2026-10-01に削除)。`ハチ北スキー場ガイド/`は企画書(`proposal`)だけを持つ作品(2026-10-01、ユーザー提供の企画書のテキストから)。同じディレクトリの`ハチ北スキー場.kml`は場所の雛形の形に整理した地図(2026-10-02。ユーザー提供のKMLとリフト施設概要表から。2026-10-02にユーザーがGoogle マイマップでLocation 2つとSiteFlow 7本を描き足した。Location 11・SiteFlow 7(`direction`は空)・補助情報)。同じディレクトリの`location_hatchikita.gpkg`は、そのKMLを場所の雛形のGeoPackage(`location_template.gpkg`と同じ表)に流し込んだもの(2026-11-25。表は変えず、補助情報は形で`reference_point`・`reference_line`・`reference_polygon`に分け、KMLのフォルダ名と全属性(空の値も)を`description`に「分類: <フォルダ名>」に続けて「属性名: 値」の行で書いた)
   (2026-09-30、10-01。作品は`drama/`、エージェント(演者)は`agent/`。直下の`project.yaml`はプロジェクトの見本(モデル定義ではない)。場所・台詞・原稿は空の骨組み。変換で見つかった構造上の問題は
   [model_design.md](model_design.md)「サンプルデータ」)。
@@ -70,7 +53,6 @@
   (`core/infra/io/model_definition_patch.py`。規則は[database_design.md](database_design.md))。取り込みは`replace`で全体を置き換えられる。
 - 公開API・HTTP(2026-10-01): `drama_model`(正本・版の一覧・版の写し。読むだけ)と`drama_draft`(下書きの作成・一覧・中身・履歴・
   取り込み(本文・サーバーの手元のパス)・Apply・直接編集・Undo・確定・破棄)。エンドポイントは[database_design.md](database_design.md)。
-- 制作の流れ(main.py)からはまだ使っていない。
 
 ## Web GUI(AIDC Console、2026-10-01)
 
@@ -217,8 +199,8 @@
   (`tests/api/test_ai_build_casting.py`)。Castsタブは一覧に無い配役の言語を警告し、作品の言語として扱う。
   Recordingの言語に、演者に言語ごとの声のある言語も並べるようにした(訳文がまだ無ければ、シーンに訳文が無いことをまとめて示す。
   `tests/api/test_recording.py`)。
-- 文章生成の既定をGemma(Gemini APIの`gemma-4-31b-it`)にした(2026-10-02): `apps/sample_data/project.yaml`の`creative_llm`・`assistive_llm`と、
-  `main.py`の既定(project.yamlに設定が無いとき)。GUIで作った新しいプロジェクトには既定が無い(Generative AIタブで設定する)。
+- 文章生成の既定をGemma(Gemini APIの`gemma-4-31b-it`)にした(2026-10-02): `apps/sample_data/project.yaml`の`creative_llm`・`assistive_llm`
+  (当時は`main.py`の既定も。2026-12-12に削除)。GUIで作った新しいプロジェクトには既定が無い(Generative AIタブで設定する)。
 - 文章生成の設定の分離(2026-10-02): Generative AIタブで、作品作り(Creative LLM)と作業補助(Assistive LLM)を別々に設定する
   (`project.yaml`の`genai.creative_llm`・`assistive_llm`。タスクとの対応は`core/service/process/genai/llm_role.py`。[architecture.md](architecture.md) 2.1節)。
   headless Chromeで、Assistive LLMに手元のllama.cpp(`localhost:8080`)を選ぶ→URLの自動検出→モデル一覧→接続テスト→保存を確かめた。
@@ -226,7 +208,7 @@
   Dramaturgy Editorは、作品の作成→Properties・Actsの編集→Save Versionで版が増えること、未確定の変更があるときのNew Dramaturgyの拒否、
   作品の削除の確定、古い版を元にした編集用の下書きの作り直しを確かめた。
 
-## 実装済みだが、まだ制作の流れ(main.py)から使っていないもの(QIDMから持ち込み、2026-09-29)
+## QIDMから持ち込んだ部品(2026-09-29)
 
 - `core/genai/`: 文章生成(Gemini・OpenAI互換サーバー)、構造化出力、埋め込み、モデル一覧・接続先の候補の取得、
   出力の疑わしい文字の判定(`character_check`)、資料の検索(`rag/`: PDF・DOCX・XLSX・CSVのテキスト化・分割・
@@ -242,4 +224,4 @@
   - `preference`: 生成AIの設定・APIキー・接続確認・モデル一覧・接続先の候補
   - `dataset`: 一覧・PDF/DOCX/XLSXの追加・中身とファイルの取得・メタデータの参照と更新・削除。
     ドラマへの割り当ては無い(常に未割当。[future_design.md](future_design.md)「Drama」)
-- テスト(`tests/`、`.venv/bin/python -m pytest`): 221件が通り、3件がskip(2026-10-02)。skipは参考資料のサンプルが無いため([open_tasks.md](open_tasks.md))。
+- テスト(`tests/`、`.venv/bin/python -m pytest`): 300件が通り、3件がskip(2026-12-12。Web GUIの確認`tests/gui`を含む)。skipは参考資料のサンプルが無いため([open_tasks.md](open_tasks.md))。

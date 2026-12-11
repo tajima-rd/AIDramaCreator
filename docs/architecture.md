@@ -23,11 +23,11 @@
 | --- | --- | --- |
 | `model/` | A | ドラマを構成するオブジェクト |
 | `project/` | A | プロジェクトの定義のみ(操作は`infra/store`・`service/process`) |
-| `prompt/` | A | 用途ごとのプロンプトと、生成AIに返させる構造。生成AIは呼ばない。`drama_production/`=制作の流れの各工程 |
+| `prompt/` | A | 用途ごとのプロンプトと、生成AIに返させる構造。生成AIは呼ばない。`ai_build/`=AI Editorの工程、`character_profile`=人物設定の文章 |
 | `genai/` | (独立) | 生成AIの汎用ライブラリ(2節) |
 | `gis/` | (独立) | 地理情報(GIS)の汎用ライブラリ(2.2節) |
 | `infra/io/`・`infra/store/` | B | 外部とやり取りする形式との変換(モデル定義YAML)・内部状態の永続化(`*_store`) |
-| `service/process/` | B | 内部の処理。`production/`=制作の流れの各工程(`dialogue_generator`・`scene_generator`・`sound_generator`、Recordingタブの`scene_recorder`)、`edit/`=プロジェクト・設定・Datasetの手順、`genai/`=生成AIを使う処理 |
+| `service/process/` | B | 内部の処理。`production/`=作品から成果物を作る処理(Recordingタブの`scene_recorder`)、`edit/`=プロジェクト・設定・Datasetの手順、`genai/`=生成AIを使う処理 |
 | `service/api/` | C | 公開API。リソースの一覧はCLAUDE.mdの構成表(`project`・`drama_draft`・`ai_build`・`production_report`等) |
 | `schema/` | C | 契約(pydantic)。`api/`=公開APIのDTO、`formats/`=ディスクに残るファイル形式 |
 | `api/`(core外) | C | インターフェース: HTTP |
@@ -49,7 +49,7 @@
 ### ファイルの命名規則(2026-09-29ユーザー決定、QIDMに合わせる)
 
 - **A. 静的な状態の定義**(`model`・`project`・`prompt`): 定義する概念の単数形の名詞。役割の接尾辞は付けない。1ファイルに1系統の定義。
-- **B. 動的な処理**(`infra/io`・`infra/store`・`service/process`): 「対象_役割」(例: `dialogue_generator`)。
+- **B. 動的な処理**(`infra/io`・`infra/store`・`service/process`): 「対象_役割」(例: `scene_recorder`)。
   フォルダ名は役割ではなく処理の分野。
 - **C. 外部との境界**(`schema`・`service/api`・`api`): `schema/api`・`service/api`・`api/routers`は同じリソース単位の
   単数形の名詞で1対1に対応させる。
@@ -121,7 +121,7 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
 
 - **リポジトリにキーを置かない。** コードへの直書き・project側の設定ファイルへの保存もしない。
 - キーは利用者のホームの`~/.aidc/secrets.env`(`AIDC_SECRETS_PATH`で変更可)に保存し、そこからだけ読む。シェルの
-  環境変数(`GEMINI_API_KEY`等)からは読まない。制作の流れ(`main.py`)もこの方式に移した(2026-09-29ユーザー決定)。
+  環境変数(`GEMINI_API_KEY`等)からは読まない(2026-09-29ユーザー決定)。
   キーの名前は提供元と接続先から決まる(`generator_builder.api_key_name`。例: `AIDC_GEMINI_API_KEY`)。
 
 ## 4. 作品とエージェントのモデル(`core/model/`)
@@ -151,11 +151,20 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
 - 旧来の形(`apps/sample_project`のテキストのファイル、`<root_dir>/project/`の下の構成)は使わない。互換性は考えず、移行が済んだものは
   設計も含めて残さない。`apps/sample_project`と旧来の`Project`(`_legacy_project.py`)は削除した。
 
+## 5.1 旧来の制作の流れの削除(2026-12-12ユーザー決定)
+
+- `main.py`(テキストの作業ファイル`work/`・`sound/`で、あらすじ → 台詞 → 原稿 → 音声を通すスクリプト)と、それだけが使っていた
+  プロンプト(`core/prompt/drama_production/`)・工程(`core/service/process/production/`の`dialogue_generator`・`scene_generator`・
+  `sound_generator`・`_model_definition_project`)・旧来のモデル(`core/schema/formats/_legacy_drama.py`。30声の表`GeminiVoice`を含む)を削除した。
+- 理由: 同じ工程が、新しいモデルとDBの正本で、GUI・公開APIにそろった(AI EditorのScript・Direction、Recordingタブ)。旧来の音声の指示は
+  人物の設定(演じ方)を音声合成に渡しており、Recordingタブでやめた形(8節「音声合成への指示」)と食い違っていた。
+- 共通に使う人物設定の文章(`character_profile`)は`core/prompt/character_profile.py`へ移した。CLIが要るようになったら、公開APIの上に作る。
+
 ## 6. 生成AIに識別子を決めさせない・出力例に具体的な値を書かない(2026-09-29ユーザー決定)
 
-- `scene_id`等の識別子はシステムが決める。生成AIの出力に含まれていても使わず、システムが付け直す
-  (`scene_generator`)。出力例に`scene_id: "scene_000"`と書いたところ、生成AIが`scene_001`に変え、
-  ファイル名と原稿の中身が食い違った。
+- `scene_id`等の識別子はシステムが決める。生成AIの出力に含まれていても使わず、システムが付け直す。
+  旧来の原稿の生成(2026-12-12に削除)で、出力例に`scene_id: "scene_000"`と書いたところ、生成AIが`scene_001`に変え、
+  ファイル名と原稿の中身が食い違った(AI Editorの工程は、生成AIに要素を名前・番号で指させ、識別子は付けさせない。10節)。
 - プロンプトの出力例(`OutputFormat`のテンプレート)は、記入欄(`<…>`)で書く。具体的な値を書くと、
   生成AIがそのまま写す(`title`、16件すべての`context`が出力例と同じになった)。
 
@@ -313,7 +322,6 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
       失敗したら前の音声を残す。作品の版(Save Version)とは結び付けない。原稿は編集用の下書き(画面に出ている内容)から読む。
     - API: `GET /projects/{id}/recordings`(言語と、シーンごとの足りないもの・音声の有無)・`POST .../recordings`(1シーンを作る。音声合成の失敗は502)・
       `GET .../recordings/{作品}/{言語}/{シーン}.mp3`(音声)。処理は`core/service/process/production/scene_recorder.py`。
-    - `main.py`の音声の生成(旧来の`work/scene/`の原稿と30声の表)とは別の処理(known_issues.md)。
   - Locations(2026-10-02): 作品が参照する場所と、その間の移動(SiteFlow)。地図の取り込み(Import KML / GeoPackage...。7節)、
     場所の名前・案内・事実を書き換え(場所はプロジェクトで共有)、
     移動の向きを決める。形は表示だけ(編集はLocation Editorか取り込みで)。**Make Scenes**は、シーンの無い場所から選んだ幕にシーンを機械的に作る
@@ -643,7 +651,7 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   - **演出付きの原稿があるシーンは断る**(原稿の台詞は`Line`を識別子で参照するので、置き換えると食い違う)。
   - 生成AIには、作品と幕のあらすじ・前のシーン(あらすじと台詞の終わり5行)・次のシーンのあらすじ・対象のシーンの設定(場所の案内すること・事実、
     時期・状況・あらすじ)・話せる人物(配役の演じ方と人物設定)・今の台詞を渡す。長さは利用者の指定に従い、無ければ台詞全体で350字程度
-    (`main.py`の台詞の生成の既定と同じ)。台詞にト書き・話者の名前・括弧書きの動作を書かせない。
+    (旧来の台詞の生成の既定と同じ)。台詞にト書き・話者の名前・括弧書きの動作を書かせない。
   - 右側はDramaturgy Editorの埋め込み専用の`script`(選んだシーンの行を、話者(配役)・台詞・削除で並べ、行を足してSave)。
     各行の「+」でその行の上に新しい行を挿入する(2026-12-10ユーザー決定・実装。ScenesタブのScriptも同じ)。
     シーン全体と行ごと(話者の下)に、文字数と読み上げの時間の目安を出す(2026-12-10ユーザー決定・実装。350字=1分で換算、空白・改行は数えない。

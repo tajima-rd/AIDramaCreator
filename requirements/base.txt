@@ -1,4 +1,4 @@
-# AIDC本体(core/・main.py)の依存。版は.venv(2026-09-29時点)に合わせて固定。
+# AIDC本体(core/)の依存。版は.venv(2026-09-29時点)に合わせて固定。
 # numpy・pypdf・python-dotenvは.venvに無かったため、QIDMと同じ版にしている。
 # shapelyは場所の形(WKT)とproject.db(GeoPackage)の形の列の変換に使う(2026-10-02)。
 #   pip install -r requirements/base.txt

@@ -28,19 +28,19 @@
 - [x] `core/model/`の作品・エージェントのクラスと属性([model_design.md](model_design.md)、2026-09-30)
 - [ ] 各クラスの機能(メソッド)の定義
 - [x] モデル定義YAML(`apps/sample_data`)から制作の流れを実行する(仲介`_model_definition_project.py`、`plot_001`で完走、2026-09-30)
-- [ ] 演じ方(`Cast.performance`)を入れた音声での完走チェックと、残りの4シーン(`plot_002`〜`plot_005`)。`Project/TEST_PROJECT_03`を使う(生成AIの課金を伴うので、実行前にユーザーに確認)
-- [ ] 制作の流れで、原稿をモデル定義YAML(`scenes/`)に書き戻す(旧来の`context`は`Situation`へ。今は旧来の形の作業ファイル)
-- [ ] 制作の流れを新しいモデルへ移し、`core/schema/formats/_legacy_drama.py`を削除する(`_legacy_project.py`は2026-10-01に削除)
+- [x] ~~演じ方を入れた音声での完走チェックと残りの4シーン(main.py)~~(2026-12-12、旧来の制作の流れ(main.py)を削除したので不要になった)。音声の確認はRecordingタブの項目で行う
+- [x] ~~制作の流れで、原稿をモデル定義YAMLに書き戻す~~(2026-12-12、旧来の制作の流れ(main.py)を削除したので不要になった)。原稿はDirectionの工程でモデルに入る
+- [x] 旧来のモデル`core/schema/formats/_legacy_drama.py`を削除する(2026-12-12、旧来の制作の流れと一緒に削除)
 - [ ] Projectの作り直しの残り(GUIを開発しながら決める。[future_design.md](future_design.md)「Projectの作り直し」)
 - [x] 作品モデル(`core/model/drama`)のDB: 正本・版・下書き([database_design.md](database_design.md)、2026-10-01)
 - [x] 作品モデルのDBを公開API(`drama_model`・`drama_draft`)から使えるようにする(2026-10-01)
-- [ ] 制作の流れ(main.py)を、モデル定義YAMLのファイルではなくDBの正本から読むようにする
+- [x] ~~制作の流れ(main.py)をDBの正本から読むようにする~~(2026-12-12、旧来の制作の流れ(main.py)を削除したので不要になった)
 - [x] エージェントの再設計(`BaseAgent`・`AgentTask`、作品が所有、DB・YAML・Agentsタブ。2026-10-01)
 - [x] エージェントの既定の2段(システム既定`core/default/agents/`・プロジェクトのユーザー既定)と、Agentsタブの既定の読み込み(2026-10-02)
 - [ ] システム既定の文面(役割・厳守事項・禁止事項・タスク)の見直し(暫定。ユーザー)
 - [ ] 作品があるプロジェクトへの取り込みで`key`が衝突する([known_issues.md](known_issues.md))
 - [x] エージェントの情報からSystemを組み立てる`core/prompt`の共通の部品(`agent_instruction.py`)と、生成AIを呼ぶ処理(`service/process/genai`)
-- [ ] 制作の流れ(main.py)のプロンプトを、エージェントの情報から組み立てる形へ移すか
+- [x] ~~制作の流れ(main.py)のプロンプトをエージェントの情報から組み立てる形へ移す~~(2026-12-12、旧来の制作の流れ(main.py)を削除したので不要になった)
 - [ ] SQLiteの残り: Datasetの台帳と作品の結び付け(台帳の`drama_id`は地図の補助情報のDatasetで使っている。作品ごとのDatasetの一覧等は未実装)
 - [x] Web GUIの枠(`apps/AIDC-Console`: メニューバー・Tree・パネル、Project Overview・Data Viewer。2026-10-01)
 - [x] GUI: EditメニューとDramaturgy Editor(Properties・Acts)、Treeの作品の一覧(2026-10-01)
@@ -70,10 +70,10 @@
 - [x] 言語ごとの声(CastsタブのVoices by Language)と、音声合成への指示の修正(利用者の書いた設定を渡さない。2026-10-06)
 - [ ] 配役の演じ方(説明・訛り等)を音声に効かせる方法: 今は音声合成に渡していない(日本語の設定を読み上げたため)。英語の演じ方の欄を
   足すか、生成AIで英語の演出に直して渡すか(ユーザーと相談)
-- [ ] `main.py`の音声の生成を、Recordingと同じ処理(`scene_recorder`)に移すか(旧来の`work/scene/`の原稿をやめるか。要相談)
+- [x] ~~`main.py`の音声の生成をRecordingと同じ処理に移す~~(2026-12-12、旧来の制作の流れ(main.py)を削除したので不要になった)
 - [ ] AI Editorの工程を足す(効果音・環境音・BGM等。モデルの属性から)
 - [x] 企画書のYAMLの読み込み(ProposalタブのImport from YAML。フォームに入れ、Saveで下書きへ。2026-10-01)
 - [ ] GUI: 準備の5項目(future_design.md「GUIで扱う制作の準備」)
 - [x] GUIの検証の手順(`tests/gui`。playwrightとChromeで主なパネルとタブを開き、JSのエラーが無いことを確かめる。2026-12-12)
-- [ ] CLIの要否、`main.py`の扱い(保留)
+- [ ] CLIの要否(保留。作るなら公開APIの上に作る。`main.py`は2026-12-12に削除した)
 - [ ] 対話方式の制作(保留。パッケージの移行が終わってから)

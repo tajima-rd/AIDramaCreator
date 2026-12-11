@@ -1,5 +1,5 @@
 # tests/api/test_project.py
-"""Project CRUD(main.py分割後はrouters/project.pyに対応する見込み)のcharacterization test。"""
+"""Project CRUD(api/routers/project.py)のcharacterization test。"""
 
 import yaml
 

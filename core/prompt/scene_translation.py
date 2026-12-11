@@ -18,7 +18,7 @@ from core.model.drama.script import Line
 from core.prompt.agent_instruction import agent_task_sections
 from core.prompt.ai_build.direction import AUDIO_TAGS, bare_text, dialogue_of, ordered_lines
 from core.prompt.ai_build.scene_synopsis import scene_text
-from core.prompt.drama_production.dialogue import character_profile
+from core.prompt.character_profile import character_profile
 
 TASK = "translate"
 

@@ -17,7 +17,7 @@ from core.model.drama import Act, Dramaturgy, Location, Scene
 from core.prompt.agent_instruction import agent_task_sections
 from core.prompt.ai_build.common import COMMON_RULES, BuildMode, EvidenceItem
 from core.prompt.character_import import proposal_text
-from core.prompt.drama_production.dialogue import character_profile
+from core.prompt.character_profile import character_profile
 
 TASK = "write_synopsis"
 

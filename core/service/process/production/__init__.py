@@ -1,14 +1,9 @@
 # core/service/process/production
 """
-制作の流れ(docs/overview.md「制作の流れ」)の各工程。現状は各工程を生成AIへの1回の依頼(ワンショット)で行う。
+作品から成果物を作る処理。
 
-- dialogue_generator: あらすじ+人物設定 → 台詞(script/)
-- scene_generator: 台詞 → 演出付きの原稿YAML(scene/)
-- sound_generator: 原稿 → 音声(sound/のmp3)
+- scene_recorder: 演出付きの原稿から、言語ごとのシーンの音声(mp3)を作る(Dramaturgy EditorのRecordingタブ。docs/architecture.md 8節)
+
+台詞・演出付きの原稿は、AI Editorの工程(core.service.process.genai.ai_builder)で作る。旧来の制作の流れ(main.py。あらすじ → 台詞 →
+原稿 → 音声を作業ファイルで行う)は、2026-12-12に削除した(同じ工程がGUI・公開APIにそろったため)。
 """
-
-from .dialogue_generator import generate_dialogue
-from .scene_generator import generate_scene
-from .sound_generator import generate_sound_drama
-
-__all__ = ["generate_dialogue", "generate_scene", "generate_sound_drama"]

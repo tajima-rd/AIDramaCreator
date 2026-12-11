@@ -24,7 +24,7 @@ from core.prompt.ai_build.casting import cast_text
 from core.prompt.ai_build.common import COMMON_RULES, BuildMode, EvidenceItem
 from core.prompt.ai_build.scene_synopsis import scene_text
 from core.prompt.ai_build.script import scene_position
-from core.prompt.drama_production.dialogue import character_profile
+from core.prompt.character_profile import character_profile
 
 TASK = "direct_scene"
 

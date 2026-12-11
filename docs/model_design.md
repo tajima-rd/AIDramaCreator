@@ -221,7 +221,9 @@ QIDMに準じる(`core/model/drama/factory.py`・`core/model/agent/factory.py`�
   - `apps/sample_data`の`id`は、`key`から決まるUUID(UUIDv5)で、変換し直しても変わらない。
 - `order`は省略すれば並びの中の位置(0から)。未知の属性はエラー(書き誤りを黙って捨てない)。
 
-## 今の制作の流れとの対応
+## 旧来の制作の流れとの対応
+
+旧来の制作の流れ(`main.py`。テキストの作業ファイル)は2026-12-12に削除した。参考に、作業ファイルとモデルの対応を残す。
 
 | 今 | このモデル |
 | --- | --- |
@@ -230,4 +232,4 @@ QIDMに準じる(`core/model/drama/factory.py`・`core/model/agent/factory.py`�
 | `plot/*.txt` | `Scene.synopsis` |
 | `script/*.txt` | `Script` |
 | `scene/*.yaml` | `Scene.elements`(`Dialogue`) |
-| `sound/*.mp3` | 結合した音声(キューシートはUMLに無い。未定) |
+| `sound/*.mp3` | Recordingタブの音声(`recordings/<作品>/<言語>/<シーン>.mp3`。キューシートはUMLに無い。未定) |

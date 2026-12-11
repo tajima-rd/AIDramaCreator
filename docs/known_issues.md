@@ -19,19 +19,8 @@
 
 ## 技術的負債
 
-- **制作の流れ(`main.py`→`core/service/process/production/`)は、演者の声を旧来の30声の表(`GeminiVoice`)で引く**(2026-10-02)。Castsタブ・AI EditorのCastingで
-  新しい声の一覧から選んだ声(例: `ja-jp-advisor-1`)は「声にありません」のエラーになり、演者の`tts_provider`・`tts_model`も使わない
-  (常にproject.yamlの`genai.tts`)。制作の流れを新しいモデルへ移すときに直す(`_model_definition_project.py`の`_actor`)。
-  GUIのRecordingタブ(`scene_recorder`、2026-10-05)は作品のモデルの原稿と演者の声を使うので、この問題は無い。
-
 - **作業補助の生成AIに手元のllama.cppを使うと、企画書の登場人物の取り込み・矛盾の確認に1回約3分かかる**(2026-10-02、Ryzen AI 7 PRO 350の内蔵GPU、
   Gemma 4 26B-A4B Q8)。原因は2つ: llama.cppがGemma 4の推論(thinking)を既定で行うこと(要求に`chat_template_kwargs: {enable_thinking: false}`を
   付ければ止まることを確かめた)と、プロンプトの読み込みが毎秒約30トークンと遅いこと(登録済みの人物の設定は約2500トークン)。`core/genai`の
   OpenAI互換の生成器は思考の指定(`TextConfig.thinking_level`)を受け付けずエラーにしている。対処(推論を止める指定を足すか等)はユーザーと相談する。
 - 手元のモデルが作った人物の骨組みは、読みを漢字のまま返す・特徴の定義(Definition)の欄に説明を書く等、指示に従わないことがある(2026-10-02)。
-- `core/schema/formats/_legacy_drama.py`(旧`core/model/drama.py`。新しいモデルに移ったら削除する):
-  - 声の一覧`GeminiVoice`(提供元に依存するもの)がドラマのモデルに入っている。
-  - `Actor`がフィールドと同名のproperty(`character_name`・`label`・`gender`)を定義している(実害は無いが不要)。
-- `core/prompt/drama_production/sound.py`が`core/schema/formats/_legacy_drama.py`(`Transcript`)をimportしている。`prompt`は
-  `genai.prompt`と`model`だけを使う決まり([architecture.md](architecture.md) 1.1)に反する。旧モデルを削除するときに解消する。
-- `main.py`は、`system_instruction`と`TextConfig`(思考の深さ・temperature等)を直書きしている(接続先は`<root_dir>/project.yaml`の`genai`)。

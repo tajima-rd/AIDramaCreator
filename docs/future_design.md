@@ -6,7 +6,7 @@
 
 - 作品モデルの公開APIの形は決まった([architecture.md](architecture.md) 7節、2026-10-01)。HTTPはYAML。
 - Web GUIは`apps/AIDC-Console`に作ることに決まった([architecture.md](architecture.md) 8節、2026-10-01)。
-- CLIの要否。`main.py`の扱い。
+- CLIの要否(作るなら公開APIの上に作る)。`main.py`(旧来の制作の流れ)は2026-12-12に削除した([architecture.md](architecture.md) 5.1節)。
 
 ## GUIで扱う制作の準備(2026-09-29ユーザー提供。GUIはQIDMの`apps/QIDM`を参考に設計する)
 
@@ -83,12 +83,10 @@
 - 決まったこと([architecture.md](architecture.md) 5節・7節、2026-10-01): 旧来の`Project`は削除した。`Project`はメタ情報と設定だけを持ち、
   作品モデルはDBの正本。`ModelDefinition`は`core/infra/io`のまま。
 - 残り(GUIを開発しながら決める。2026-10-01ユーザー):
-  - ディレクトリ構成: `drafts/`(下書きはDBに入れたので未使用)、制作の出力(`work/`・`sound/`)、実験用の`<root_dir>/model/`(モデル定義YAMLの複製。
+  - ディレクトリ構成: `drafts/`(下書きはDBに入れたので未使用)、旧来の制作の流れの出力(`work/`・`sound/`。2026-12-12に流れを削除したので、もう作られない。音声は`recordings/`)、実験用の`<root_dir>/model/`(モデル定義YAMLの複製。
     DBが正本になったので、取り込みの元としてだけ使う)。
-  - 制作の流れの入出力(DBの正本から読み、生成の結果を下書きに反映する形。音声ファイルの参照)。
   - エージェント(演者の声`voice_name`)の置き場所。
-  - 生成AIの設定: `main.py`に直書きの`system_instruction`・`TextConfig`の置き場所。
-  - レジストリと`project_id`(公開APIはレジストリ、`main.py`はディレクトリを直接受け取る)、Datasetと作品の結び付け、
+  - レジストリと`project_id`、Datasetと作品の結び付け、
     `project.yaml`の`server.base_url`・`paths`の要否、別名で保存の扱い(`core/project/project.py`は2026-12-12に素のクラスにした)。
 
 ## Dramaturgy(QIDMのDomainに相当する階層)
@@ -126,7 +124,7 @@
 ## ドラマの構成要素の再定義(`core/model/`)
 
 - 人物(character)と声・演者(actor)の区別、場面(scene)・台詞(transcript)・演出(DirectorNotes)の構造。
-- 提供元に依存する声の一覧(`GeminiVoice`)と音声タグ(`AudioTag`)の置き場所。
+- 音声タグの一覧の置き場所(今は`core/prompt/ai_build/direction.py`の`AUDIO_TAGS`。旧来の30声の表`GeminiVoice`は2026-12-12に削除した)。
 - 翻訳(サンプルの`scene_000_ch.yaml`は中国語)を工程として扱うか。
 
 ## LocationとSiteFlow(2026-10-02ユーザー)

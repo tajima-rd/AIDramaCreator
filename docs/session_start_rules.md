@@ -20,15 +20,16 @@
 
 ## 3. コードの読み方
 
-- 制作の流れの入口は`main.py`→`core/service/process/production/`→`core/prompt/drama_production/`。
-- APIキーは`~/.aidc/secrets.env`の`AIDC_GEMINI_API_KEY`から読む(`main.py`→`generator_builder.saved_api_key`)。
+- 入口はHTTPの`api/main.py`→`api/routers/<リソース>.py`→`core/service/api/<リソース>.py`(公開API)→`core/service/process/`。
+  画面は`apps/AIDC-Console/static/`(パネルごとのJS)。生成AIを使う工程は`core/service/process/genai/`とそのプロンプト`core/prompt/`。
+- APIキーは`~/.aidc/secrets.env`(提供元ごとの名前。例: `AIDC_GEMINI_API_KEY`)から読む(`generator_builder.saved_api_key`)。
   シェルの環境変数からは読まない。保存は公開APIの`preference`か`core.infra.store.secret_env_store.save_secret`。
 - 生成AIは`core/genai/__init__.py`のdocstringに全体の案内がある。
 
 ## 4. 動作確認
 
-- Python 3.12、`.venv`を使う(`.venv/bin/python main.py Project/TEST_PROJECT_01`。使い方は`main.py`のdocstring)。
-  音声の連結にffmpegが必要。
+- Python 3.12、`.venv`を使う。APIサーバーは`scripts/server/start.sh`(停止は`stop.sh`)で起動し、Chromeで
+  `http://127.0.0.1:8100/app/`を開く。音声の連結にffmpegが必要。
 - 生成AIを呼ぶ工程はAPIキーと課金を伴う。実行の前にユーザーに確認すること。
 - 自動テスト: `.venv/bin/python -m pytest`(依存は`requirements/dev.txt`)。テストはtmp_pathの
   中だけで動き、実レジストリ(`~/.aidc/`)に触れない。

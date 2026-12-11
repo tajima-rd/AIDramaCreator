@@ -21,7 +21,7 @@ from core.model.drama import Character, CharacterGroup, Dramaturgy, Relationship
 from core.prompt.agent_instruction import agent_task_sections
 from core.prompt.ai_build.common import COMMON_RULES, BuildMode, EvidenceItem
 from core.prompt.character_import import CharacteristicSketch, proposal_text
-from core.prompt.drama_production.dialogue import character_profile
+from core.prompt.character_profile import character_profile
 
 CHARACTERS_TASK = "create_character"
 GROUPS_TASK = "create_character_group"
