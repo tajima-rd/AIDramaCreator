@@ -4,46 +4,48 @@
  * モデル定義YAMLのファイル(1つ、または分割したファイルをまとめて)を、編集用の下書き(Dramaturgy Editor等と共通)に重ねる。
  * 確定はSave Version。取り込む前にサーバーでkeyの衝突を調べ(import-definitionのapply: false)、衝突があれば要素ごとに
  * YAML優先(YAMLの要素で既存の要素を上書き。既存のidを保つ)かDB優先(既存を残し、YAMLの要素は別の要素として足す)を選んでもらう。
- * apiFetch/openModal/closeModal/fieldError/showToast/showApiError/escapeHtml/EditorDraft/reloadOpenedEditorsをグローバル利用する。
+ * t/apiFetch/openModal/closeModal/fieldError/showToast/showApiError/escapeHtml/EditorDraft/reloadOpenedEditorsをグローバル利用する。
  */
 
 // 衝突した要素の種類(要素を持つ一覧の名前)の表示名
-const MODEL_IMPORT_KIND_LABELS = {
-  dramaturgies: "Dramaturgy",
-  acts: "Act",
-  scenes: "Scene",
-  characters: "Character",
-  character_groups: "Character Group",
-  relationships: "Relationship",
-  biographies: "Biography",
-  casts: "Cast",
-  lines: "Line",
-  elements: "Script Element",
-  temporal_nodes: "Temporal Node",
-  temporal_edges: "Temporal Edge",
-  locations: "Location",
-  site_flows: "Site Flow",
-  agents: "Agent",
-};
+function modelImportKindLabel(kind) {
+  const labels = {
+    dramaturgies: t("modelImport.kind.dramaturgies"),
+    acts: t("modelImport.kind.acts"),
+    scenes: t("modelImport.kind.scenes"),
+    characters: t("modelImport.kind.characters"),
+    character_groups: t("modelImport.kind.character_groups"),
+    relationships: t("modelImport.kind.relationships"),
+    biographies: t("modelImport.kind.biographies"),
+    casts: t("modelImport.kind.casts"),
+    lines: t("modelImport.kind.lines"),
+    elements: t("modelImport.kind.elements"),
+    temporal_nodes: t("modelImport.kind.temporal_nodes"),
+    temporal_edges: t("modelImport.kind.temporal_edges"),
+    locations: t("modelImport.kind.locations"),
+    site_flows: t("modelImport.kind.site_flows"),
+    agents: t("modelImport.kind.agents"),
+  };
+  return labels[kind] || kind;
+}
 
 function actionImportModelDefinition() {
   if (!state.project) {
-    showToast("先にプロジェクトを開いてください", "error");
+    showToast(t("common.toast.openProjectFirst"), "error");
     return;
   }
   openModal({
-    title: "Import Model Definition YAML",
+    title: escapeHtml(t("modelImport.title")),
     bodyHtml: `
       <div class="field">
-        <label for="mi_files">Files</label>
+        <label for="mi_files">${escapeHtml(t("modelImport.files"))}</label>
         <input type="file" id="mi_files" accept=".yaml,.yml" multiple>
-        <div class="field-hint">モデル定義YAML(1ファイル、または分割したファイルをまとめて選ぶ)。編集用の下書きに重ね、Save Versionで確定します。
-          keyが既存の要素と重なれば、取り込む前に要素ごとにどちらを優先するかを選びます。</div>
+        <div class="field-hint">${escapeHtml(t("modelImport.filesHint"))}</div>
         <div class="field-error" id="err_mi_files"></div>
       </div>`,
     buttons: [
-      { label: "Cancel", onClick: closeModal },
-      { label: "Import...", icon: "import", primary: true, onClick: () => modelImportCheck() },
+      { label: escapeHtml(t("common.button.cancel")), onClick: closeModal },
+      { label: escapeHtml(`${t("common.button.import")}...`), icon: "import", primary: true, onClick: () => modelImportCheck() },
     ],
   });
 }
@@ -53,7 +55,7 @@ async function modelImportCheck() {
   const files = [...box.querySelector("#mi_files").files];
   fieldError(box, "mi_files", "");
   if (!files.length) {
-    fieldError(box, "mi_files", "ファイルを選んでください");
+    fieldError(box, "mi_files", t("modelImport.chooseFiles"));
     return;
   }
   const projectId = state.project.project_id;
@@ -78,10 +80,10 @@ function modelImportChooseConflicts(projectId, url, texts, conflicts, fileCount)
   const rows = conflicts
     .map(
       (c, i) => `<tr>
-        <td>${escapeHtml(MODEL_IMPORT_KIND_LABELS[c.kind] || c.kind)}</td>
+        <td>${escapeHtml(modelImportKindLabel(c.kind))}</td>
         <td><code>${escapeHtml(c.key)}</code></td>
-        <td>${escapeHtml(c.existing_label || "(No Name)")}</td>
-        <td>${escapeHtml(c.imported_label || "(No Name)")}</td>
+        <td>${escapeHtml(c.existing_label || t("common.noName"))}</td>
+        <td>${escapeHtml(c.imported_label || t("common.noName"))}</td>
         <td class="mi-prefer">
           <label><input type="radio" name="mi_prefer_${i}" value="yaml"> YAML</label>
           <label><input type="radio" name="mi_prefer_${i}" value="db"> DB</label>
@@ -89,16 +91,15 @@ function modelImportChooseConflicts(projectId, url, texts, conflicts, fileCount)
     )
     .join("");
   openModal({
-    title: "Resolve Key Conflicts",
+    title: escapeHtml(t("modelImport.conflictsTitle")),
     bodyHtml: `
-      <p class="field-hint">取り込むYAMLの${conflicts.length}件の要素が、下書きの既存の要素と同じkeyを持っています。要素ごとにどちらを優先するかを選んでください。<br>
-        YAML=YAMLの要素で既存の要素を上書きします(既存のidを保つ)。DB=既存の要素はそのまま残し、YAMLの要素はkeyを付け替えて別の要素として足します。</p>
+      <p class="field-hint">${escapeHtml(t("modelImport.conflictsHint", { count: conflicts.length }))}<br>${escapeHtml(t("modelImport.preferHint"))}</p>
       <div class="mi-bulk">
-        <button type="button" class="btn" data-mi-all="yaml">Prefer YAML for All</button>
-        <button type="button" class="btn" data-mi-all="db">Prefer DB for All</button>
+        <button type="button" class="btn" data-mi-all="yaml">${escapeHtml(t("modelImport.preferYamlAll"))}</button>
+        <button type="button" class="btn" data-mi-all="db">${escapeHtml(t("modelImport.preferDbAll"))}</button>
       </div>
       <div class="mi-table-wrap"><table class="attr-table mi-table">
-        <thead><tr><th>Kind</th><th>Key</th><th>DB (Existing)</th><th>YAML (Imported)</th><th>Prefer</th></tr></thead>
+        <thead><tr><th>${escapeHtml(t("modelImport.column.kind"))}</th><th>${escapeHtml(t("modelImport.column.key"))}</th><th>${escapeHtml(t("modelImport.column.existing"))}</th><th>${escapeHtml(t("modelImport.column.imported"))}</th><th>${escapeHtml(t("modelImport.column.prefer"))}</th></tr></thead>
         <tbody>${rows}</tbody>
       </table></div>`,
     onMount: (box) => {
@@ -116,9 +117,9 @@ function modelImportChooseConflicts(projectId, url, texts, conflicts, fileCount)
       refresh();
     },
     buttons: [
-      { label: "Cancel", onClick: closeModal },
+      { label: escapeHtml(t("common.button.cancel")), onClick: closeModal },
       {
-        label: "Import",
+        label: escapeHtml(t("common.button.import")),
         icon: "import",
         primary: true,
         onClick: async () => {
@@ -142,6 +143,6 @@ function modelImportChooseConflicts(projectId, url, texts, conflicts, fileCount)
 async function modelImportApply(projectId, url, texts, choices, fileCount) {
   await apiFetch(url, { method: "POST", bodyObj: { texts, apply: true, choices } });
   closeModal();
-  showToast(`モデル定義YAML(${fileCount}ファイル)を下書きに取り込みました。Save Versionで確定してください`, "ok");
+  showToast(t("modelImport.imported", { count: fileCount }), "ok");
   await reloadOpenedEditors(projectId);
 }

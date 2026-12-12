@@ -24,15 +24,17 @@
 const CE_NEW = "__new__";
 
 // 語尾の種類(core.model.drama.speech_style.SentenceEndingKind)と表示名
-const CE_ENDING_KINDS = [
-  ["normal", "Normal"],
-  ["conjecture", "Conjecture"],
-  ["question", "Question"],
-  ["negation", "Negation"],
-  ["command", "Command"],
-  ["request", "Request"],
-  ["exclamation", "Exclamation"],
-];
+function ceEndingKinds() {
+  return [
+    ["normal", t("character.ending.normal")],
+    ["conjecture", t("character.ending.conjecture")],
+    ["question", t("character.ending.question")],
+    ["negation", t("character.ending.negation")],
+    ["command", t("character.ending.command")],
+    ["request", t("character.ending.request")],
+    ["exclamation", t("character.ending.exclamation")],
+  ];
+}
 
 // 語尾の例の区切り(1つの入力欄に複数の例を書く)
 const CE_EXAMPLE_SEPARATOR = " / ";
@@ -72,7 +74,7 @@ customElements.define(
       this.innerHTML = `
         <div class="panel-header" id="ce-header"></div>
         <div class="panel-tabs" id="ce-tabs"></div>
-        <div class="panel-body" id="ce-body"><p class="placeholder">読み込んでいます…</p></div>
+        <div class="panel-body" id="ce-body"><p class="placeholder">${escapeHtml(t("common.loading"))}</p></div>
       `;
     }
 
@@ -214,15 +216,15 @@ customElements.define(
       const header = this.querySelector("#ce-header");
       header.innerHTML = `
         <div class="panel-header-row">
-          <span class="panel-header-title">Character Editor</span>
+          <span class="panel-header-title">${escapeHtml(t("character.title"))}</span>
           <div class="panel-header-actions">
             <span class="panel-header-version">${escapeHtml(this.draft.versionLabel())}</span>
-            <button type="button" class="${this.draft.versionButtonClass()}" id="ce_save_version">${iconLabel("version", "Save Version")}</button>
+            <button type="button" class="${this.draft.versionButtonClass()}" id="ce_save_version">${iconLabel("version", escapeHtml(t("common.button.saveVersion")))}</button>
           </div>
         </div>
       `;
       header.querySelector("#ce_save_version").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveVersion())
+        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveVersion())
       );
     }
 
@@ -230,10 +232,10 @@ customElements.define(
       try {
         const version = await this.draft.confirm();
         if (version === null) {
-          showToast(`確定する変更はありません(${this.draft.versionLabel()}のまま)`, "info");
+          showToast(t("draft.nothingToConfirm", { version: this.draft.versionLabel() }), "info");
           return;
         }
-        showToast(`版 v${version} として確定しました`, "ok");
+        showToast(t("draft.confirmed", { version }), "ok");
         this.dispatchEvent(new CustomEvent("character-editor-saved", { bubbles: true }));
         await this.reloadContent();
       } catch (e) {
@@ -245,9 +247,9 @@ customElements.define(
       const tabs = this.querySelector("#ce-tabs");
       tabs.innerHTML = "";
       for (const [key, label] of [
-        ["characters", "Characters"],
-        ["groups", "Groups"],
-        ["relationships", "Relationships"],
+        ["characters", t("character.tab.characters")],
+        ["groups", t("character.tab.groups")],
+        ["relationships", t("character.tab.relationships")],
       ]) {
         const btn = document.createElement("button");
         btn.className = "panel-tab" + (this.activeTab === key ? " active" : "");
@@ -279,11 +281,12 @@ customElements.define(
         item.addEventListener("click", () => onSelect(it.id));
         list.appendChild(item);
       }
-      for (const [label, onClick] of extraButtons) {
+      // extraButtonsは[表示名, 押したとき, アイコン(無ければadd)]
+      for (const [label, onClick, icon] of extraButtons) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "btn";
-        btn.innerHTML = iconLabel(label.startsWith("Import") ? "import" : "add", escapeHtml(label));
+        btn.innerHTML = iconLabel(icon || "add", escapeHtml(label));
         btn.addEventListener("click", onClick);
         bar.appendChild(btn);
       }
@@ -304,20 +307,20 @@ customElements.define(
         .sort((a, b) => (a.reading || a.name).localeCompare(b.reading || b.name, "ja"))
         .map((c) => ({ id: c.id, alias: c.name, name: [c.reading, c.gender, c.age].filter(Boolean).join(" · ") || " " }));
       const selected = this.characterView === "import" ? null : this.selectedCharacterId;
-      this.renderMaster(body.querySelector("#ce-character-master"), items, selected, "(No Characters)", (id) => {
+      this.renderMaster(body.querySelector("#ce-character-master"), items, selected, t("character.noCharacters"), (id) => {
         this.characterView = "detail";
         this.selectedCharacterId = id;
         this.renderBody();
       }, [
-        ["Add Character", () => {
+        [t("character.addCharacter"), () => {
           this.characterView = "detail";
           this.selectedCharacterId = CE_NEW;
           this.renderBody();
         }],
-        ["Import from Proposal...", () => {
+        [`${t("character.importFromProposal")}...`, () => {
           this.characterView = "import";
           this.renderBody();
-        }],
+        }, "import"],
       ]);
       const detail = body.querySelector("#ce-character-detail");
       if (this.characterView === "import") this.renderImport(detail);
@@ -375,13 +378,13 @@ customElements.define(
     characterUsages(character) {
       const usages = [];
       for (const d of this.dramaturgies()) {
-        if ((d.characters || []).some((r) => r.ref === character.key)) usages.push(`作品「${d.title}」の登場人物`);
-        if ((d.casts || []).some((cast) => cast.character && cast.character.ref === character.key)) usages.push(`作品「${d.title}」の配役`);
+        if ((d.characters || []).some((r) => r.ref === character.key)) usages.push(t("character.usage.workCharacter", { title: d.title }));
+        if ((d.casts || []).some((cast) => cast.character && cast.character.ref === character.key)) usages.push(t("character.usage.workCast", { title: d.title }));
       }
       const relationshipCount = this.relationships().filter((r) => r.source.ref === character.key || r.target.ref === character.key).length;
-      if (relationshipCount) usages.push(`人物関係 ${relationshipCount}件`);
+      if (relationshipCount) usages.push(t("character.usage.relationships", { count: relationshipCount }));
       for (const g of this.groups()) {
-        if ((g.members || []).some((m) => m.ref === character.key)) usages.push(`まとまり「${g.name}」`);
+        if ((g.members || []).some((m) => m.ref === character.key)) usages.push(t("character.usage.group", { name: g.name }));
       }
       return usages;
     }
@@ -396,15 +399,15 @@ customElements.define(
           ${hint ? `<div class="field-hint">${hint}</div>` : ""}
         </div>`;
       const kindOptions = (current) =>
-        CE_ENDING_KINDS.map(([v, l]) => `<option value="${v}" ${v === current ? "selected" : ""}>${escapeHtml(l)}</option>`).join("");
+        ceEndingKinds().map(([v, l]) => `<option value="${v}" ${v === current ? "selected" : ""}>${escapeHtml(l)}</option>`).join("");
       const endingsHtml = form.endings
         .map(
           (e, i) => `
         <div class="panel-form-row cf-ending" data-index="${i}">
           <div class="field" style="flex: 0 0 110px"><select class="cf-ending-kind">${kindOptions(e.kind)}</select></div>
-          <div class="field"><input type="text" class="cf-ending-examples" placeholder="例(「${CE_EXAMPLE_SEPARATOR.trim()}」で区切る)" value="${escapeAttr(e.examples)}"></div>
-          <div class="field"><input type="text" class="cf-ending-description" placeholder="説明" value="${escapeAttr(e.description)}"></div>
-          <button type="button" class="btn btn-icon" data-action="remove-ending" data-index="${i}" title="この語尾を消す" aria-label="この語尾を消す">${iconSvg("delete")}</button>
+          <div class="field"><input type="text" class="cf-ending-examples" placeholder="${escapeAttr(t("character.ending.examplesPlaceholder", { separator: CE_EXAMPLE_SEPARATOR.trim() }))}" value="${escapeAttr(e.examples)}"></div>
+          <div class="field"><input type="text" class="cf-ending-description" placeholder="${escapeAttr(t("character.descriptionPlaceholder"))}" value="${escapeAttr(e.description)}"></div>
+          <button type="button" class="btn btn-icon" data-action="remove-ending" data-index="${i}" ${iconOnlyAttrs(t("character.ending.remove"))}>${iconSvg("delete")}</button>
         </div>`
         )
         .join("");
@@ -413,24 +416,24 @@ customElements.define(
           (ch, i) => `
         <div class="agent-task cf-characteristic" data-index="${i}">
           <div class="panel-form-row">
-            <div class="field"><label>Item</label><input type="text" class="cf-char-item" placeholder="まとまりの名前(例: 人物像)" value="${escapeAttr(ch.item)}"></div>
-            <div class="field"><label>Definition</label><input type="text" class="cf-char-definition" placeholder="名前の意味(任意)" value="${escapeAttr(ch.definition)}"></div>
-            <button type="button" class="btn btn-icon" data-action="remove-characteristic" data-index="${i}" title="このまとまりを消す" aria-label="このまとまりを消す">${iconSvg("delete")}</button>
+            <div class="field"><label>${escapeHtml(t("character.characteristic.item"))}</label><input type="text" class="cf-char-item" placeholder="${escapeAttr(t("character.characteristic.itemPlaceholder"))}" value="${escapeAttr(ch.item)}"></div>
+            <div class="field"><label>${escapeHtml(t("character.characteristic.definition"))}</label><input type="text" class="cf-char-definition" placeholder="${escapeAttr(t("character.characteristic.definitionPlaceholder"))}" value="${escapeAttr(ch.definition)}"></div>
+            <button type="button" class="btn btn-icon" data-action="remove-characteristic" data-index="${i}" ${iconOnlyAttrs(t("character.characteristic.remove"))}>${iconSvg("delete")}</button>
           </div>
-          <div class="field"><textarea class="prose cf-char-description" placeholder="説明(任意)">${escapeHtml(ch.description)}</textarea></div>
+          <div class="field"><textarea class="prose cf-char-description" placeholder="${escapeAttr(t("character.optionalDescription"))}">${escapeHtml(ch.description)}</textarea></div>
           ${ch.features
             .map(
               (f, j) => `
             <div class="panel-form-row cf-feature" data-index="${j}">
-              <div class="field"><input type="text" class="cf-feat-item" placeholder="項目" value="${escapeAttr(f.item)}"></div>
-              <div class="field"><input type="text" class="cf-feat-value" placeholder="値" value="${escapeAttr(f.value)}"></div>
-              <div class="field"><input type="text" class="cf-feat-definition" placeholder="項目の意味(任意)" value="${escapeAttr(f.definition)}"></div>
-              <div class="field"><input type="text" class="cf-feat-description" placeholder="説明(任意)" value="${escapeAttr(f.description)}"></div>
-              <button type="button" class="btn btn-icon" data-action="remove-feature" data-index="${i}" data-feature="${j}" title="この項目を消す" aria-label="この項目を消す">${iconSvg("delete")}</button>
+              <div class="field"><input type="text" class="cf-feat-item" placeholder="${escapeAttr(t("character.feature.item"))}" value="${escapeAttr(f.item)}"></div>
+              <div class="field"><input type="text" class="cf-feat-value" placeholder="${escapeAttr(t("character.feature.value"))}" value="${escapeAttr(f.value)}"></div>
+              <div class="field"><input type="text" class="cf-feat-definition" placeholder="${escapeAttr(t("character.feature.definition"))}" value="${escapeAttr(f.definition)}"></div>
+              <div class="field"><input type="text" class="cf-feat-description" placeholder="${escapeAttr(t("character.optionalDescription"))}" value="${escapeAttr(f.description)}"></div>
+              <button type="button" class="btn btn-icon" data-action="remove-feature" data-index="${i}" data-feature="${j}" ${iconOnlyAttrs(t("character.feature.remove"))}>${iconSvg("delete")}</button>
             </div>`
             )
             .join("")}
-          <div><button type="button" class="btn" data-action="add-feature" data-index="${i}">${iconLabel("add", "Add Feature")}</button></div>
+          <div><button type="button" class="btn" data-action="add-feature" data-index="${i}">${iconLabel("add", escapeHtml(t("character.feature.add")))}</button></div>
         </div>`
         )
         .join("");
@@ -441,7 +444,7 @@ customElements.define(
       const biographiesHtml = form.biographies
         .map((b, i) => {
           const periodOptions = [
-            `<option value="" ${b.period ? "" : "selected"}>(Select Period)</option>`,
+            `<option value="" ${b.period ? "" : "selected"}>${escapeHtml(t("character.biography.selectPeriod"))}</option>`,
             ...nodes.map((n) => `<option value="${escapeAttr(n.key)}" ${n.key === b.period ? "selected" : ""}>${escapeHtml(this.nodeLabel(n.key))}</option>`),
           ].join("");
           const relationshipChecks = ownRelationships
@@ -454,54 +457,54 @@ customElements.define(
           return `
           <div class="agent-task cf-biography" data-index="${i}" data-id="${escapeAttr(b.id || "")}">
             <div class="panel-form-row">
-              <div class="field"><label>Period</label><select class="cf-bio-period">${periodOptions}</select></div>
-              <button type="button" class="btn btn-icon" data-action="remove-biography" data-index="${i}" title="この経歴を消す" aria-label="この経歴を消す">${iconSvg("delete")}</button>
+              <div class="field"><label>${escapeHtml(t("character.biography.period"))}</label><select class="cf-bio-period">${periodOptions}</select></div>
+              <button type="button" class="btn btn-icon" data-action="remove-biography" data-index="${i}" ${iconOnlyAttrs(t("character.biography.remove"))}>${iconSvg("delete")}</button>
             </div>
-            <div class="field"><label>Episode</label><textarea class="prose cf-bio-episode">${escapeHtml(b.episode)}</textarea></div>
-            ${ownRelationships.length ? `<div class="field"><label>Involved Relationships</label>${relationshipChecks}</div>` : ""}
+            <div class="field"><label>${escapeHtml(t("character.biography.episode"))}</label><textarea class="prose cf-bio-episode">${escapeHtml(b.episode)}</textarea></div>
+            ${ownRelationships.length ? `<div class="field"><label>${escapeHtml(t("character.biography.involvedRelationships"))}</label>${relationshipChecks}</div>` : ""}
           </div>`;
         })
         .join("");
       const usages = character ? this.characterUsages(character) : [];
       detail.innerHTML = `
-        <div class="panel-section-title">${escapeHtml(isNew ? "New Character" : character.name)}</div>
+        <div class="panel-section-title">${escapeHtml(isNew ? t("character.newCharacter") : character.name)}</div>
         <div class="panel-form panel-form--wide">
           ${isNew ? "" : `<div class="panel-readonly-id">ID: ${escapeHtml(character.id)}</div>`}
-          <div class="field-hint">名前だけでも登録できます。設定は、必要になったときに足してください。</div>
+          <div class="field-hint">${escapeHtml(t("character.nameOnlyHint"))}</div>
           <div class="panel-form-row">
-            ${textField("cf_name", "Name", form.name)}
-            ${textField("cf_reading", "Reading", form.reading, "読み(かな)")}
+            ${textField("cf_name", escapeHtml(t("character.field.name")), form.name)}
+            ${textField("cf_reading", escapeHtml(t("character.field.reading")), form.reading, escapeHtml(t("character.field.readingHint")))}
           </div>
           <div class="panel-form-row">
-            ${textField("cf_gender", "Gender", form.gender)}
-            ${textField("cf_age", "Age", form.age, "年齢・年代(例: 40代)")}
+            ${textField("cf_gender", escapeHtml(t("character.field.gender")), form.gender)}
+            ${textField("cf_age", escapeHtml(t("character.field.age")), form.age, escapeHtml(t("character.field.ageHint")))}
           </div>
-          <div class="panel-section-title">Speech Style</div>
+          <div class="panel-section-title">${escapeHtml(t("character.speech.title"))}</div>
           <div class="panel-form-row">
-            ${textField("cf_first_person", "First Person", form.first_person, "一人称")}
-            ${textField("cf_tone", "Tone", form.tone, "相手を問わない既定の口調(相手ごとの口調は人物関係に書く)")}
+            ${textField("cf_first_person", escapeHtml(t("character.speech.firstPerson")), form.first_person, escapeHtml(t("character.speech.firstPersonHint")))}
+            ${textField("cf_tone", escapeHtml(t("character.speech.tone")), form.tone, escapeHtml(t("character.speech.toneHint")))}
           </div>
-          ${area("cf_speech_description", "Description", form.speech_description, "話し方の説明")}
+          ${area("cf_speech_description", escapeHtml(t("character.field.description")), form.speech_description, escapeHtml(t("character.speech.descriptionHint")))}
           <div class="field">
-            <label>Sentence Endings</label>
-            ${endingsHtml || `<p class="field-hint">(語尾はありません)</p>`}
-            <div><button type="button" class="btn" data-action="add-ending">${iconLabel("add", "Add Ending")}</button></div>
+            <label>${escapeHtml(t("character.ending.title"))}</label>
+            ${endingsHtml || `<p class="field-hint">${escapeHtml(t("character.ending.none"))}</p>`}
+            <div><button type="button" class="btn" data-action="add-ending">${iconLabel("add", escapeHtml(t("character.ending.add")))}</button></div>
           </div>
-          <div class="panel-section-title">Characteristics</div>
-          <div class="field-hint">人物像の特徴を、まとまり(例: 人物像・外見)と項目(項目: 値)の2階層で書きます。</div>
-          ${characteristicsHtml || `<p class="field-hint">(特徴はありません)</p>`}
-          <div><button type="button" class="btn" data-action="add-characteristic">${iconLabel("add", "Add Characteristic")}</button></div>
-          <div class="panel-section-title">Biographies</div>
-          ${biographiesHtml || `<p class="field-hint">(経歴はありません)</p>`}
+          <div class="panel-section-title">${escapeHtml(t("character.characteristic.title"))}</div>
+          <div class="field-hint">${escapeHtml(t("character.characteristic.hint"))}</div>
+          ${characteristicsHtml || `<p class="field-hint">${escapeHtml(t("character.characteristic.none"))}</p>`}
+          <div><button type="button" class="btn" data-action="add-characteristic">${iconLabel("add", escapeHtml(t("character.characteristic.add")))}</button></div>
+          <div class="panel-section-title">${escapeHtml(t("character.biography.title"))}</div>
+          ${biographiesHtml || `<p class="field-hint">${escapeHtml(t("character.biography.none"))}</p>`}
           <div>
-            <button type="button" class="btn" data-action="add-biography" ${nodes.length ? "" : "disabled"}>${iconLabel("add", "Add Biography")}</button>
-            ${nodes.length ? "" : `<div class="field-hint">経歴には時期が要ります。時期(temporal_nodes)がまだ無いため追加できません。</div>`}
+            <button type="button" class="btn" data-action="add-biography" ${nodes.length ? "" : "disabled"}>${iconLabel("add", escapeHtml(t("character.biography.add")))}</button>
+            ${nodes.length ? "" : `<div class="field-hint">${escapeHtml(t("character.biography.needPeriods"))}</div>`}
           </div>
-          ${usages.length ? `<div class="field-hint">使われている所: ${escapeHtml(usages.join("・"))}</div>` : ""}
+          ${usages.length ? `<div class="field-hint">${escapeHtml(t("character.usedIn", { places: usages.join(t("common.listSeparator")) }))}</div>` : ""}
           <div class="field-error" id="err_cf_form"></div>
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn btn-primary" data-action="save">${iconLabel("save", "Save")}</button>
-            ${isNew ? `<button type="button" class="btn" data-action="cancel-new">Cancel</button>` : `<button type="button" class="btn btn-danger" data-action="delete">${iconLabel("delete", "Delete")}</button>`}
+            <button type="button" class="btn btn-primary" data-action="save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
+            ${isNew ? `<button type="button" class="btn" data-action="cancel-new">${escapeHtml(t("common.button.cancel"))}</button>` : `<button type="button" class="btn btn-danger" data-action="delete">${iconLabel("delete", escapeHtml(t("common.button.delete")))}</button>`}
           </div>
         </div>
       `;
@@ -513,7 +516,7 @@ customElements.define(
     async onCharacterAction(detail, character, button) {
       const action = button.dataset.action;
       const index = Number(button.dataset.index);
-      if (action === "save") return this.withButtonBusy(button, "Saving...", () => this.saveCharacter(detail, character));
+      if (action === "save") return this.withButtonBusy(button, t("common.saving"), () => this.saveCharacter(detail, character));
       if (action === "delete") return this.deleteCharacter(character);
       if (action === "cancel-new") {
         this.selectedCharacterId = null;
@@ -579,20 +582,20 @@ customElements.define(
       fieldError(detail, "cf_form", "");
       const name = form.name.trim();
       if (!name) {
-        fieldError(detail, "cf_name", "入力してください");
+        fieldError(detail, "cf_name", t("common.validation.required"));
         return null;
       }
       const other = this.characterByName(name);
       if (other && (!character || other.id !== character.id)) {
-        fieldError(detail, "cf_name", "同じ名前の人物がいます(企画書の取り込みでは、名前が同じなら同じ人物とみなします)");
+        fieldError(detail, "cf_name", t("character.duplicateName"));
         return null;
       }
       if (form.characteristics.some((ch) => !ch.item.trim() || ch.features.some((f) => !f.item.trim()))) {
-        fieldError(detail, "cf_form", "特徴のまとまりと項目には名前(Item)を入れてください");
+        fieldError(detail, "cf_form", t("character.characteristic.needItem"));
         return null;
       }
       if (form.biographies.some((b) => !b.period || !b.episode.trim())) {
-        fieldError(detail, "cf_form", "経歴には時期とエピソードを入れてください");
+        fieldError(detail, "cf_form", t("character.biography.needPeriodEpisode"));
         return null;
       }
       const endings = form.endings.map((e) =>
@@ -651,7 +654,7 @@ customElements.define(
         await this.edit({ characters: [patch] });
         if (!character) this.selectedCharacterId = this.constructor.newId(before, this.characters());
         this.renderBody();
-        showToast("下書きに保存しました(Save Versionで確定)", "ok");
+        showToast(t("draft.savedToDraft"), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -660,15 +663,15 @@ customElements.define(
     async deleteCharacter(character) {
       const usages = this.characterUsages(character);
       if (usages.length) {
-        showToast(`「${character.name}」は使われているため削除できません(${usages.join("・")})。先に外してください`, "error");
+        showToast(t("character.cannotDelete", { name: character.name, places: usages.join(t("common.listSeparator")) }), "error");
         return;
       }
-      if (!confirm(`人物「${character.name}」を削除します。よろしいですか?(Save Versionで確定するまでは正本に残ります)`)) return;
+      if (!confirm(t("character.confirmDelete", { name: character.name }))) return;
       try {
         await this.edit({ characters: [{ id: character.id, delete: true }] });
         this.selectedCharacterId = null;
         this.renderBody();
-        showToast("下書きから削除しました(Save Versionで確定)", "ok");
+        showToast(t("draft.deletedFromDraft"), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -681,7 +684,7 @@ customElements.define(
     renderImport(detail) {
       const dramaturgies = this.dramaturgies();
       if (dramaturgies.length === 0) {
-        detail.innerHTML = `<p class="placeholder">作品がありません。Edit > New Dramaturgy... で作品を作り、Dramaturgy EditorのProposalタブで企画書を書いてください。</p>`;
+        detail.innerHTML = `<p class="placeholder">${escapeHtml(t("character.import.noDramaturgies"))}</p>`;
         return;
       }
       if (!dramaturgies.some((d) => d.id === this.importDramaturgyId)) {
@@ -696,18 +699,17 @@ customElements.define(
       const proposalCharacters = (dramaturgy.proposal && dramaturgy.proposal.characters) || [];
       const cards = proposalCharacters.map((pc) => this.importCardHtml(dramaturgy, pc)).join("");
       detail.innerHTML = `
-        <div class="panel-section-title">Import from Proposal</div>
+        <div class="panel-section-title">${escapeHtml(t("character.importFromProposal"))}</div>
         <div class="panel-form panel-form--wide">
           <div class="field">
-            <label for="ci_dramaturgy">Dramaturgy</label>
+            <label for="ci_dramaturgy">${escapeHtml(t("character.import.dramaturgy"))}</label>
             <select id="ci_dramaturgy">${options}</select>
-            <div class="field-hint">選んだ作品の企画書の登場人物を、プロジェクトの人物として取り込みます。名前が同じ人物は、同じ人物とみなします。
-              取り込みには作業補助の生成AI(Project > Preferences の Assistive LLM)を使い、結果は下書きに入ります(Save Versionで確定)。手元の生成AIでは数十秒かかることがあります。</div>
+            <div class="field-hint">${escapeHtml(t("character.import.hint"))}</div>
           </div>
           ${
             proposalCharacters.length
               ? `<div class="ci-list">${cards}</div>`
-              : `<p class="field-hint">この作品の企画書には、登場人物がいません(0人)。人物は左の「Add Character」で登録できます。</p>`
+              : `<p class="field-hint">${escapeHtml(t("character.import.noProposalCharacters"))}</p>`
           }
         </div>
       `;
@@ -727,12 +729,12 @@ customElements.define(
       const name = (pc.name || "").trim();
       const card = (status, message, actions) => `
         <div class="ci-card">
-          <div class="ci-head"><span class="ci-name">${escapeHtml(name || "(No Name)")}</span><span class="dataset-badge">${escapeHtml(status)}</span></div>
+          <div class="ci-head"><span class="ci-name">${escapeHtml(name || t("common.noName"))}</span><span class="dataset-badge">${escapeHtml(status)}</span></div>
           ${pc.description ? `<div class="ci-description">${escapeHtml(pc.description)}</div>` : ""}
           ${message}
           ${actions ? `<div class="panel-actions">${actions}</div>` : ""}
         </div>`;
-      if (!name) return card("取り込めません", `<div class="field-hint">名前が無いため取り込めません。</div>`, "");
+      if (!name) return card(t("character.import.cannot"), `<div class="field-hint">${escapeHtml(t("character.import.noName"))}</div>`, "");
       const registered = this.characterByName(name);
       const inWork = registered && (dramaturgy.characters || []).some((r) => r.ref === registered.key);
       const busy = this.importBusy !== null;
@@ -740,26 +742,26 @@ customElements.define(
       const importIcons = { create: "ai_single", check: "ai_single", merge: "merge", replace: "replace_one", link: "link_on" };
       const button = (action, label, primary) =>
         `<button type="button" class="btn ${primary ? "btn-primary" : ""}" data-import-action="${action}" data-name="${escapeAttr(name)}" ${busy ? "disabled" : ""}>${
-          importIcons[action] ? iconLabel(importIcons[action], label) : label
+          importIcons[action] ? iconLabel(importIcons[action], escapeHtml(label)) : escapeHtml(label)
         }</button>`;
-      if (!registered) return card("Not Registered", "", running ? "Generating..." : button("create", "Import", true));
-      const status = `Registered${inWork ? " (in This Work)" : ""}`;
+      if (!registered) return card(t("character.import.notRegistered"), "", running ? escapeHtml(t("character.import.generating")) : button("create", t("common.button.import"), true));
+      const status = inWork ? t("character.import.registeredInWork") : t("character.import.registered");
       const result = this.importResults[name];
-      if (!result) return card(status, "", running ? "Checking..." : button("check", "Check", false));
+      if (!result) return card(status, "", running ? escapeHtml(t("character.import.checking")) : button("check", t("character.import.check"), false));
       // Checkの結果: 矛盾があればキャンセル・統合・置き換え、無ければ同じ人物として作品に加えるか統合する
       const reasons = result.reasons.length
         ? `<ul>${result.reasons.map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ul>`
         : "";
       const message = result.conflict
-        ? `<div class="field-error">登録済みの設定と企画書の説明に矛盾があります。</div>${reasons}`
-        : `<div class="field-hint">矛盾は見つかりませんでした。</div>`;
+        ? `<div class="field-error">${escapeHtml(t("character.import.conflict"))}</div>${reasons}`
+        : `<div class="field-hint">${escapeHtml(t("character.import.noConflict"))}</div>`;
       const actions = running
-        ? "Generating..."
+        ? escapeHtml(t("character.import.generating"))
         : [
-            button("cancel", "Cancel", false),
-            button("merge", "Merge", !result.conflict),
-            result.conflict ? button("replace", "Replace", false) : "",
-            !result.conflict && !inWork ? button("link", "Add to Dramaturgy", false) : "",
+            button("cancel", t("common.button.cancel"), false),
+            button("merge", t("character.import.merge"), !result.conflict),
+            result.conflict ? button("replace", t("character.import.replace"), false) : "",
+            !result.conflict && !inWork ? button("link", t("character.import.addToDramaturgy"), false) : "",
           ].join("");
       return card(status, message, actions);
     }
@@ -768,11 +770,11 @@ customElements.define(
       if (action === "cancel") {
         delete this.importResults[name];
         this.renderBody();
-        showToast(`「${name}」は取り込みませんでした。企画書で別の名前にするか、矛盾を解消してください`, "info");
+        showToast(t("character.import.cancelled", { name }), "info");
         return;
       }
       if (action === "link") return this.linkToDramaturgy(name, dramaturgy);
-      if (action === "replace" && !confirm(`「${name}」の読み・性別・年齢・話し方・特徴を、企画書から作った骨組みで置き換えます(経歴・人物関係は残ります)。よろしいですか?`)) {
+      if (action === "replace" && !confirm(t("character.import.confirmReplace", { name }))) {
         return;
       }
       const base = this.draft.base();
@@ -792,8 +794,8 @@ customElements.define(
           this.draft.noteChange();
           if (this.embedded) this.dispatchEvent(new CustomEvent("character-editor-edited", { bubbles: true }));
           delete this.importResults[name];
-          const verb = { create: "登録しました", merge: "統合しました", replace: "置き換えました" }[action];
-          showToast(`「${name}」を${verb}。内容を確かめてください(下書きに入りました。Save Versionで確定)`, "warn");
+          const done = { create: t("character.import.created", { name }), merge: t("character.import.merged", { name }), replace: t("character.import.replaced", { name }) }[action];
+          showToast(done + t("common.sentenceSeparator") + t("character.import.checkHint"), "warn");
           this.selectedCharacterId = result.character_id;
         }
       } catch (e) {
@@ -812,7 +814,7 @@ customElements.define(
         await this.edit({ dramaturgies: [{ id: dramaturgy.id, characters: refs }] });
         delete this.importResults[name];
         this.renderBody();
-        showToast(`「${name}」を作品「${dramaturgy.title}」の登場人物に加えました(Save Versionで確定)`, "ok");
+        showToast(t("character.import.linked", { name, title: dramaturgy.title }), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -832,12 +834,12 @@ customElements.define(
       const items = this.groups().map((g) => ({
         id: g.id,
         alias: g.name,
-        name: [g.kind, `${(g.members || []).length}人`].filter(Boolean).join(" · "),
+        name: [g.kind, t("character.group.memberCount", { count: (g.members || []).length })].filter(Boolean).join(" · "),
       }));
-      this.renderMaster(body.querySelector("#ce-group-master"), items, this.selectedGroupId, "(No Groups)", (id) => {
+      this.renderMaster(body.querySelector("#ce-group-master"), items, this.selectedGroupId, t("character.group.none"), (id) => {
         this.selectedGroupId = id;
         this.renderBody();
-      }, [["Add Group", () => {
+      }, [[t("character.group.add"), () => {
         this.selectedGroupId = CE_NEW;
         this.renderBody();
       }]]);
@@ -859,27 +861,27 @@ customElements.define(
         )
         .join("");
       detail.innerHTML = `
-        <div class="panel-section-title">${escapeHtml(group ? group.name : "New Group")}</div>
+        <div class="panel-section-title">${escapeHtml(group ? group.name : t("character.group.new"))}</div>
         <div class="panel-form">
           ${group ? `<div class="panel-readonly-id">ID: ${escapeHtml(group.id)}</div>` : ""}
-          ${textField("gf_name", "Name", g.name || "")}
-          ${textField("gf_kind", "Kind", g.kind || "", "種類(自由に書く。例: 家族・職場)")}
+          ${textField("gf_name", escapeHtml(t("character.field.name")), g.name || "")}
+          ${textField("gf_kind", escapeHtml(t("character.group.kind")), g.kind || "", escapeHtml(t("character.group.kindHint")))}
           <div class="field">
-            <label for="gf_description">Description</label>
+            <label for="gf_description">${escapeHtml(t("character.field.description"))}</label>
             <textarea id="gf_description" class="prose">${escapeHtml(g.description || "")}</textarea>
           </div>
           <div class="field">
-            <label>Members</label>
-            ${checks || `<p class="field-hint">(人物がいません)</p>`}
+            <label>${escapeHtml(t("character.group.members"))}</label>
+            ${checks || `<p class="field-hint">${escapeHtml(t("character.group.noCharacters"))}</p>`}
           </div>
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn btn-primary" id="gf_save">${iconLabel("save", "Save")}</button>
-            ${group ? `<button type="button" class="btn btn-danger" id="gf_delete">${iconLabel("delete", "Delete")}</button>` : `<button type="button" class="btn" id="gf_cancel">Cancel</button>`}
+            <button type="button" class="btn btn-primary" id="gf_save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
+            ${group ? `<button type="button" class="btn btn-danger" id="gf_delete">${iconLabel("delete", escapeHtml(t("common.button.delete")))}</button>` : `<button type="button" class="btn" id="gf_cancel">${escapeHtml(t("common.button.cancel"))}</button>`}
           </div>
         </div>
       `;
       detail.querySelector("#gf_save").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveGroup(detail, group))
+        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveGroup(detail, group))
       );
       const del = detail.querySelector("#gf_delete");
       if (del) del.addEventListener("click", () => this.deleteGroup(group));
@@ -894,7 +896,7 @@ customElements.define(
       const name = detail.querySelector("#gf_name").value.trim();
       fieldError(detail, "gf_name", "");
       if (!name) {
-        fieldError(detail, "gf_name", "入力してください");
+        fieldError(detail, "gf_name", t("common.validation.required"));
         return;
       }
       const patch = {
@@ -908,19 +910,19 @@ customElements.define(
         await this.edit({ character_groups: [group ? { id: group.id, ...patch } : ceCompact(patch)] });
         if (!group) this.selectedGroupId = this.constructor.newId(before, this.groups());
         this.renderBody();
-        showToast("下書きに保存しました(Save Versionで確定)", "ok");
+        showToast(t("draft.savedToDraft"), "ok");
       } catch (e) {
         showApiError(e);
       }
     }
 
     async deleteGroup(group) {
-      if (!confirm(`まとまり「${group.name}」を削除します(人物は消えません)。よろしいですか?`)) return;
+      if (!confirm(t("character.group.confirmDelete", { name: group.name }))) return;
       try {
         await this.edit({ character_groups: [{ id: group.id, delete: true }] });
         this.selectedGroupId = null;
         this.renderBody();
-        showToast("下書きから削除しました(Save Versionで確定)", "ok");
+        showToast(t("draft.deletedFromDraft"), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -938,11 +940,11 @@ customElements.define(
     relationshipUsages(relationship) {
       const usages = [];
       for (const d of this.dramaturgies()) {
-        if ((d.relationships || []).some((r) => r.ref === relationship.key)) usages.push(`作品「${d.title}」`);
+        if ((d.relationships || []).some((r) => r.ref === relationship.key)) usages.push(t("character.usage.work", { title: d.title }));
       }
       for (const c of this.characters()) {
         if ((c.biographies || []).some((b) => (b.involved_relationships || []).some((r) => r.ref === relationship.key))) {
-          usages.push(`「${c.name}」の経歴`);
+          usages.push(t("character.usage.biography", { name: c.name }));
         }
       }
       return usages;
@@ -950,14 +952,14 @@ customElements.define(
 
     renderRelationshipsTab(body) {
       const characterOptions = [
-        `<option value="">(All Characters)</option>`,
+        `<option value="">${escapeHtml(t("character.relationship.allCharacters"))}</option>`,
         ...this.characters().map(
           (c) => `<option value="${escapeAttr(c.key)}" ${c.key === this.relationshipFilter ? "selected" : ""}>${escapeHtml(c.name)}</option>`
         ),
       ].join("");
       body.innerHTML = `
         <div class="field">
-          <label for="rf_filter">Character</label>
+          <label for="rf_filter">${escapeHtml(t("character.relationship.filter"))}</label>
           <select id="rf_filter">${characterOptions}</select>
         </div>
         <div class="panel-master-detail">
@@ -977,10 +979,10 @@ customElements.define(
           alias: `${this.characterName(r.source.ref)} → ${this.characterName(r.target.ref)}`,
           name: r.label + (r.period ? ` · ${this.nodeLabel(r.period.ref)}` : ""),
         }));
-      this.renderMaster(body.querySelector("#ce-relationship-master"), items, this.selectedRelationshipId, "(No Relationships)", (id) => {
+      this.renderMaster(body.querySelector("#ce-relationship-master"), items, this.selectedRelationshipId, t("character.relationship.none"), (id) => {
         this.selectedRelationshipId = id;
         this.renderBody();
-      }, [["Add Relationship", () => {
+      }, [[t("character.relationship.add"), () => {
         this.selectedRelationshipId = CE_NEW;
         this.renderBody();
       }]]);
@@ -994,53 +996,53 @@ customElements.define(
       }
       const relationship = this.selectedRelationshipId === CE_NEW ? null : this.relationships().find((r) => r.id === this.selectedRelationshipId);
       if (this.characters().length === 0) {
-        detail.innerHTML = `<p class="placeholder">人物がいません。先にCharactersタブで人物を登録してください。</p>`;
+        detail.innerHTML = `<p class="placeholder">${escapeHtml(t("character.relationship.noCharacters"))}</p>`;
         return;
       }
       const r = relationship || { source: { ref: this.relationshipFilter }, target: { ref: "" } };
       const characterSelect = (id, current) =>
         `<select id="${id}">${[
-          `<option value="" ${current ? "" : "selected"}>(Select)</option>`,
+          `<option value="" ${current ? "" : "selected"}>${escapeHtml(t("common.select"))}</option>`,
           ...this.characters().map((c) => `<option value="${escapeAttr(c.key)}" ${c.key === current ? "selected" : ""}>${escapeHtml(c.name)}</option>`),
         ].join("")}</select>`;
       const period = r.period ? r.period.ref : "";
       const periodOptions = [
-        `<option value="" ${period ? "" : "selected"}>(No Period)</option>`,
+        `<option value="" ${period ? "" : "selected"}>${escapeHtml(t("character.relationship.noPeriod"))}</option>`,
         ...this.temporalNodes().map((n) => `<option value="${escapeAttr(n.key)}" ${n.key === period ? "selected" : ""}>${escapeHtml(this.nodeLabel(n.key))}</option>`),
       ].join("");
       const usages = relationship ? this.relationshipUsages(relationship) : [];
       detail.innerHTML = `
-        <div class="panel-section-title">${escapeHtml(relationship ? this.relationshipLabel(relationship) : "New Relationship")}</div>
+        <div class="panel-section-title">${escapeHtml(relationship ? this.relationshipLabel(relationship) : t("character.relationship.new"))}</div>
         <div class="panel-form">
           ${relationship ? `<div class="panel-readonly-id">ID: ${escapeHtml(relationship.id)}</div>` : ""}
           <div class="panel-form-row">
-            <div class="field"><label for="rf_source">Source</label>${characterSelect("rf_source", r.source.ref)}<div class="field-error" id="err_rf_source"></div></div>
-            <div class="field"><label for="rf_target">Target</label>${characterSelect("rf_target", r.target.ref)}<div class="field-error" id="err_rf_target"></div></div>
+            <div class="field"><label for="rf_source">${escapeHtml(t("character.relationship.source"))}</label>${characterSelect("rf_source", r.source.ref)}<div class="field-error" id="err_rf_source"></div></div>
+            <div class="field"><label for="rf_target">${escapeHtml(t("character.relationship.target"))}</label>${characterSelect("rf_target", r.target.ref)}<div class="field-error" id="err_rf_target"></div></div>
           </div>
-          <div class="field-hint">SourceからTargetを見た関係です(逆向きの関係は別に作ります)。</div>
-          ${textField("rf_label", "Label", r.label || "", "短い名前(例: 幼馴染)")}
+          <div class="field-hint">${escapeHtml(t("character.relationship.directionHint"))}</div>
+          ${textField("rf_label", escapeHtml(t("character.relationship.label")), r.label || "", escapeHtml(t("character.relationship.labelHint")))}
           <div class="panel-form-row">
-            ${textField("rf_form_of_address", "Form of Address", r.form_of_address || "", "SourceがTargetをどう呼ぶか")}
-            ${textField("rf_tone", "Tone", r.tone || "", "SourceがTargetに話す口調")}
+            ${textField("rf_form_of_address", escapeHtml(t("character.relationship.formOfAddress")), r.form_of_address || "", escapeHtml(t("character.relationship.formOfAddressHint")))}
+            ${textField("rf_tone", escapeHtml(t("character.speech.tone")), r.tone || "", escapeHtml(t("character.relationship.toneHint")))}
           </div>
           <div class="field">
-            <label for="rf_period">Period</label>
+            <label for="rf_period">${escapeHtml(t("character.biography.period"))}</label>
             <select id="rf_period">${periodOptions}</select>
-            <div class="field-hint">同じ2人の関係が時期によって変わるときに使います。</div>
+            <div class="field-hint">${escapeHtml(t("character.relationship.periodHint"))}</div>
           </div>
           <div class="field">
-            <label for="rf_description">Description</label>
+            <label for="rf_description">${escapeHtml(t("character.field.description"))}</label>
             <textarea id="rf_description" class="prose">${escapeHtml(r.description || "")}</textarea>
           </div>
-          ${usages.length ? `<div class="field-hint">使われている所: ${escapeHtml(usages.join("・"))}</div>` : ""}
+          ${usages.length ? `<div class="field-hint">${escapeHtml(t("character.usedIn", { places: usages.join(t("common.listSeparator")) }))}</div>` : ""}
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn btn-primary" id="rf_save">${iconLabel("save", "Save")}</button>
-            ${relationship ? `<button type="button" class="btn btn-danger" id="rf_delete">${iconLabel("delete", "Delete")}</button>` : `<button type="button" class="btn" id="rf_cancel">Cancel</button>`}
+            <button type="button" class="btn btn-primary" id="rf_save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
+            ${relationship ? `<button type="button" class="btn btn-danger" id="rf_delete">${iconLabel("delete", escapeHtml(t("common.button.delete")))}</button>` : `<button type="button" class="btn" id="rf_cancel">${escapeHtml(t("common.button.cancel"))}</button>`}
           </div>
         </div>
       `;
       detail.querySelector("#rf_save").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveRelationship(detail, relationship))
+        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveRelationship(detail, relationship))
       );
       const del = detail.querySelector("#rf_delete");
       if (del) del.addEventListener("click", () => this.deleteRelationship(relationship));
@@ -1057,7 +1059,7 @@ customElements.define(
       for (const id of ["rf_source", "rf_target", "rf_label"]) {
         fieldError(detail, id, "");
         if (!value(id).trim()) {
-          fieldError(detail, id, id === "rf_label" ? "入力してください" : "選んでください");
+          fieldError(detail, id, id === "rf_label" ? t("common.validation.required") : t("common.validation.choose"));
           ok = false;
         }
       }
@@ -1076,7 +1078,7 @@ customElements.define(
         await this.edit({ relationships: [relationship ? { id: relationship.id, ...patch } : ceCompact(patch)] });
         if (!relationship) this.selectedRelationshipId = this.constructor.newId(before, this.relationships());
         this.renderBody();
-        showToast("下書きに保存しました(Save Versionで確定)", "ok");
+        showToast(t("draft.savedToDraft"), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -1085,15 +1087,15 @@ customElements.define(
     async deleteRelationship(relationship) {
       const usages = this.relationshipUsages(relationship);
       if (usages.length) {
-        showToast(`この人物関係は使われているため削除できません(${usages.join("・")})。先に外してください`, "error");
+        showToast(t("character.relationship.cannotDelete", { places: usages.join(t("common.listSeparator")) }), "error");
         return;
       }
-      if (!confirm(`人物関係「${this.relationshipLabel(relationship)}」を削除します。よろしいですか?`)) return;
+      if (!confirm(t("character.relationship.confirmDelete", { label: this.relationshipLabel(relationship) }))) return;
       try {
         await this.edit({ relationships: [{ id: relationship.id, delete: true }] });
         this.selectedRelationshipId = null;
         this.renderBody();
-        showToast("下書きから削除しました(Save Versionで確定)", "ok");
+        showToast(t("draft.deletedFromDraft"), "ok");
       } catch (e) {
         showApiError(e);
       }

@@ -30,7 +30,7 @@ function folderFieldHtml(id, label, value = "", hint = "") {
       <label for="${id}">${label}</label>
       <div class="field-row">
         <input type="text" id="${id}" value="${escapeAttr(value)}">
-        <button type="button" class="btn" data-folder-browse="${id}">${iconLabel("folder_search", "Browse...")}</button>
+        <button type="button" class="btn" data-folder-browse="${id}">${iconLabel("folder_search", escapeHtml(t("folderPicker.browse")))}</button>
       </div>
       ${hint ? `<div class="field-hint">${hint}</div>` : ""}
       <div class="field-error" id="err_${id}"></div>
@@ -66,19 +66,17 @@ function wireFolderField(box, id, { mode = "folder", workspace, onChange = () =>
               title="${escapeAttr(e.path)}">${e.is_project ? "◆" : "📁"} ${escapeHtml(e.name)}${e.is_project ? ` <span class="folder-picker-badge">project</span>` : ""}</li>`
           )
           .join("")
-      : `<li class="recent-empty">(フォルダはありません)</li>`;
+      : `<li class="recent-empty">${escapeHtml(t("folderPicker.noFolders"))}</li>`;
     picker.innerHTML = `
       <div class="folder-picker-bar">
-        <select data-fp-shortcut title="起点"><option value="">Go to...</option>${shortcuts}</select>
-        <button type="button" class="btn" data-fp-up ${listing.parent ? "" : "disabled"} title="1つ上のフォルダ">↑</button>
+        <select data-fp-shortcut title="${escapeAttr(t("folderPicker.shortcutTitle"))}"><option value="">${escapeHtml(t("folderPicker.goTo"))}</option>${shortcuts}</select>
+        <button type="button" class="btn" data-fp-up ${listing.parent ? "" : "disabled"} title="${escapeAttr(t("folderPicker.up"))}">↑</button>
         <span class="folder-picker-path" title="${escapeAttr(listing.path)}"><bdi>${escapeHtml(listing.path)}</bdi></span>
       </div>
       <ul class="folder-picker-list recent-list">${entries}</ul>
-      <div class="field-hint">${
-        mode === "project"
-          ? "◆はプロジェクト(project.yamlがあるフォルダ)。クリックで選び、ほかのフォルダはクリックで中に入ります。"
-          : "クリックで中に入ります。今いるフォルダが入力欄に入ります。"
-      }サーバーのPCのフォルダです。</div>`;
+      <div class="field-hint">${escapeHtml(
+        (mode === "project" ? t("folderPicker.projectHint") : t("folderPicker.folderHint")) + t("common.sentenceSeparator") + t("folderPicker.serverHint")
+      )}</div>`;
     picker.querySelector("[data-fp-shortcut]").addEventListener("change", (ev) => ev.target.value && show(ev.target.value, false));
     picker.querySelector("[data-fp-up]").addEventListener("click", () => listing.parent && show(listing.parent, false));
     picker.querySelectorAll("li[data-path]").forEach((li) => {
@@ -104,8 +102,8 @@ function openConflictModal(title, detail, choices) {
   openModal({
     title,
     bodyHtml: `<div>${escapeHtml(detail)}</div>
-      <div class="field-hint">同じプロジェクトを2か所に置いて、どちらも一覧に出すことはできません(同じ識別子のため)。</div>`,
-    buttons: [{ label: "Cancel", onClick: closeModal }, ...choices],
+      <div class="field-hint">${escapeHtml(t("project.conflict.hint"))}</div>`,
+    buttons: [{ label: escapeHtml(t("common.button.cancel")), onClick: closeModal }, ...choices],
   });
 }
 
@@ -125,31 +123,31 @@ async function actionBaseFolder() {
     try {
       const info = await apiFetch("/workspace", { method: "PUT", bodyObj: { base_dir: baseDir } });
       closeModal();
-      showToast(`基準フォルダを ${info.base_dir} にしました`, "ok");
+      showToast(t("project.baseFolder.saved", { path: info.base_dir }), "ok");
     } catch (e) {
       showApiError(e);
     }
   };
   openModal({
-    title: "Base Folder",
+    title: escapeHtml(t("project.baseFolder.title")),
     bodyHtml: folderFieldHtml(
       "f_base",
-      "Base Folder",
+      escapeHtml(t("project.baseFolder.title")),
       workspace.base_dir,
-      `新しいプロジェクトを作る場所・取り込んだプロジェクトを置く場所の既定です。無ければ作ります。既定: ${escapeHtml(workspace.default_base_dir)}`
+      escapeHtml(t("project.baseFolder.hint", { path: workspace.default_base_dir }))
     ),
     onMount: (box) => wireFolderField(box, "f_base", { workspace }),
     buttons: [
-      { label: "Cancel", onClick: closeModal },
-      { label: "Use Default", icon: "reset", onClick: () => save(null) },
+      { label: escapeHtml(t("common.button.cancel")), onClick: closeModal },
+      { label: escapeHtml(t("project.baseFolder.useDefault")), icon: "reset", onClick: () => save(null) },
       {
-        label: "Save", icon: "save",
+        label: escapeHtml(t("common.button.save")), icon: "save",
         primary: true,
         onClick: () => {
           const box = document.getElementById("modal-box");
           const value = box.querySelector("#f_base").value.trim();
           if (!value) {
-            fieldError(box, "f_base", "入力してください");
+            fieldError(box, "f_base", t("common.validation.required"));
             return;
           }
           save(value);
@@ -166,13 +164,13 @@ async function actionBaseFolder() {
 // 本文がYAMLでない要求(zipの送受信)。失敗はApiError
 async function rawApiFetch(path, init = {}) {
   if (!state.serverBaseUrl) {
-    throw new ApiError(0, "サーバーに接続していません。Connection > Connect to Server... を先に実行してください。");
+    throw new ApiError(0, t("api.notConnected"));
   }
   let res;
   try {
     res = await fetch(state.serverBaseUrl.replace(/\/$/, "") + path, init);
   } catch (e) {
-    throw new ApiError(0, `サーバーに接続できません: ${e.message}`);
+    throw new ApiError(0, t("api.cannotConnect", { error: e.message }));
   }
   if (!res.ok) {
     const text = await res.text();
@@ -199,7 +197,7 @@ async function actionImportProject() {
   const send = async (file, mode) => {
     if (busy) return;
     busy = true;
-    showToast(`「${file.name}」を取り込んでいます...`, "info");
+    showToast(t("project.import.importing", { file: file.name }), "info");
     try {
       const res = await rawApiFetch(`/projects/import${mode ? `?mode=${mode}` : ""}`, {
         method: "POST",
@@ -210,16 +208,16 @@ async function actionImportProject() {
       closeModal();
       setCurrentProject(result.project);
       const note = result.copied
-        ? "(別のプロジェクトとして取り込みました)"
+        ? t("project.import.copiedNote")
         : result.replaced_path
-          ? `(登録をこちらに付け替えました。元のフォルダ ${result.replaced_path} は消していません)`
+          ? t("project.import.replacedNote", { path: result.replaced_path })
           : "";
-      showToast(`プロジェクト「${result.project.name}」を ${result.project.path} に取り込んで開きました${note}`, "ok");
+      showToast(t("project.import.imported", { name: result.project.name, path: result.project.path }) + (note ? t("common.sentenceSeparator") + note : ""), "ok");
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
-        openConflictModal("Import Project", e.detail, [
-          { label: "Import as Separate Project", icon: "import", onClick: () => send(file, "copy") },
-          { label: "Replace Registration", icon: "replace_one", primary: true, onClick: () => send(file, "replace") },
+        openConflictModal(escapeHtml(t("project.import.title")), e.detail, [
+          { label: escapeHtml(t("project.import.asSeparate")), icon: "import", onClick: () => send(file, "copy") },
+          { label: escapeHtml(t("project.import.replaceRegistration")), icon: "replace_one", primary: true, onClick: () => send(file, "replace") },
         ]);
       } else {
         showApiError(e);
@@ -229,25 +227,24 @@ async function actionImportProject() {
     }
   };
   openModal({
-    title: "Import Project",
+    title: escapeHtml(t("project.import.title")),
     bodyHtml: `
       <div class="field">
-        <label for="f_zip">Project Archive (.zip)</label>
+        <label for="f_zip">${escapeHtml(t("project.import.archive"))}</label>
         <input type="file" id="f_zip" accept=".zip,application/zip">
-        <div class="field-hint">Export Projectで書き出したzip(またはプロジェクトのフォルダをまるごとzipにしたもの)。USBメモリ等から選べます。
-          基準フォルダ(${escapeHtml(workspace.base_dir)})の下に展開して開きます(Base Folder...で変更)。</div>
+        <div class="field-hint">${escapeHtml(t("project.import.hint", { path: workspace.base_dir }))}</div>
         <div class="field-error" id="err_f_zip"></div>
       </div>`,
     buttons: [
-      { label: "Cancel", onClick: closeModal },
+      { label: escapeHtml(t("common.button.cancel")), onClick: closeModal },
       {
-        label: "Import", icon: "import",
+        label: escapeHtml(t("common.button.import")), icon: "import",
         primary: true,
         onClick: () => {
           const box = document.getElementById("modal-box");
           const file = box.querySelector("#f_zip").files[0];
           if (!file) {
-            fieldError(box, "f_zip", "zipファイルを選んでください");
+            fieldError(box, "f_zip", t("project.import.chooseZip"));
             return;
           }
           send(file, null);
@@ -259,19 +256,19 @@ async function actionImportProject() {
 
 async function actionExportProject() {
   if (!state.project) {
-    showToast("開いているプロジェクトがありません", "error");
+    showToast(t("common.toast.noOpenProject"), "error");
     return;
   }
   const project = state.project;
-  showToast(`プロジェクト「${project.name}」を書き出しています...`, "info");
+  showToast(t("project.export.exporting", { name: project.name }), "info");
   try {
     const res = await rawApiFetch(`/projects/${project.project_id}/export`);
     const folder = project.path.split(/[\\/]/).filter(Boolean).pop() || "project";
     await saveBlobToFile(
       await res.blob(),
       `${folder}.zip`,
-      { description: "Project archive", accept: { "application/zip": [".zip"] } },
-      "別のPCではProject > Import Project...で取り込めます"
+      { description: t("project.export.archiveType"), accept: { "application/zip": [".zip"] } },
+      t("project.export.note")
     );
   } catch (e) {
     showApiError(e);

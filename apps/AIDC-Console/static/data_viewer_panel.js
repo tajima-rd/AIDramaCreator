@@ -23,7 +23,7 @@ customElements.define(
 
     connectedCallback() {
       this.innerHTML = `
-        <div class="panel-header" id="dv-header">Data Viewer</div>
+        <div class="panel-header" id="dv-header">${escapeHtml(t("dataViewer.title"))}</div>
         <div class="panel-body" id="dv-body"></div>
       `;
     }
@@ -51,7 +51,7 @@ customElements.define(
     render() {
       const header = this.querySelector("#dv-header");
       const body = this.querySelector("#dv-body");
-      header.textContent = this.filename ? `Data Viewer — ${this.filename}` : "Data Viewer";
+      header.textContent = this.filename ? t("dataViewer.titleWithFile", { file: this.filename }) : t("dataViewer.title");
 
       const fileUrl = `${state.serverBaseUrl.replace(/\/$/, "")}/projects/${this.projectId}/datasets/${encodeURIComponent(this.fileId)}/file`;
       if (this.fileFormat === "pdf") {
@@ -61,22 +61,22 @@ customElements.define(
       if (this.fileFormat !== "csv") {
         // Word・Excel等はブラウザの中で表示できないため、ダウンロードして開いてもらう
         body.innerHTML = `
-          <p class="placeholder">この形式(${escapeHtml(this.fileFormat.toUpperCase())})はブラウザの中では表示できません。ダウンロードして開いてください。</p>
-          <div class="panel-actions"><a class="btn" href="${escapeAttr(fileUrl)}" download="${escapeAttr(this.filename)}">Download</a></div>`;
+          <p class="placeholder">${escapeHtml(t("dataViewer.cannotShow", { format: this.fileFormat.toUpperCase() }))}</p>
+          <div class="panel-actions"><a class="btn" href="${escapeAttr(fileUrl)}" download="${escapeAttr(this.filename)}">${escapeHtml(t("common.button.download"))}</a></div>`;
         return;
       }
 
       if (this.loadFailed) {
-        body.innerHTML = `<p class="placeholder">データの取得に失敗しました。</p>`;
+        body.innerHTML = `<p class="placeholder">${escapeHtml(t("dataViewer.loadFailed"))}</p>`;
         return;
       }
       if (!this.content) {
-        body.innerHTML = `<p class="placeholder">読み込んでいます…</p>`;
+        body.innerHTML = `<p class="placeholder">${escapeHtml(t("common.loading"))}</p>`;
         return;
       }
       const { columns, rows } = this.content;
       if (columns.length === 0) {
-        body.innerHTML = `<p class="placeholder">データがありません。</p>`;
+        body.innerHTML = `<p class="placeholder">${escapeHtml(t("dataViewer.empty"))}</p>`;
         return;
       }
       const headerRow = `<tr>${columns.map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr>`;

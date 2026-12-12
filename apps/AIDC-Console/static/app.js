@@ -750,7 +750,7 @@ function actionOpenPreferences() {
     showToast(t("common.toast.noOpenProject"), "error");
     return;
   }
-  openProjectOverview(state.project.project_id, "overview");
+  openProjectOverview(state.project.project_id, "general");
 }
 
 function actionExit() {
@@ -880,9 +880,9 @@ async function selectTreeNode(node) {
     state.selectedDramaturgyId = node.dramaturgyId;
     await mountOrUpdateDramaturgyEditor(state.project.project_id, node.dramaturgyId);
   } else if (node.kind === "project") {
-    await openProjectOverview(state.project.project_id, "overview");
+    await openProjectOverview(state.project.project_id, "general");
   } else if (node.kind === "group" && node.id === "datasets") {
-    await openProjectOverview(state.project.project_id, "dataset");
+    await openProjectOverview(state.project.project_id, "datasets");
   } else if (node.kind === "dataset") {
     mountDataViewerPanel(state.project.project_id, node.fileId, node.filename, node.fileFormat);
   }
@@ -1218,7 +1218,7 @@ function buildMenus() {
         { label: t("menu.project.closeProject"), icon: "folder_close", action: actionCloseProject },
         { separator: true },
         { label: t("menu.project.baseFolder"), icon: "folder", action: actionBaseFolder },
-        { label: t("menu.project.preferences"), icon: "setting", action: actionOpenPreferences },
+        { label: t("menu.project.settings"), icon: "setting", action: actionOpenPreferences },
         { separator: true },
         { label: t("menu.project.exit"), icon: "exit", action: actionExit },
       ],

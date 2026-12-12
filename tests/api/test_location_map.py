@@ -154,3 +154,34 @@ def test_line_endpoint_outside_locations_is_refused(client, project):
     assert "地図を保存できませんでした" in resp.text
     assert "終点がどのLocationの面にも入っていません" in resp.text
     assert _content(client, project, draft_id) == before
+
+
+def test_delete_unreferenced_location_with_its_flows(client, project):
+    # Dramaturgy EditorのLocationsタブの削除と同じ部分YAML: 作品の参照から場所と出入りする移動を外し、
+    # どこからも参照されない場所と移動はプロジェクトからも消す(1回の編集で)
+    draft_id = _imported(client, project)
+    content = _content(client, project, draft_id)
+    guide = _guide(content)
+    kids = next(loc for loc in content["locations"] if loc["name"] == "キッズパーク")
+    touching = [f for f in content["site_flows"] if kids["key"] in (f["origin"]["ref"], f["destination"]["ref"])]
+    assert touching
+    flow_keys = {f["key"] for f in touching}
+    patch = {
+        "locations": [{"id": kids["id"], "delete": True}],
+        "site_flows": [{"id": f["id"], "delete": True} for f in touching],
+        "dramaturgies": [
+            {
+                "id": GUIDE_ID,
+                "locations": [r for r in guide["locations"] if r["ref"] != kids["key"]],
+                "site_flows": [r for r in guide["site_flows"] if r["ref"] not in flow_keys],
+            }
+        ],
+    }
+    resp = client.post(
+        _url(project, f"/drama-drafts/{draft_id}/edit"), content=yaml.safe_dump(patch, allow_unicode=True)
+    )
+    assert resp.status_code == 200, resp.text
+    after = _content(client, project, draft_id)
+    assert kids["id"] not in {loc["id"] for loc in after["locations"]}
+    assert not {f["id"] for f in touching} & {f["id"] for f in after["site_flows"]}  # keyは書き出すたびに振り直される
+    assert len(_guide(after)["locations"]) == len(guide["locations"]) - 1

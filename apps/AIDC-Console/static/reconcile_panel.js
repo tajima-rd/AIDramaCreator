@@ -7,21 +7,34 @@
  * - 利用者の意図は原文のまま全工程に渡し、Applyした工程の内容(upstream_note・変わった所)を次の工程へ渡す
  * - 人物系はプロジェクト全体のものなので、Applyの前に確かめる。企画書は既定で「企画からの変更」として記録する(書き換えない)
  * - 進み具合は保存しない(Applyした内容は下書きに入っている)
- * apiFetch/showToast/showApiError/escapeHtml/escapeAttr/EditorDraft/SceneEditsをグローバル利用する。
+ * t/apiFetch/showToast/showApiError/escapeHtml/escapeAttr/EditorDraft/SceneEditsをグローバル利用する。
  */
 
-const RECONCILE_STAGES = {
-  scenes: { label: "Scenes", agent: "Scriptwriter", what: "選んだシーンのあらすじを、今の台詞に合わせて直します。" },
-  synopsis: { label: "Synopsis", agent: "Scriptwriter", what: "シーンのあらすじに合わせて、幕と作品全体のあらすじを直します。" },
-  check: { label: "Check", agent: "Researcher", what: "配役・人物・人物のまとまり・人物関係・企画書に、今の台本と食い違う所があるかを確かめます(作品は変えません)。" },
-  casting: { label: "Casting", agent: "CastingDirector", what: "台詞を話す人物・役の重さ・演じ方を、今の台本に合わせて直します。" },
-  characters: { label: "Characters", agent: "Scriptwriter", what: "人物の設定を直す案です。人物はプロジェクト全体のもので、ほかの作品にも影響します。", world: true },
-  groups: { label: "Groups", agent: "Scriptwriter", what: "人物のまとまりを直す案です。プロジェクト全体のもので、ほかの作品にも影響します。", world: true },
-  relationships: { label: "Relationships", agent: "Scriptwriter", what: "人物関係を直す案です。プロジェクト全体のもので、ほかの作品にも影響します。", world: true },
-  proposal: { label: "Proposal", agent: "Scriptwriter", what: "企画書と今の作品の食い違いです。企画書は書き換えず、「企画からの変更」として記録するのが既定です。" },
-};
+// 工程(表示名・担当のエージェント・説明。画面の言語で変わるので、使うときに作る)
+function reconcileStage(key) {
+  const stages = {
+    scenes: { label: t("reconcile.stage.scenes"), agent: "Scriptwriter", what: t("reconcile.what.scenes") },
+    synopsis: { label: t("reconcile.stage.synopsis"), agent: "Scriptwriter", what: t("reconcile.what.synopsis") },
+    check: { label: t("reconcile.stage.check"), agent: "Researcher", what: t("reconcile.what.check") },
+    casting: { label: t("reconcile.stage.casting"), agent: "CastingDirector", what: t("reconcile.what.casting") },
+    characters: { label: t("reconcile.stage.characters"), agent: "Scriptwriter", what: t("reconcile.what.characters"), world: true },
+    groups: { label: t("reconcile.stage.groups"), agent: "Scriptwriter", what: t("reconcile.what.groups"), world: true },
+    relationships: { label: t("reconcile.stage.relationships"), agent: "Scriptwriter", what: t("reconcile.what.relationships"), world: true },
+    proposal: { label: t("reconcile.stage.proposal"), agent: "Scriptwriter", what: t("reconcile.what.proposal") },
+  };
+  return stages[key];
+}
 const RECONCILE_AREAS = ["casting", "characters", "groups", "relationships", "proposal"];
-const RECONCILE_AREA_LABELS = { casting: "配役", characters: "人物", groups: "人物のまとまり", relationships: "人物関係", proposal: "企画書" };
+function reconcileAreaLabel(area) {
+  const labels = {
+    casting: t("reconcile.area.casting"),
+    characters: t("reconcile.area.characters"),
+    groups: t("reconcile.area.groups"),
+    relationships: t("reconcile.area.relationships"),
+    proposal: t("reconcile.area.proposal"),
+  };
+  return labels[area] || area;
+}
 
 customElements.define(
   "reconcile-panel",
@@ -54,7 +67,7 @@ customElements.define(
     connectedCallback() {
       this.innerHTML = `
         <div class="panel-header" id="rc-header"></div>
-        <div class="panel-body" id="rc-body"><p class="placeholder">読み込んでいます…</p></div>`;
+        <div class="panel-body" id="rc-body"><p class="placeholder">${escapeHtml(t("common.loading"))}</p></div>`;
     }
 
     async load(projectId, dramaturgyId) {
@@ -91,7 +104,7 @@ customElements.define(
           scene: j + 1,
           value: scene,
           actValue: act,
-          label: `第${i + 1}幕のシーン${j + 1} ${scene.title || ""}`.trim(),
+          label: `${t("common.actScene", { act: i + 1, scene: j + 1 })} ${scene.title || ""}`.trim(),
         }))
       );
     }
@@ -109,22 +122,22 @@ customElements.define(
       const header = this.querySelector("#rc-header");
       header.innerHTML = `
         <div class="panel-header-row">
-          <span class="panel-header-title">Reconcile from Script — ${escapeHtml(title || "")}</span>
+          <span class="panel-header-title">${escapeHtml(t("reconcile.title", { title: title || "" }))}</span>
           <div class="panel-header-actions">
             <span class="panel-header-version">${escapeHtml(this.draft ? this.draft.versionLabel() : "")}</span>
-            <button type="button" class="${this.draft ? this.draft.versionButtonClass() : "btn"}" id="rc_save_version" ${this.busy ? "disabled" : ""}>${iconLabel("version", "Save Version")}</button>
+            <button type="button" class="${this.draft ? this.draft.versionButtonClass() : "btn"}" id="rc_save_version" ${this.busy ? "disabled" : ""}>${iconLabel("version", escapeHtml(t("common.button.saveVersion")))}</button>
           </div>
         </div>`;
       header.querySelector("#rc_save_version").addEventListener("click", () => this.saveVersion());
 
       const body = this.querySelector("#rc-body");
       if (!this.dramaturgy) {
-        body.innerHTML = `<p class="placeholder">作品が見つかりません。</p>`;
+        body.innerHTML = `<p class="placeholder">${escapeHtml(t("common.dramaturgyNotFound"))}</p>`;
         return;
       }
       const steps = this.stages
         .map((key, i) => {
-          const label = key === "setup" ? "Start" : key === "done" ? "Done" : RECONCILE_STAGES[key].label;
+          const label = key === "setup" ? t("reconcile.stage.start") : key === "done" ? t("reconcile.stage.done") : reconcileStage(key).label;
           const cls = i < this.index ? "done" : i === this.index ? "current" : "";
           return `<li class="${cls}">${escapeHtml(label)}</li>`;
         })
@@ -138,78 +151,79 @@ customElements.define(
     stageHtml() {
       if (this.stage === "setup") return this.setupHtml();
       if (this.stage === "done") return this.doneHtml();
-      const info = RECONCILE_STAGES[this.stage];
+      const info = reconcileStage(this.stage);
       const r = this.result;
       const busy = this.busy
-        ? `<p class="rc-busy">${escapeHtml(this.busy)}${this.looping ? ` <button type="button" class="btn" data-rc-halt>${iconLabel("stop", "Stop")}</button>` : ""}</p>`
+        ? `<p class="rc-busy">${escapeHtml(this.busy)}${this.looping ? ` <button type="button" class="btn" data-rc-halt>${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>` : ""}</p>`
         : "";
       const failures = this.stage === "scenes" && this.sceneFailures.length
-        ? `<div class="rc-note field-warning"><b>提案を作れなかったシーン</b><ul>${this.sceneFailures
+        ? `<div class="rc-note field-warning"><b>${escapeHtml(t("reconcile.failedScenes"))}</b><ul>${this.sceneFailures
             .map((f) => `<li>${escapeHtml(f.label)}: ${escapeHtml(f.detail)}</li>`)
-            .join("")}</ul><button type="button" class="btn" data-rc="retry-failed" ${this.busy ? "disabled" : ""}>${iconLabel("reload", "Retry Failed")}</button></div>`
+            .join("")}</ul><button type="button" class="btn" data-rc="retry-failed" ${this.busy ? "disabled" : ""}>${iconLabel("reload", escapeHtml(t("reconcile.retryFailed")))}</button></div>`
         : "";
       const points = this.findings[this.stage] ? this.findings[this.stage].points : [];
       const pointsHtml = points.length
-        ? `<div class="rc-points"><b>Researcherが示した食い違い</b><ul>${points.map((p) => `<li>${escapeHtml(p)}</li>`).join("")}</ul></div>`
+        ? `<div class="rc-points"><b>${escapeHtml(t("reconcile.researcherPoints"))}</b><ul>${points.map((p) => `<li>${escapeHtml(p)}</li>`).join("")}</ul></div>`
         : "";
       if (this.stage === "proposal" && !r) {
         return `
-          <h3 class="panel-section-title">${info.label}</h3>
+          <h3 class="panel-section-title">${escapeHtml(info.label)}</h3>
           <p>${escapeHtml(info.what)}</p>${pointsHtml}${busy}
           <div class="panel-actions rc-actions">
-            <button type="button" class="btn btn-primary" data-rc="record-proposal" ${this.busy ? "disabled" : ""}>${iconLabel("logging", "Add to Change Log as Proposal")}</button>
-            <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""} title="${info.agent}に企画書の修正案を出させます(生成AIを呼びます)">${iconLabel("ai_single", "Propose Revision")}</button>
-            <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", "Skip")}</button>
+            <button type="button" class="btn btn-primary" data-rc="record-proposal" ${this.busy ? "disabled" : ""}>${iconLabel("logging", escapeHtml(t("reconcile.addProposalToLog")))}</button>
+            <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""} title="${escapeAttr(t("reconcile.proposeRevisionTitle", { agent: info.agent }))}">${iconLabel("ai_single", escapeHtml(t("reconcile.proposeRevision")))}</button>
+            <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", escapeHtml(t("common.button.skip")))}</button>
           </div>`;
       }
       const head = `
-        <h3 class="panel-section-title">${info.label} <span class="field-hint">担当: ${info.agent}</span></h3>
+        <h3 class="panel-section-title">${escapeHtml(info.label)} <span class="field-hint">${escapeHtml(t("reconcile.agent", { agent: info.agent }))}</span></h3>
         <p>${escapeHtml(info.what)}</p>${pointsHtml}`;
       if (!r) {
         return `${head}${busy}
           <div class="panel-actions rc-actions">
-            <button type="button" class="btn btn-primary" data-rc="propose" ${this.busy ? "disabled" : ""} title="生成AIを呼びます">${
-              iconLabel("ai_single", this.stage === "check" ? "Check" : this.stage === "scenes" ? `Propose (${this.sceneIds.size}シーン)` : "Propose")
-            }</button>
-            <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", "Skip")}</button>
-            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("stop", "Stop")}</button>
+            <button type="button" class="btn btn-primary" data-rc="propose" ${this.busy ? "disabled" : ""} title="${escapeAttr(t("common.callsAi"))}">${iconLabel(
+              "ai_single",
+              escapeHtml(this.stage === "check" ? t("reconcile.check") : this.stage === "scenes" ? t("reconcile.proposeScenes", { count: this.sceneIds.size }) : t("reconcile.propose"))
+            )}</button>
+            <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", escapeHtml(t("common.button.skip")))}</button>
+            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>
           </div>`;
       }
-      const list = (title, items) => (items && items.length ? `<div class="rc-note"><b>${title}</b><ul>${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul></div>` : "");
-      const message = `<div class="rc-message">${escapeHtml(r.message || "")}</div>${list("質問", r.questions)}${list("注意", r.warnings)}`;
+      const list = (title, items) => (items && items.length ? `<div class="rc-note"><b>${escapeHtml(title)}</b><ul>${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul></div>` : "");
+      const message = `<div class="rc-message">${escapeHtml(r.message || "")}</div>${list(t("reconcile.questions"), r.questions)}${list(t("reconcile.warnings"), r.warnings)}`;
       if (this.stage === "check") {
         const rows = RECONCILE_AREAS.map((area) => {
           const f = this.findings[area] || { needs_change: false, points: [] };
-          return `<li class="${f.needs_change ? "rc-mismatch" : ""}"><b>${RECONCILE_AREA_LABELS[area]}</b>: ${
-            f.needs_change ? `食い違いあり<ul>${f.points.map((p) => `<li>${escapeHtml(p)}</li>`).join("")}</ul>` : "合っている"
+          return `<li class="${f.needs_change ? "rc-mismatch" : ""}"><b>${escapeHtml(reconcileAreaLabel(area))}</b>: ${
+            f.needs_change ? `${escapeHtml(t("reconcile.mismatch"))}<ul>${f.points.map((p) => `<li>${escapeHtml(p)}</li>`).join("")}</ul>` : escapeHtml(t("reconcile.consistent"))
           }</li>`;
         }).join("");
         return `${head}${message}<ul class="rc-findings">${rows}</ul>
-          ${list("演出付きの原稿が台詞と食い違うシーン(DirectionタブでClear Directionしてから付け直してください)", this.directionStale)}${busy}
+          ${list(t("reconcile.directionStale"), this.directionStale)}${busy}
           <div class="panel-actions rc-actions">
-            <button type="button" class="btn btn-primary" data-rc="next" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", "Next")}</button>
-            <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", "Check Again")}</button>
-            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("stop", "Stop")}</button>
+            <button type="button" class="btn btn-primary" data-rc="next" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", escapeHtml(t("common.button.next")))}</button>
+            <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", escapeHtml(t("reconcile.checkAgain")))}</button>
+            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>
           </div>`;
       }
       if (!r.proposal) {
-        return `${head}${message}${failures}<p class="field-hint">${this.sceneFailures.length ? "ほかのシーンには" : ""}直す所はありません(台本と合っています)。</p>${busy}
+        return `${head}${message}${failures}<p class="field-hint">${escapeHtml(this.sceneFailures.length ? t("reconcile.nothingElse") : t("reconcile.nothing"))}</p>${busy}
           <div class="panel-actions rc-actions">
-            <button type="button" class="btn btn-primary" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", "Next")}</button>
-            <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", "Propose Again")}</button>
-            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("stop", "Stop")}</button>
+            <button type="button" class="btn btn-primary" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", escapeHtml(t("common.button.next")))}</button>
+            <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", escapeHtml(t("reconcile.proposeAgain")))}</button>
+            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>
           </div>`;
       }
       return `${head}${message}${failures}
         <div class="rc-proposal">${this.proposalHtml(r.proposal)}</div>
-        ${list("変わる所", r.changes)}${busy}
+        ${list(t("reconcile.changes"), r.changes)}${busy}
         <div class="panel-actions rc-actions">
-          <button type="button" class="btn btn-primary" data-rc="apply" ${this.busy ? "disabled" : ""}>${iconLabel("check", info.world ? "Apply to Project" : "Apply")}</button>
-          <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", "Propose Again")}</button>
-          <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", "Skip")}</button>
-          <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("stop", "Stop")}</button>
+          <button type="button" class="btn btn-primary" data-rc="apply" ${this.busy ? "disabled" : ""}>${iconLabel("check", escapeHtml(info.world ? t("reconcile.applyToProject") : t("common.button.apply")))}</button>
+          <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", escapeHtml(t("reconcile.proposeAgain")))}</button>
+          <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", escapeHtml(t("common.button.skip")))}</button>
+          <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>
         </div>
-        <p class="field-hint">提案は手で直してからApplyできます。チェックを外した項目は反映しません。Applyは編集用の下書きに入ります(確定はSave Version)。</p>`;
+        <p class="field-hint">${escapeHtml(t("reconcile.applyHint"))}</p>`;
     }
 
     setupHtml() {
@@ -218,45 +232,44 @@ customElements.define(
         .map((e) => {
           const lines = ((e.value.script || {}).lines || []).length;
           return `<label class="rc-scene"><input type="checkbox" data-rc-scene="${escapeAttr(e.value.id)}" ${this.sceneIds.has(e.value.id) ? "checked" : ""}>
-            ${escapeHtml(e.label)} <span class="field-hint">${lines ? `${lines}行` : "台詞なし"}</span></label>`;
+            ${escapeHtml(e.label)} <span class="field-hint">${escapeHtml(lines ? t("reconcile.lineCount", { count: lines }) : t("reconcile.noLines"))}</span></label>`;
         })
         .join("");
       return `
-        <h3 class="panel-section-title">Edited Scenes and Intent <span class="field-hint">直したシーンと、その意図</span></h3>
-        <p>手で直した台本を正として、シーンのあらすじ → 幕・作品のあらすじ → 配役・人物・企画書の順に、1工程ずつ合わせます。
-          各工程は、Proposeを押したときだけ生成AIを呼びます。</p>
-        ${unsaved ? `<p class="field-error">Saveしていない台詞・演出の入力が${unsaved}シーンにあります。先にSave Allで保存してください(下書きの台本を使うため)。</p>` : ""}
+        <h3 class="panel-section-title">${escapeHtml(t("reconcile.setupTitle"))}</h3>
+        <p>${escapeHtml(t("reconcile.setupIntro"))}</p>
+        ${unsaved ? `<p class="field-error">${escapeHtml(t("reconcile.unsaved", { count: unsaved }))}</p>` : ""}
         <div class="field">
-          <label>Scenes(直したシーン。やり取りを移したときは、移した元と先の両方)</label>
-          <div class="rc-scene-tools"><button type="button" class="btn" data-rc="all">Select All</button><button type="button" class="btn" data-rc="none">Select None</button></div>
-          <div class="rc-scene-list">${scenes || `<p class="field-hint">シーンがありません。</p>`}</div>
+          <label>${escapeHtml(t("reconcile.scenesLabel"))}</label>
+          <div class="rc-scene-tools"><button type="button" class="btn" data-rc="all">${escapeHtml(t("common.button.selectAll"))}</button><button type="button" class="btn" data-rc="none">${escapeHtml(t("common.button.selectNone"))}</button></div>
+          <div class="rc-scene-list">${scenes || `<p class="field-hint">${escapeHtml(t("reconcile.noScenes"))}</p>`}</div>
         </div>
         <div class="field">
-          <label for="rc_intent">Intent(意図。書かなくてもよい。原文のまま、すべての工程のエージェントに渡します)</label>
-          <textarea id="rc_intent" placeholder="例: シーン3の口論をシーン5へ移した。シーン3は再会の場面にとどめる。">${escapeHtml(this.intent)}</textarea>
+          <label for="rc_intent">${escapeHtml(t("reconcile.intentLabel"))}</label>
+          <textarea id="rc_intent" placeholder="${escapeAttr(t("reconcile.intentPlaceholder"))}">${escapeHtml(this.intent)}</textarea>
         </div>
         <div class="panel-actions rc-actions">
-          <button type="button" class="btn btn-primary" data-rc="start" ${unsaved ? "disabled" : ""}>${iconLabel("play", "Start")}</button>
+          <button type="button" class="btn btn-primary" data-rc="start" ${unsaved ? "disabled" : ""}>${iconLabel("play", escapeHtml(t("reconcile.start")))}</button>
         </div>`;
     }
 
     doneHtml() {
-      const changes = this.applied.flatMap((a) => a.changes.map((c) => `${RECONCILE_STAGES[a.stage].label}: ${c}`));
+      const changes = this.applied.flatMap((a) => a.changes.map((c) => `${reconcileStage(a.stage).label}: ${c}`));
       const labels = this.sceneEntries().filter((e) => this.sceneIds.has(e.value.id)).map((e) => e.label);
       const lines = (items) => escapeHtml(items.join("\n"));
       return `
-        <h3 class="panel-section-title">Done <span class="field-hint">変更の記録に残す</span></h3>
-        <p>${changes.length ? `${changes.length}か所を下書きに反映しました。確定するにはSave Versionを押してください。` : "下書きに反映したものはありません。"}</p>
-        ${this.directionStale.length ? `<p class="field-warning field-hint">演出付きの原稿が台詞と食い違うシーン: ${escapeHtml(this.directionStale.join("、"))}(DirectionタブでClear Directionしてから付け直してください)</p>` : ""}
-        <p class="field-hint">なぜ変えたかを、変更の記録(制作報告書の「企画からの変更」の材料)に残します。必要に応じて直してから記録してください(1行に1項目)。</p>
-        <div class="field"><label for="rc_log_title">Title</label><input type="text" id="rc_log_title" value="${escapeAttr("台本の手直しに合わせた遡り修正")}"></div>
-        <div class="field"><label for="rc_log_intent">Intent(なぜ変えたか)</label><textarea id="rc_log_intent">${escapeHtml(this.intent)}</textarea></div>
-        <div class="field"><label for="rc_log_scenes">Scenes</label><textarea id="rc_log_scenes">${lines(labels)}</textarea></div>
-        <div class="field"><label for="rc_log_changes">Changes(反映した内容)</label><textarea id="rc_log_changes">${lines(changes)}</textarea></div>
-        <div class="field"><label for="rc_log_points">Changes from Proposal(企画書との食い違い)</label><textarea id="rc_log_points">${lines(this.proposalPoints)}</textarea></div>
+        <h3 class="panel-section-title">${escapeHtml(t("reconcile.stage.done"))} <span class="field-hint">${escapeHtml(t("reconcile.doneHint"))}</span></h3>
+        <p>${escapeHtml(changes.length ? t("reconcile.appliedCount", { count: changes.length }) : t("reconcile.nothingApplied"))}</p>
+        ${this.directionStale.length ? `<p class="field-warning field-hint">${escapeHtml(t("reconcile.directionStaleList", { scenes: this.directionStale.join(t("common.listSeparator")) }))}</p>` : ""}
+        <p class="field-hint">${escapeHtml(t("reconcile.recordHint"))}</p>
+        <div class="field"><label for="rc_log_title">${escapeHtml(t("report.log.fieldTitle"))}</label><input type="text" id="rc_log_title" value="${escapeAttr(t("reconcile.defaultLogTitle"))}"></div>
+        <div class="field"><label for="rc_log_intent">${escapeHtml(t("report.log.fieldIntent"))}</label><textarea id="rc_log_intent">${escapeHtml(this.intent)}</textarea></div>
+        <div class="field"><label for="rc_log_scenes">${escapeHtml(t("report.log.fieldScenes"))}</label><textarea id="rc_log_scenes">${lines(labels)}</textarea></div>
+        <div class="field"><label for="rc_log_changes">${escapeHtml(t("report.log.fieldChanges"))}</label><textarea id="rc_log_changes">${lines(changes)}</textarea></div>
+        <div class="field"><label for="rc_log_points">${escapeHtml(t("report.log.fieldProposalPoints"))}</label><textarea id="rc_log_points">${lines(this.proposalPoints)}</textarea></div>
         <div class="panel-actions rc-actions">
-          <button type="button" class="btn btn-primary" data-rc="record" ${this.busy ? "disabled" : ""}>${iconLabel("logging", "Add to Change Log")}</button>
-          <button type="button" class="btn" data-rc="restart" ${this.busy ? "disabled" : ""}>${iconLabel("reset", "Start Over")}</button>
+          <button type="button" class="btn btn-primary" data-rc="record" ${this.busy ? "disabled" : ""}>${iconLabel("logging", escapeHtml(t("reconcile.addToLog")))}</button>
+          <button type="button" class="btn" data-rc="restart" ${this.busy ? "disabled" : ""}>${iconLabel("reset", escapeHtml(t("reconcile.startOver")))}</button>
         </div>`;
     }
 
@@ -266,7 +279,7 @@ customElements.define(
       const acts = [...new Map(entries.map((e) => [e.act, e.actValue])).entries()];
       const text = (path, label, value, current) => `
         <div class="field"><label>${escapeHtml(label)}</label>
-          ${current !== undefined ? `<div class="rc-current"><span class="field-hint">Current:</span> ${escapeHtml(current || "(None)")}</div>` : ""}
+          ${current !== undefined ? `<div class="rc-current"><span class="field-hint">${escapeHtml(t("reconcile.current"))}</span> ${escapeHtml(current || t("common.none"))}</div>` : ""}
           <textarea data-rc-field="${path}">${escapeHtml(value || "")}</textarea></div>`;
       const item = (path, title, inner) => `
         <div class="rc-item"><label class="rc-item-head"><input type="checkbox" data-rc-item="${path}" checked> <b>${escapeHtml(title)}</b></label>${inner}</div>`;
@@ -279,22 +292,22 @@ customElements.define(
         return proposal.scenes
           .map((s, i) => {
             const e = entries.find((x) => x.act === s.act && x.scene === s.scene);
-            return item(`scenes.${i}`, e ? e.label : `第${s.act}幕のシーン${s.scene}`,
-              (s.title ? text(`scenes.${i}.title`, "題", s.title, e ? e.value.title : undefined) : "") +
-              text(`scenes.${i}.synopsis`, "あらすじ", s.synopsis, e ? e.value.synopsis : undefined));
+            return item(`scenes.${i}`, e ? e.label : t("common.actScene", { act: s.act, scene: s.scene }),
+              (s.title ? text(`scenes.${i}.title`, t("common.field.title"), s.title, e ? e.value.title : undefined) : "") +
+              text(`scenes.${i}.synopsis`, t("common.field.synopsis"), s.synopsis, e ? e.value.synopsis : undefined));
           })
           .join("");
       }
       if (this.stage === "synopsis") {
         const work = proposal.synopsis
-          ? item("synopsis", "作品全体のあらすじ", text("synopsis", "あらすじ", proposal.synopsis, this.dramaturgy.synopsis))
+          ? item("synopsis", t("reconcile.workSynopsis"), text("synopsis", t("common.field.synopsis"), proposal.synopsis, this.dramaturgy.synopsis))
           : "";
         return work + proposal.acts
           .map((a, i) => {
             const act = (acts.find(([n]) => n === a.number) || [])[1];
-            return item(`acts.${i}`, `第${a.number}幕 ${(act && act.title) || ""}`,
-              (a.title ? text(`acts.${i}.title`, "題", a.title, act ? act.title : undefined) : "") +
-              (a.synopsis ? text(`acts.${i}.synopsis`, "あらすじ", a.synopsis, act ? act.synopsis : undefined) : ""));
+            return item(`acts.${i}`, `${t("common.act", { act: a.number })} ${(act && act.title) || ""}`.trim(),
+              (a.title ? text(`acts.${i}.title`, t("common.field.title"), a.title, act ? act.title : undefined) : "") +
+              (a.synopsis ? text(`acts.${i}.synopsis`, t("common.field.synopsis"), a.synopsis, act ? act.synopsis : undefined) : ""));
           })
           .join("");
       }
@@ -303,8 +316,8 @@ customElements.define(
         const current = this.dramaturgy.proposal || {};
         return ["logline", "catchphrase", "intent", "target_area", "synopsis"]
           .filter((k) => (p[k] || "") !== (current[k] || ""))
-          .map((k) => text(`proposal.${k}`, k, p[k], current[k]))
-          .join("") || `<p class="field-hint">文の項目に変わる所はありません。</p>`;
+          .map((k) => text(`proposal.${k}`, proposalFieldLabel(k), p[k], current[k]))
+          .join("") || `<p class="field-hint">${escapeHtml(t("reconcile.noTextChanges"))}</p>`;
       }
       // casting・characters・groups・relationships: 項目ごとに外せる(中身は直さない)
       return Object.entries(proposal)
@@ -360,7 +373,7 @@ customElements.define(
         return this.render();
       }
       if (name === "start") {
-        if (!this.sceneIds.size) return showToast("直したシーンを選んでください", "error");
+        if (!this.sceneIds.size) return showToast(t("reconcile.chooseScenes"), "error");
         this.stages = ["setup", "scenes", "synopsis", "check"];
         return this.next();
       }
@@ -370,7 +383,7 @@ customElements.define(
       if (name === "next" || name === "skip") return this.next();
       if (name === "record-proposal") {
         this.proposalPoints = [...(this.findings.proposal ? this.findings.proposal.points : [])];
-        showToast("企画書との食い違いを、終わりに変更の記録へ入れます", "info");
+        showToast(t("reconcile.proposalToLog"), "info");
         return this.next();
       }
       if (name === "stop") {
@@ -397,15 +410,15 @@ customElements.define(
     }
 
     async propose() {
-      const info = RECONCILE_STAGES[this.stage];
-      this.busy = `${info.agent}が考えています…(生成AIを呼んでいます)`;
+      const info = reconcileStage(this.stage);
+      this.busy = t("reconcile.thinking", { agent: info.agent });
       this.render();
       try {
         const working = this.busy;
         this.result = await withRateLimitRetry(
           () => this.requestProposal([...this.sceneIds]),
           (left) => {
-            this.busy = `${working}(生成AIの上限のため待っています… あと${left}秒)`;
+            this.busy = `${working} ${t("common.waitingRateLimit", { seconds: left })}`;
             this.render();
           }
         );
@@ -459,17 +472,17 @@ customElements.define(
       this.looping = true;
       for (const [i, entry] of entries.entries()) {
         if (this.halt || !this.isConnected) {
-          failures.push(...entries.slice(i).map((e) => ({ id: e.value.id, label: e.label, detail: "止めました" })));
+          failures.push(...entries.slice(i).map((e) => ({ id: e.value.id, label: e.label, detail: t("reconcile.stopped") })));
           break;
         }
-        const working = `Scriptwriterが考えています… ${i + 1}/${entries.length}: ${entry.label}(1シーンずつ送ります)`;
+        const working = t("reconcile.thinkingScene", { index: i + 1, total: entries.length, scene: entry.label });
         this.busy = working;
         this.render();
         try {
           const r = await withRateLimitRetry(
             () => this.requestProposal([entry.value.id]),
             (left) => {
-              this.busy = `${working}(生成AIの上限のため待っています… あと${left}秒)`;
+              this.busy = `${working} ${t("common.waitingRateLimit", { seconds: left })}`;
               this.render();
             },
             () => this.halt || !this.isConnected
@@ -487,7 +500,7 @@ customElements.define(
         } catch (e) {
           failures.push({ id: entry.value.id, label: entry.label, detail: e.detail || e.message });
           if (e.status === 429 && e.limit === "rpd") {
-            failures.push(...entries.slice(i + 1).map((x) => ({ id: x.value.id, label: x.label, detail: "1日の上限のため送っていません" })));
+            failures.push(...entries.slice(i + 1).map((x) => ({ id: x.value.id, label: x.label, detail: t("reconcile.dailyLimit") })));
             break;
           }
         }
@@ -499,17 +512,17 @@ customElements.define(
       this.sceneFailures = failures;
       this.result = merged.base_revision === null || merged.base_revision === undefined ? null : merged;
       if (!this.result && failures.length) {
-        showToast(`提案を作れませんでした(${failures.length}シーン)。Retry Failedで送り直せます`, "error");
+        showToast(t("reconcile.proposalFailed", { count: failures.length }), "error");
         this.result = { ...merged, proposal: null }; // 失敗の一覧とRetry Failedを出すため(提案が無いのでApplyは出ない)
       }
       this.render();
     }
 
     async apply() {
-      const info = RECONCILE_STAGES[this.stage];
-      if (info.world && !confirm(`${info.label}はプロジェクト全体のもので、ほかの作品にも影響します。反映しますか?`)) return;
+      const info = reconcileStage(this.stage);
+      if (info.world && !confirm(t("reconcile.confirmWorld", { label: info.label }))) return;
       const proposal = this.collectProposal();
-      this.busy = "反映しています…";
+      this.busy = t("reconcile.applying");
       this.render();
       try {
         const result = await apiFetch(`${this.draft.base()}/reconcile/apply`, {
@@ -525,8 +538,8 @@ customElements.define(
         this.draft.noteChange();
         this.applied.push({ stage: this.stage, changes: result.changes });
         const note = (this.result.upstream_note || "").trim();
-        this.notes.push(`${info.label}: ${note || result.changes.join("、")}`);
-        showToast(`${info.label}を下書きに反映しました(Save Versionで確定)`, "ok");
+        this.notes.push(`${info.label}: ${note || result.changes.join(t("common.listSeparator"))}`);
+        showToast(t("reconcile.applied", { label: info.label }), "ok");
         if (result.warnings && result.warnings.length) showToast(result.warnings.join(" / "), "warn");
         await this.reloadContent();
         this.dispatchEvent(new CustomEvent("reconcile-applied", { bubbles: true }));
@@ -542,7 +555,7 @@ customElements.define(
     async record() {
       const box = this.querySelector(".rc-stage");
       const lines = (id) => box.querySelector(id).value.split("\n").map((x) => x.trim()).filter(Boolean);
-      this.busy = "記録しています…";
+      this.busy = t("reconcile.recording");
       try {
         await apiFetch(`/projects/${this.projectId}/change-log`, {
           method: "POST",
@@ -556,7 +569,7 @@ customElements.define(
             proposal_points: lines("#rc_log_points"),
           },
         });
-        showToast("変更の記録に残しました", "ok");
+        showToast(t("reconcile.recorded"), "ok");
         this.busy = null;
         this.reset();
         await this.reloadContent();
@@ -572,10 +585,10 @@ customElements.define(
         if (!(await SceneEdits.beforeVersion(this.draft, this.dramaturgyId))) return;
         const version = await this.draft.confirm();
         if (version === null) {
-          showToast(`確定する変更はありません(${this.draft.versionLabel()}のまま)`, "info");
+          showToast(t("draft.nothingToConfirm", { version: this.draft.versionLabel() }), "info");
           return;
         }
-        showToast(`版 v${version} として確定しました`, "ok");
+        showToast(t("draft.confirmed", { version }), "ok");
         this.dispatchEvent(new CustomEvent("reconcile-saved", { bubbles: true }));
         await this.reloadContent();
         this.result = null; // 下書きが新しくなったので、作った提案は使えない

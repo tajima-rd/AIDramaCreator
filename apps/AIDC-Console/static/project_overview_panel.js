@@ -24,7 +24,7 @@
 const SQLITE_COLUMN_TYPES = ["TEXT", "NUMERIC", "INTEGER", "REAL", "BLOB"];
 
 // DatasetSummary.file_format(データ本体の形式、拡張子から決まる)の表示名
-const DATASET_FORMAT_LABELS = { csv: "CSV", pdf: "PDF", docx: "Word (DOCX)", xlsx: "Excel (XLSX)", other: "Other" };
+const DATASET_FORMAT_LABELS = { csv: "CSV", pdf: "PDF", docx: "Word (DOCX)", xlsx: "Excel (XLSX)" };
 // Datasetとして追加できる形式(POST .../datasets/files)
 const DATASET_FILE_FORMATS = ["pdf", "docx", "xlsx"];
 
@@ -66,9 +66,16 @@ function normalizeSqliteType(type) {
 // Columns行群のHTML(既存のCSVのDatasetの編集フォーム)。
 // 列名は読み取り専用(CSVヘッダーから決まるため)、型はSQLITE_COLUMN_TYPES
 // のセレクト、説明のみ自由入力。
+// Datasetの分類の表示名(withHintなら、選ぶときの説明を添える)
+function datasetCategoryLabel(category, withHint = false) {
+  if (category === "reference") return withHint ? t("dataset.categoryReferenceHint") : t("dataset.categoryReference");
+  if (category === "unspecified") return t("dataset.categoryUnspecified");
+  return category;
+}
+
 function renderColumnsRowsHtml(columns, idPrefix) {
   if (columns.length === 0) {
-    return `<p class="field-hint">(列情報がありません)</p>`;
+    return `<p class="field-hint">${escapeHtml(t("dataset.noColumns"))}</p>`;
   }
   return columns
     .map(
@@ -76,7 +83,7 @@ function renderColumnsRowsHtml(columns, idPrefix) {
     <div class="panel-form-row columns-row">
       <div class="columns-row-name">${escapeHtml(c.name)}</div>
       <div class="columns-row-type">${selectHtml(`${idPrefix}_type_${i}`, SQLITE_COLUMN_TYPES, normalizeSqliteType(c.type), null)}</div>
-      <div class="columns-row-desc"><input type="text" id="${idPrefix}_desc_${i}" value="${escapeAttr(c.description || "")}" placeholder="説明(任意)"></div>
+      <div class="columns-row-desc"><input type="text" id="${idPrefix}_desc_${i}" value="${escapeAttr(c.description || "")}" placeholder="${escapeAttr(t("dataset.columnDescription"))}"></div>
     </div>`
     )
     .join("");
@@ -110,7 +117,7 @@ customElements.define(
       this.projectId = null;
       this.project = null; // ProjectInfo
       this.datasets = null; // DatasetSummary[]
-      this.activeTab = "overview";
+      this.activeTab = "general";
       this.selectedDatasetFileId = null;
       this.creatingDataset = false;
       this.newDatasetForm = null; // {filename, filenameEditedByUser, fileFormat, fileBase64, datasetCategory, description, source, collectedAt, tags, notes}
@@ -121,7 +128,7 @@ customElements.define(
 
     connectedCallback() {
       this.innerHTML = `
-        <div class="panel-header" id="po-header">Project Overview</div>
+        <div class="panel-header" id="po-header">${escapeHtml(t("projectPanel.title"))}</div>
         <div class="panel-tabs" id="po-tabs"></div>
         <div class="panel-body" id="po-body"></div>
       `;
@@ -131,7 +138,7 @@ customElements.define(
       this.projectId = projectId;
       this.project = null;
       this.datasets = null;
-      this.activeTab = "overview";
+      this.activeTab = "general";
       this.selectedDatasetFileId = null;
       this.creatingDataset = false;
       this.newDatasetForm = null;
@@ -176,27 +183,25 @@ customElements.define(
       this.renderTabs();
       const body = this.querySelector("#po-body");
       if (this.loadFailed) {
-        body.innerHTML = `<p class="placeholder">プロジェクト情報の取得に失敗しました。</p>`;
+        body.innerHTML = `<p class="placeholder">${escapeHtml(t("projectPanel.loadFailed"))}</p>`;
         return;
       }
       if (!this.project) {
-        body.innerHTML = `<p class="placeholder">読み込んでいます…</p>`;
+        body.innerHTML = `<p class="placeholder">${escapeHtml(t("common.loading"))}</p>`;
         return;
       }
-      if (this.activeTab === "overview") this.renderOverviewTab(body);
-      else if (this.activeTab === "summary") this.renderSummaryTab(body);
+      if (this.activeTab === "general") this.renderGeneralTab(body);
       else if (this.activeTab === "genai") this.genaiTab.mount(body);
-      else if (this.activeTab === "dataset") this.renderDatasetTab(body);
+      else if (this.activeTab === "datasets") this.renderDatasetTab(body);
     }
 
     renderTabs() {
       const tabs = this.querySelector("#po-tabs");
       tabs.innerHTML = "";
       const defs = [
-        ["overview", "Overview"],
-        ["summary", "Summary"],
-        ["genai", "Generative AI"],
-        ["dataset", "Dataset"],
+        ["general", t("projectPanel.tab.general")],
+        ["genai", t("projectPanel.tab.genai")],
+        ["datasets", t("projectPanel.tab.datasets")],
       ];
       for (const [key, label] of defs) {
         const btn = document.createElement("button");
@@ -208,37 +213,45 @@ customElements.define(
     }
 
     // -------------------------------------------------------------------
-    // Overview tab
+    // General tab(名前・サーバーのURL・フォルダの設定と、読み取り専用の情報)
     // -------------------------------------------------------------------
 
-    renderOverviewTab(body) {
+    renderGeneralTab(body) {
       const p = this.project;
       body.innerHTML = `
-        <div class="panel-section-title">Project</div>
+        <div class="panel-section-title">${escapeHtml(t("projectPanel.section.project"))}</div>
         <div class="panel-form">
-          ${textField("po_name", "Name", p.name)}
-          ${textField("po_server_base_url", "Server Base URL", p.server_base_url, "保存時に接続テストを行い、接続できない場合は保存しません。")}
+          ${textField("po_name", escapeHtml(t("projectPanel.name")), p.name)}
+          ${textField("po_server_base_url", escapeHtml(t("projectPanel.serverBaseUrl")), p.server_base_url, escapeHtml(t("projectPanel.serverBaseUrlHint")))}
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn btn-primary" id="po_save">${iconLabel("save", "Save")}</button>
+            <button type="button" class="btn btn-primary" id="po_save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
           </div>
         </div>
-        <div class="panel-section-title">Path</div>
+        <div class="panel-section-title">${escapeHtml(t("projectPanel.section.path"))}</div>
         <div class="panel-form">
           <div class="field">
-            <label>Project Folder</label>
+            <label>${escapeHtml(t("projectPanel.folder"))}</label>
             <div class="panel-readonly-path">${escapeHtml(p.path || "")}</div>
-            <div class="field-hint">project.yamlが置かれているフォルダ。フォルダを移したときは、Update Path...で新しい場所を登録し直します。</div>
+            <div class="field-hint">${escapeHtml(t("projectPanel.folderHint"))}</div>
           </div>
           <div class="panel-actions">
-            <button type="button" class="btn" id="po_update_path">${iconLabel("folder", "Update Path...")}</button>
+            <button type="button" class="btn" id="po_update_path">${iconLabel("folder", escapeHtml(t("projectPanel.updatePath")))}</button>
           </div>
+        </div>
+        <div class="panel-section-title">${escapeHtml(t("projectPanel.section.info"))}</div>
+        <div class="overview-meta-list">
+          ${this.metaRow(t("projectPanel.info.datasets"), this.datasets ? this.datasets.length : 0)}
+          ${this.metaRow(t("projectPanel.info.projectId"), p.project_id)}
+          ${this.metaRow(t("projectPanel.info.protocolVersion"), p.protocol_version)}
+          ${this.metaRow(t("projectPanel.info.createdAt"), p.created_at)}
+          ${this.metaRow(t("projectPanel.info.modifiedAt"), p.modified_at)}
         </div>
       `;
       body.querySelector("#po_save").addEventListener("click", () => this.saveProperties());
       body.querySelector("#po_update_path").addEventListener("click", () =>
         updateProjectPath((info) => {
           this.project = info;
-          if (this.activeTab === "overview") this.renderOverviewTab(body);
+          if (this.activeTab === "general") this.renderGeneralTab(body);
         })
       );
     }
@@ -250,27 +263,27 @@ customElements.define(
       fieldError(body, "po_name", "");
       fieldError(body, "po_server_base_url", "");
       if (!name) {
-        fieldError(body, "po_name", "入力してください");
+        fieldError(body, "po_name", t("common.validation.required"));
         return;
       }
       if (!serverBaseUrl) {
-        fieldError(body, "po_server_base_url", "入力してください");
+        fieldError(body, "po_server_base_url", t("common.validation.required"));
         return;
       }
 
       const saveBtn = body.querySelector("#po_save");
       const originalLabel = buttonLabel(saveBtn);
       saveBtn.disabled = true;
-      setButtonLabel(saveBtn, "Testing Connection...");
+      setButtonLabel(saveBtn, t("projectPanel.testingConnection"));
       const healthy = await testServerHealth(serverBaseUrl);
       if (!healthy) {
         saveBtn.disabled = false;
         setButtonLabel(saveBtn, originalLabel);
-        fieldError(body, "po_server_base_url", "このURLに接続できませんでした(保存を中止しました)");
+        fieldError(body, "po_server_base_url", t("projectPanel.cannotConnect"));
         return;
       }
 
-      setButtonLabel(saveBtn, "Saving...");
+      setButtonLabel(saveBtn, t("common.saving"));
       try {
         const info = await apiFetch(`/projects/${this.projectId}`, {
           method: "PUT",
@@ -278,7 +291,7 @@ customElements.define(
         });
         this.project = info;
         setCurrentProject(info);
-        showToast("プロジェクトを更新しました", "ok");
+        showToast(t("projectPanel.updated"), "ok");
         this.render();
       } catch (e) {
         showApiError(e);
@@ -286,40 +299,6 @@ customElements.define(
         saveBtn.disabled = false;
         setButtonLabel(saveBtn, originalLabel);
       }
-    }
-
-    // -------------------------------------------------------------------
-    // Summary tab
-    // -------------------------------------------------------------------
-
-    renderSummaryTab(body) {
-      const p = this.project;
-      body.innerHTML = `
-        <div class="panel-section-title">Overview</div>
-        <div class="overview-stats-grid">
-          ${this.statCard(this.datasets.length, "Datasets")}
-        </div>
-
-        <div class="panel-section-title">project.yaml (Read-only)</div>
-        <div class="overview-meta-list">
-          ${this.metaRow("Project ID", p.project_id)}
-          ${this.metaRow("Path", p.path)}
-          ${this.metaRow("Protocol Version", p.protocol_version)}
-          ${this.metaRow("Created At", p.created_at)}
-          ${this.metaRow("Modified At", p.modified_at)}
-        </div>
-
-      `;
-    }
-
-    statCard(value, label, sub) {
-      return `
-        <div class="overview-stat-card">
-          <div class="overview-stat-value">${escapeHtml(String(value))}</div>
-          <div class="overview-stat-label">${escapeHtml(label)}</div>
-          ${sub ? `<div class="overview-stat-sub">${escapeHtml(sub)}</div>` : ""}
-        </div>
-      `;
     }
 
     metaRow(key, value) {
@@ -347,7 +326,7 @@ customElements.define(
       if (this.datasets.length === 0) {
         const empty = document.createElement("div");
         empty.className = "panel-master-empty";
-        empty.textContent = "(No Datasets)";
+        empty.textContent = t("dataset.none");
         list.appendChild(empty);
       }
       for (const d of this.datasets) {
@@ -370,7 +349,7 @@ customElements.define(
       const addBtn = document.createElement("button");
       addBtn.type = "button";
       addBtn.className = "btn";
-      addBtn.innerHTML = iconLabel("add", "Add Dataset");
+      addBtn.innerHTML = iconLabel("add", escapeHtml(t("dataset.add")));
       addBtn.addEventListener("click", () => {
         this.selectedDatasetFileId = null;
         this.creatingDataset = true;
@@ -434,11 +413,11 @@ customElements.define(
       const cache = this.datasetMetadataCache[fileId];
 
       if (cache === "loading" || cache === undefined) {
-        detail.innerHTML = `<p class="placeholder">読み込んでいます…</p>`;
+        detail.innerHTML = `<p class="placeholder">${escapeHtml(t("common.loading"))}</p>`;
         return;
       }
       if (cache === "failed") {
-        detail.innerHTML = `<p class="placeholder">メタデータの取得に失敗しました。</p>`;
+        detail.innerHTML = `<p class="placeholder">${escapeHtml(t("dataset.metadataLoadFailed"))}</p>`;
         return;
       }
       const metadata = cache; // DatasetMetadata | null(未保存)
@@ -452,22 +431,22 @@ customElements.define(
       this._currentEditColumns = columns; // wireColumnsRowsが行の変更をここへ書き戻す
       const showUpdateColumnsBtn = isCsv && columns.length === 0;
       detail.innerHTML = `
-        <div class="panel-readonly-id">Filename: ${escapeHtml(filename)}</div>
+        <div class="panel-readonly-id">${escapeHtml(t("dataset.filenameValue", { name: filename }))}</div>
         <dl class="properties mb-md">
-          <dt>Size</dt><dd>${summary ? summary.size_bytes : "?"} bytes</dd>
-          <dt>Format</dt><dd>${escapeHtml(DATASET_FORMAT_LABELS[fileFormat] || "Unknown")}</dd>
-          <dt>Dataset Category</dt><dd>${escapeHtml((d && d.dataset_category) || "unspecified")}</dd>
-          <dt>Created At</dt><dd>${escapeHtml(d && d.created_at ? d.created_at : "(none)")}</dd>
-          <dt>Last Updated</dt><dd>${escapeHtml(lastHistory ? lastHistory.updated_at : "(none)")}</dd>
+          <dt>${escapeHtml(t("dataset.size"))}</dt><dd>${escapeHtml(t("dataset.bytes", { size: summary ? summary.size_bytes : "?" }))}</dd>
+          <dt>${escapeHtml(t("dataset.format"))}</dt><dd>${escapeHtml(DATASET_FORMAT_LABELS[fileFormat] || t("dataset.unknownFormat"))}</dd>
+          <dt>${escapeHtml(t("dataset.category"))}</dt><dd>${escapeHtml(datasetCategoryLabel((d && d.dataset_category) || "unspecified"))}</dd>
+          <dt>${escapeHtml(t("dataset.createdAt"))}</dt><dd>${escapeHtml(d && d.created_at ? d.created_at : t("dataset.none2"))}</dd>
+          <dt>${escapeHtml(t("dataset.lastUpdated"))}</dt><dd>${escapeHtml(lastHistory ? lastHistory.updated_at : t("dataset.none2"))}</dd>
         </dl>
         ${
           provenance
             ? `
-        <div class="panel-section-title mt-0">Provenance</div>
+        <div class="panel-section-title mt-0">${escapeHtml(t("dataset.provenance"))}</div>
         <dl class="properties mb-md">
-          <dt>Process</dt><dd>${escapeHtml(provenance.process)}</dd>
-          <dt>Parameters</dt><dd>${escapeHtml(formatParameters(provenance.parameters))}</dd>
-          <dt>Source Refs</dt><dd>${
+          <dt>${escapeHtml(t("dataset.process"))}</dt><dd>${escapeHtml(provenance.process)}</dd>
+          <dt>${escapeHtml(t("dataset.parameters"))}</dt><dd>${escapeHtml(formatParameters(provenance.parameters))}</dd>
+          <dt>${escapeHtml(t("dataset.sourceRefs"))}</dt><dd>${
             provenance.source_refs.length > 0
               ? escapeHtml(provenance.source_refs.map((r) => `${r.kind}: ${r.id}`).join(", "))
               : "(none)"
@@ -476,30 +455,30 @@ customElements.define(
             : ""
         }
         <div class="panel-actions mb-lg">
-          <button type="button" class="btn" id="ds_view_data">${fileFormat === "pdf" ? iconLabel("file", "View PDF") : fileFormat === "csv" ? iconLabel("file", "View Data") : iconLabel("folder_open", "Open")}</button>
+          <button type="button" class="btn" id="ds_view_data">${fileFormat === "pdf" ? iconLabel("file", escapeHtml(t("dataset.viewPdf"))) : fileFormat === "csv" ? iconLabel("file", escapeHtml(t("dataset.viewData"))) : iconLabel("folder_open", escapeHtml(t("common.button.open")))}</button>
         </div>
-        ${metadata === null ? `<p class="field-hint">このDatasetにはまだメタデータYAMLがありません。保存すると新規作成されます。</p>` : ""}
+        ${metadata === null ? `<p class="field-hint">${escapeHtml(t("dataset.noMetadata"))}</p>` : ""}
         <div class="panel-form">
-          ${textField("dm_description", "Description", (d && d.description) || "")}
-          ${textField("dm_source", "Source", (d && d.source) || "")}
-          ${textField("dm_collected_at", "Collected At", (d && d.collected_at) || "", "自由記述の日付文字列")}
-          ${textField("dm_tags", "Tags", d && d.tags ? d.tags.join(", ") : "", "カンマ区切り")}
+          ${textField("dm_description", escapeHtml(t("dataset.description")), (d && d.description) || "")}
+          ${textField("dm_source", escapeHtml(t("dataset.source")), (d && d.source) || "")}
+          ${textField("dm_collected_at", escapeHtml(t("dataset.collectedAt")), (d && d.collected_at) || "", escapeHtml(t("dataset.collectedAtHint")))}
+          ${textField("dm_tags", escapeHtml(t("dataset.tags")), d && d.tags ? d.tags.join(", ") : "", escapeHtml(t("dataset.tagsHint")))}
           <div class="field">
-            <label for="dm_notes">Notes</label>
+            <label for="dm_notes">${escapeHtml(t("dataset.notes"))}</label>
             <textarea id="dm_notes">${escapeHtml((d && d.notes) || "")}</textarea>
           </div>
           ${
             isCsv
               ? `<div class="field">
-            <label>Columns (type specified by SQLite type affinity)</label>
+            <label>${escapeHtml(t("dataset.columns"))}</label>
             <div id="dm_columns_rows">${renderColumnsRowsHtml(columns, "dm_col")}</div>
           </div>`
               : ""
           }
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn btn-primary" id="dm_save">${iconLabel("save", "Save")}</button>
-            ${showUpdateColumnsBtn ? `<button type="button" class="btn" id="dm_update_columns">${iconLabel("reload", "Reload Columns")}</button>` : ""}
-            <button type="button" class="btn btn-danger" id="dm_remove">${iconLabel("delete", "Delete")}</button>
+            <button type="button" class="btn btn-primary" id="dm_save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
+            ${showUpdateColumnsBtn ? `<button type="button" class="btn" id="dm_update_columns">${iconLabel("reload", escapeHtml(t("dataset.reloadColumns")))}</button>` : ""}
+            <button type="button" class="btn btn-danger" id="dm_remove">${iconLabel("delete", escapeHtml(t("common.button.delete")))}</button>
           </div>
         </div>
       `;
@@ -523,7 +502,7 @@ customElements.define(
       const btn = detail.querySelector("#dm_update_columns");
       const originalLabel = buttonLabel(btn);
       btn.disabled = true;
-      setButtonLabel(btn, "Detecting...");
+      setButtonLabel(btn, t("dataset.detecting"));
       try {
         const content = await apiFetch(`/projects/${this.projectId}/datasets/${encodeURIComponent(fileId)}`);
         const { columns } = csvToRows(content.csv);
@@ -540,12 +519,12 @@ customElements.define(
       const summary = this.datasets.find((d) => d.file_id === fileId);
       const filename = summary ? summary.filename : fileId;
       const ok = confirm(
-        `Dataset "${filename}" を削除します。ファイル本体・メタデータYAMLとも削除され、元に戻せません。よろしいですか?`
+        t("dataset.confirmDelete", { name: filename })
       );
       if (!ok) return;
       try {
         await apiFetch(`/projects/${this.projectId}/datasets/${encodeURIComponent(fileId)}`, { method: "DELETE" });
-        showToast("Datasetを削除しました", "ok");
+        showToast(t("dataset.deleted"), "ok");
         delete this.datasetMetadataCache[fileId];
         if (this.selectedDatasetFileId === fileId) this.selectedDatasetFileId = null;
         await this.reloadDatasetsOnly();
@@ -579,7 +558,7 @@ customElements.define(
       const saveBtn = detail.querySelector("#dm_save");
       const originalLabel = buttonLabel(saveBtn);
       saveBtn.disabled = true;
-      setButtonLabel(saveBtn, "Saving...");
+      setButtonLabel(saveBtn, t("common.saving"));
       try {
         const metadata = await apiFetch(`/projects/${this.projectId}/datasets/${encodeURIComponent(fileId)}/metadata`, {
           method: "PUT",
@@ -587,7 +566,7 @@ customElements.define(
         });
         this.datasetMetadataCache[fileId] = metadata;
         delete this.datasetColumnsOverride[fileId];
-        showToast("メタデータを保存しました", "ok");
+        showToast(t("dataset.metadataSaved"), "ok");
         this.renderDatasetDetail();
       } catch (e) {
         showApiError(e);
@@ -600,33 +579,31 @@ customElements.define(
     renderCreateDatasetForm(detail) {
       const form = this.newDatasetForm;
       detail.innerHTML = `
-        <div class="panel-section-title">Add New Dataset</div>
+        <div class="panel-section-title">${escapeHtml(t("dataset.addTitle"))}</div>
         <div class="panel-form">
           <div class="field">
-            <label for="nd_file">File</label>
+            <label for="nd_file">${escapeHtml(t("dataset.file"))}</label>
             <div class="field-file-row"><input type="file" id="nd_file" accept=".pdf,.docx,.xlsx"></div>
-            <div class="field-hint">参考資料(PDF・Word(DOCX)・Excel(XLSX))を選びます。</div>
+            <div class="field-hint">${escapeHtml(t("dataset.fileHint"))}</div>
             <div class="field-error" id="err_nd_file"></div>
           </div>
-          ${textField("nd_filename", "Filename", form.filename, "例: paper.pdf(ファイル選択時、未編集ならファイル名を自動セット)")}
+          ${textField("nd_filename", escapeHtml(t("dataset.filename")), form.filename, escapeHtml(t("dataset.filenameHint")))}
           <div class="field">
-            <label for="nd_dataset_category">Dataset Category</label>
-            ${selectHtml("nd_dataset_category", ["reference", "unspecified"], form.datasetCategory, (v) =>
-              v === "reference" ? "Reference (生成AIに渡す参考資料)" : "Unspecified"
-            )}
+            <label for="nd_dataset_category">${escapeHtml(t("dataset.category"))}</label>
+            ${selectHtml("nd_dataset_category", ["reference", "unspecified"], form.datasetCategory, (v) => datasetCategoryLabel(v, true))}
           </div>
-          <div class="panel-section-title">Metadata (Optional)</div>
-          ${textField("nd_description", "Description", form.description)}
-          ${textField("nd_source", "Source", form.source, "書誌情報・URL等")}
-          ${textField("nd_collected_at", "Collected At", form.collectedAt, "自由記述の日付文字列")}
-          ${textField("nd_tags", "Tags", form.tags, "カンマ区切り")}
+          <div class="panel-section-title">${escapeHtml(t("dataset.metadataOptional"))}</div>
+          ${textField("nd_description", escapeHtml(t("dataset.description")), form.description)}
+          ${textField("nd_source", escapeHtml(t("dataset.source")), form.source, escapeHtml(t("dataset.sourceHint")))}
+          ${textField("nd_collected_at", escapeHtml(t("dataset.collectedAt")), form.collectedAt, escapeHtml(t("dataset.collectedAtHint")))}
+          ${textField("nd_tags", escapeHtml(t("dataset.tags")), form.tags, escapeHtml(t("dataset.tagsHint")))}
           <div class="field">
-            <label for="nd_notes">Notes</label>
+            <label for="nd_notes">${escapeHtml(t("dataset.notes"))}</label>
             <textarea id="nd_notes">${escapeHtml(form.notes)}</textarea>
           </div>
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn btn-primary" id="nd_create">${iconLabel("new", "Create")}</button>
-            <button type="button" class="btn" id="nd_cancel">Cancel</button>
+            <button type="button" class="btn btn-primary" id="nd_create">${iconLabel("new", escapeHtml(t("common.button.create")))}</button>
+            <button type="button" class="btn" id="nd_cancel">${escapeHtml(t("common.button.cancel"))}</button>
           </div>
         </div>
       `;
@@ -665,7 +642,7 @@ customElements.define(
         if (!file) return;
         const chosenFormat = datasetFileFormat(file.name);
         if (!DATASET_FILE_FORMATS.includes(chosenFormat)) {
-          fieldError(detail, "nd_file", "PDF・DOCX・XLSXのファイルを選択してください");
+          fieldError(detail, "nd_file", t("dataset.chooseFile"));
           return;
         }
         const reader = new FileReader();
@@ -696,11 +673,11 @@ customElements.define(
       fieldError(detail, "nd_file", "");
       let ok = true;
       if (!form.filename.trim()) {
-        fieldError(detail, "nd_filename", "入力してください");
+        fieldError(detail, "nd_filename", t("common.validation.required"));
         ok = false;
       }
       if (!form.fileBase64) {
-        fieldError(detail, "nd_file", "PDF・DOCX・XLSXのファイルを選択してください");
+        fieldError(detail, "nd_file", t("dataset.chooseFile"));
         ok = false;
       }
       if (!ok) return;
@@ -732,7 +709,7 @@ customElements.define(
             message: "",
           },
         });
-        showToast("Datasetを追加しました", "ok");
+        showToast(t("dataset.added"), "ok");
         this.creatingDataset = false;
         this.newDatasetForm = null;
         await this.reloadDatasetsOnly();

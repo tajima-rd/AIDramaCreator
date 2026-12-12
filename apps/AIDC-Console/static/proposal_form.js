@@ -12,15 +12,18 @@ const PROPOSAL_FIELDS = ["title", "catchphrase", "logline", "intent", "target_ar
 const PROPOSAL_TEXT_FIELDS = ["title", "catchphrase", "logline", "intent", "target_area", "synopsis"];
 const PROPOSAL_CHARACTER_FIELDS = ["name", "description"];
 // 項目の表示名(AI Editorの提案の表示にも使う)
-const PROPOSAL_FIELD_LABELS = {
-  title: "Title",
-  catchphrase: "Catchphrase",
-  logline: "Logline",
-  intent: "Intent",
-  target_area: "Target Area",
-  synopsis: "Synopsis",
-  characters: "Characters",
-};
+function proposalFieldLabel(field) {
+  const labels = {
+    title: t("proposal.field.title"),
+    catchphrase: t("proposal.field.catchphrase"),
+    logline: t("proposal.field.logline"),
+    intent: t("proposal.field.intent"),
+    target_area: t("proposal.field.targetArea"),
+    synopsis: t("proposal.field.synopsis"),
+    characters: t("proposal.field.characters"),
+  };
+  return labels[field] || field;
+}
 
 // 企画書のYAMLの文字列から、企画書(proposalの対応表)を取り出す。読める形は、最上位がproposalの文書と、
 // モデル定義YAML(dramaturgy.proposal、またはdramaturgiesの一覧の中で企画書を持つ最初の作品)。
@@ -34,15 +37,15 @@ function proposalFromYaml(text) {
     proposal = candidates.find((p) => p && typeof p === "object") || null;
     if (proposal) break;
   }
-  if (!proposal) throw new Error("企画書(proposal)が見つかりません。最上位のproposal:か、dramaturgy:の下のproposal:に書いてください。");
+  if (!proposal) throw new Error(t("proposal.yaml.notFound"));
   const unknown = Object.keys(proposal).filter((k) => !PROPOSAL_FIELDS.includes(k));
-  if (unknown.length) throw new Error(`企画書に知らない項目があります: ${unknown.join(", ")}`);
+  if (unknown.length) throw new Error(t("proposal.yaml.unknownFields", { fields: unknown.join(", ") }));
   const characters = proposal.characters || [];
-  if (!Array.isArray(characters)) throw new Error("charactersは一覧で書いてください");
+  if (!Array.isArray(characters)) throw new Error(t("proposal.yaml.charactersList"));
   characters.forEach((c, i) => {
-    if (!c || typeof c !== "object") throw new Error(`characters[${i}]は{name, description}で書いてください`);
+    if (!c || typeof c !== "object") throw new Error(t("proposal.yaml.characterShape", { index: i }));
     const bad = Object.keys(c).filter((k) => !PROPOSAL_CHARACTER_FIELDS.includes(k));
-    if (bad.length) throw new Error(`characters[${i}]に知らない項目があります: ${bad.join(", ")}`);
+    if (bad.length) throw new Error(t("proposal.yaml.characterUnknown", { index: i, fields: bad.join(", ") }));
   });
   const text_ = (v) => (v === null || v === undefined ? "" : String(v));
   return {
@@ -69,22 +72,22 @@ class ProposalForm {
       </div>`;
     this.container.innerHTML = `
       <div class="panel-form panel-form--wide">
-        <div class="field-hint">企画書は作品制作の初期シードです。仮の設定でよく、後から修正できます。題・あらすじ・登場人物は作品(Properties・人物)とは別に持ちます。</div>
-        ${textField("pp_title", "Title", p.title || "", "企画の仮の題")}
-        ${textField("pp_catchphrase", "Catchphrase", p.catchphrase || "", "キャッチコピー")}
-        ${area("pp_logline", "Logline", p.logline, "ログライン(作品を数行で言い表す)")}
-        ${area("pp_intent", "Intent", p.intent, "企画意図(なぜ作るか・地域の課題・対象とする人)")}
-        ${textField("pp_target_area", "Target Area", p.target_area || "", "対象地域")}
-        ${area("pp_synopsis", "Synopsis", p.synopsis, "企画書のあらすじ(作品のSynopsisとは別)")}
+        <div class="field-hint">${escapeHtml(t("proposal.formHint"))}</div>
+        ${textField("pp_title", escapeHtml(t("proposal.field.title")), p.title || "", escapeHtml(t("proposal.hint.title")))}
+        ${textField("pp_catchphrase", escapeHtml(t("proposal.field.catchphrase")), p.catchphrase || "", escapeHtml(t("proposal.hint.catchphrase")))}
+        ${area("pp_logline", escapeHtml(t("proposal.field.logline")), p.logline, escapeHtml(t("proposal.hint.logline")))}
+        ${area("pp_intent", escapeHtml(t("proposal.field.intent")), p.intent, escapeHtml(t("proposal.hint.intent")))}
+        ${textField("pp_target_area", escapeHtml(t("proposal.field.targetArea")), p.target_area || "", escapeHtml(t("proposal.hint.targetArea")))}
+        ${area("pp_synopsis", escapeHtml(t("proposal.field.synopsis")), p.synopsis, escapeHtml(t("proposal.hint.synopsis")))}
         <div class="field">
-          <label>Characters</label>
+          <label>${escapeHtml(t("proposal.field.characters"))}</label>
           <div id="pp_characters"></div>
-          <div class="field-hint">登場人物(仮の設定)。正式な人物は後で作ります。</div>
-          <div><button type="button" class="btn" id="pp_add_character">${iconLabel("add", "Add Character")}</button></div>
+          <div class="field-hint">${escapeHtml(t("proposal.hint.characters"))}</div>
+          <div><button type="button" class="btn" id="pp_add_character">${iconLabel("add", escapeHtml(t("proposal.addCharacter")))}</button></div>
         </div>
         <div class="panel-actions panel-actions--sticky">
-          ${this.withImport ? `<button type="button" class="btn" id="pp_import">${iconLabel("import", "Import from YAML")}</button>` : ""}
-          <button type="button" class="btn btn-primary" id="pp_save">${iconLabel("save", "Save")}</button>
+          ${this.withImport ? `<button type="button" class="btn" id="pp_import">${iconLabel("import", escapeHtml(t("proposal.importYaml")))}</button>` : ""}
+          <button type="button" class="btn btn-primary" id="pp_save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
           ${this.withImport ? `<input type="file" id="pp_import_file" accept=".yaml,.yml" hidden>` : ""}
         </div>
       </div>
@@ -105,13 +108,13 @@ class ProposalForm {
     this.container.querySelector("#pp_save").addEventListener("click", async (ev) => {
       const button = ev.currentTarget;
       button.disabled = true;
-      setButtonLabel(button, "Saving...");
+      setButtonLabel(button, t("common.saving"));
       try {
         await this.onSave(this.values());
       } finally {
         if (button.isConnected) {
           button.disabled = false;
-          setButtonLabel(button, "Save");
+          setButtonLabel(button, t("common.button.save"));
         }
       }
     });
@@ -123,21 +126,21 @@ class ProposalForm {
     try {
       proposal = proposalFromYaml(await file.text());
     } catch (e) {
-      showToast(`${file.name}を読めません: ${e.message}`, "error");
+      showToast(t("proposal.cannotRead", { file: file.name, error: e.message }), "error");
       return;
     }
     for (const key of PROPOSAL_TEXT_FIELDS) {
       this.container.querySelector(`#pp_${key}`).value = proposal[key];
     }
     this.renderCharacters(proposal.characters);
-    showToast(`${file.name}の企画書をフォームに読み込みました。確かめてからSaveしてください`, "warn");
+    showToast(t("proposal.loaded", { file: file.name }), "warn");
   }
 
   // 登場人物の行(名前・説明・削除)。入力中の値は、行を足す・消すときにDOMから読み直して保つ。
   renderCharacters(characters) {
     const container = this.container.querySelector("#pp_characters");
     if (characters.length === 0) {
-      container.innerHTML = `<p class="field-hint">(登場人物はまだありません)</p>`;
+      container.innerHTML = `<p class="field-hint">${escapeHtml(t("proposal.noCharacters"))}</p>`;
       return;
     }
     container.innerHTML = characters
@@ -145,12 +148,12 @@ class ProposalForm {
         (c, i) => `
       <div class="panel-form-row proposal-character-row" data-index="${i}">
         <div class="field proposal-character-name">
-          <input type="text" class="pc-name" placeholder="名前" value="${escapeAttr(c.name || "")}">
+          <input type="text" class="pc-name" placeholder="${escapeAttr(t("proposal.characterName"))}" value="${escapeAttr(c.name || "")}">
         </div>
         <div class="field">
-          <input type="text" class="pc-description" placeholder="説明" value="${escapeAttr(c.description || "")}">
+          <input type="text" class="pc-description" placeholder="${escapeAttr(t("proposal.characterDescription"))}" value="${escapeAttr(c.description || "")}">
         </div>
-        <button type="button" class="btn btn-icon pc-remove" title="この登場人物を消す" aria-label="この登場人物を消す">${iconSvg("delete")}</button>
+        <button type="button" class="btn btn-icon pc-remove" ${iconOnlyAttrs(t("proposal.removeCharacter"))}>${iconSvg("delete")}</button>
       </div>`
       )
       .join("");

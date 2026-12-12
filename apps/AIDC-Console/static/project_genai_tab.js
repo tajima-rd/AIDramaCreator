@@ -107,11 +107,11 @@ class ProjectGenaiTab {
       if (!this.container || !this.container.isConnected) return;
       const body = this.container;
       if (this.loadFailed) {
-        body.innerHTML = `<p class="placeholder">設定の取得に失敗しました。</p>`;
+        body.innerHTML = `<p class="placeholder">${escapeHtml(t("genai.loadFailed"))}</p>`;
         return;
       }
       if (!this.info) {
-        body.innerHTML = `<p class="placeholder">読み込んでいます…</p>`;
+        body.innerHTML = `<p class="placeholder">${escapeHtml(t("common.loading"))}</p>`;
         return;
       }
       // 再描画でスクロール位置が先頭に戻らないようにする
@@ -122,30 +122,30 @@ class ProjectGenaiTab {
 
     renderGenaiTab(body) {
       body.innerHTML = `
-        <div class="panel-section-title">Text Generation for Creation (Creative LLM)</div>
+        <div class="panel-section-title">${escapeHtml(t("genai.creative.title"))}</div>
         <div class="panel-form">
-          <div class="field-hint">台詞・演出など、作品の品質に関わる生成に使います。</div>
+          <div class="field-hint">${escapeHtml(t("genai.creative.hint"))}</div>
           ${this.settingFieldsHtml("creative_llm")}
           ${this.connectionTestHtml("creative_llm")}
         </div>
-        <div class="panel-section-title">Text Generation for Assistance (Assistive LLM)</div>
+        <div class="panel-section-title">${escapeHtml(t("genai.assistive.title"))}</div>
         <div class="panel-form">
-          <div class="field-hint">骨組みの作成などの作業補助に使います。課金の無い生成AI(Google AI StudioのGemma・手元のllama.cpp等)を想定しています。未設定の場合、作業補助の機能は使えません(Creative LLMで代わりに動かすことはしません)。</div>
+          <div class="field-hint">${escapeHtml(t("genai.assistive.hint"))}</div>
           ${this.settingFieldsHtml("assistive_llm")}
           ${this.connectionTestHtml("assistive_llm")}
         </div>
-        <div class="panel-section-title">Speech Synthesis (TTS)</div>
+        <div class="panel-section-title">${escapeHtml(t("genai.tts.title"))}</div>
         <div class="panel-form">
           ${this.settingFieldsHtml("tts")}
         </div>
-        <div class="panel-section-title">Document Search (Embedding)</div>
+        <div class="panel-section-title">${escapeHtml(t("genai.embedding.title"))}</div>
         <div class="panel-form">
-          <div class="field-hint">参考資料の検索で、文章の意味の近さを測るモデルです。使わない場合は語の一致だけで検索します(問いと資料の言語が違うと見つけにくくなります)。</div>
+          <div class="field-hint">${escapeHtml(t("genai.embedding.hint"))}</div>
           ${this.settingFieldsHtml("embedding")}
           ${this.connectionTestHtml("embedding")}
         </div>
         <div class="panel-actions panel-actions--sticky">
-          <button type="button" class="btn btn-primary" id="pf_save">${iconLabel("save", "Save")}</button>
+          <button type="button" class="btn btn-primary" id="pf_save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
         </div>
       `;
       for (const kind of PREFERENCE_KINDS) this.wireSettingFields(body, kind);
@@ -171,8 +171,8 @@ class ProjectGenaiTab {
       const names = [PREFERENCE_NO_CLIENT, ...clients.map((c) => c.name)];
       const clientSelect = `
         <div class="field">
-          <label for="pf_${kind}_client">Provider</label>
-          ${selectHtml(`pf_${kind}_client`, names, f.client, (n) => (n === PREFERENCE_NO_CLIENT ? "(Not Used)" : n))}
+          <label for="pf_${kind}_client">${escapeHtml(t("genai.provider"))}</label>
+          ${selectHtml(`pf_${kind}_client`, names, f.client, (n) => (n === PREFERENCE_NO_CLIENT ? t("genai.notUsed") : n))}
           <div class="field-error" id="err_pf_${kind}_client"></div>
         </div>`;
       const client = this.clientInfo(kind, f.client);
@@ -191,27 +191,27 @@ class ProjectGenaiTab {
       const options = a.urlCandidates
         .map((c) => `<option value="${escapeAttr(c.url)}">${escapeHtml(this.urlCandidateLabel(c))}</option>`)
         .join("");
-      let hint = "サーバーのURL(パスは提供元に応じて自動で付けます)。候補は入力欄の一覧から選べます。";
-      if (a.urlState === "loading") hint = "接続先を探しています…";
+      let hint = t("genai.apiUrl.hint");
+      if (a.urlState === "loading") hint = t("genai.apiUrl.searching");
       else if (a.urlState === "ok" && a.urlCandidates.length && !a.urlCandidates.some((c) => c.reachable)) {
-        hint = "応答するサーバーが見つかりませんでした。サーバーが起動しているか確認し、URLを入力してください。";
+        hint = t("genai.apiUrl.notFound");
       }
       return `
         <div class="field">
-          <label for="pf_${kind}_api_url">API URL</label>
+          <label for="pf_${kind}_api_url">${escapeHtml(t("genai.apiUrl.label"))}</label>
           <div class="panel-form-row">
             <input type="text" id="pf_${kind}_api_url" list="pf_${kind}_api_url_list" value="${escapeAttr(f.api_url)}" placeholder="http://localhost:8080">
-            <button type="button" class="btn btn-icon" id="pf_${kind}_detect_url" ${a.urlState === "loading" ? "disabled" : ""} ${iconOnlyAttrs("Detect: 応答するサーバーの接続先を探します")}>${iconSvg("search")}</button>
+            <button type="button" class="btn btn-icon" id="pf_${kind}_detect_url" ${a.urlState === "loading" ? "disabled" : ""} ${iconOnlyAttrs(t("genai.apiUrl.detect"))}>${iconSvg("search")}</button>
           </div>
           <datalist id="pf_${kind}_api_url_list">${options}</datalist>
-          <div class="field-hint">${hint}</div>
+          <div class="field-hint">${escapeHtml(hint)}</div>
           <div class="field-error" id="err_pf_${kind}_api_url"></div>
         </div>`;
     }
 
     urlCandidateLabel(c) {
-      const source = c.source === "default" ? "手元の既定" : `環境変数 ${c.source}`;
-      return `${source}・${c.reachable ? "応答あり" : "応答なし"}`;
+      const source = c.source === "default" ? t("genai.apiUrl.localDefault") : t("genai.apiUrl.envVar", { name: c.source });
+      return `${source} · ${c.reachable ? t("genai.apiUrl.reachable") : t("genai.apiUrl.unreachable")}`;
     }
 
     apiKeyFieldsHtml(kind, client) {
@@ -220,81 +220,79 @@ class ProjectGenaiTab {
       if (client.requires_api_url && !this.form[kind].api_url.trim()) {
         return `
           <div class="field">
-            <label>API Key</label>
-            <div class="field-hint">APIキーは接続先ごとに保存します。先にAPI URLを入力してください。</div>
+            <label>${escapeHtml(t("genai.key.label"))}</label>
+            <div class="field-hint">${escapeHtml(t("genai.key.needUrl"))}</div>
           </div>`;
       }
       if (!info) {
-        return `<div class="field"><label>API Key</label><div class="field-hint">確認しています…</div></div>`;
+        return `<div class="field"><label>${escapeHtml(t("genai.key.label"))}</label><div class="field-hint">${escapeHtml(t("genai.key.checking"))}</div></div>`;
       }
-      const need = info.required ? "必須" : "任意";
+      const need = info.required ? t("genai.key.required") : t("genai.key.optional");
       const name = `<code>${escapeHtml(info.name)}</code>`;
       let statusHtml;
       if (info.available && !a.keyEditing) {
         statusHtml = `
           <div class="panel-form-row">
-            <div class="field-hint">設定済み ${escapeHtml(info.masked || "")}(${need})</div>
-            <button type="button" class="btn" id="pf_${kind}_key_change">${iconLabel("key", "Change Key")}</button>
+            <div class="field-hint">${escapeHtml(t("genai.key.set", { masked: info.masked || "", need }))}</div>
+            <button type="button" class="btn" id="pf_${kind}_key_change">${iconLabel("key", escapeHtml(t("genai.key.change")))}</button>
           </div>`;
       } else if (!info.available && !info.required && !a.keyEditing) {
         statusHtml = `
           <div class="panel-form-row">
-            <div class="field-hint">未設定(${need})。サーバーがAPIキーを求める場合だけ設定します。</div>
-            <button type="button" class="btn" id="pf_${kind}_key_change">${iconLabel("key", "Set Key")}</button>
+            <div class="field-hint">${escapeHtml(t("genai.key.notSetOptional", { need }))}</div>
+            <button type="button" class="btn" id="pf_${kind}_key_change">${iconLabel("key", escapeHtml(t("genai.key.setKey")))}</button>
           </div>`;
       } else {
-        const prompt = info.available
-          ? "新しいAPIキーを入力してください。"
-          : info.required
-            ? "APIキーが設定されていません。入力してください。"
-            : "APIキーを入力してください。";
+        const prompt = escapeHtml(
+          info.available ? t("genai.key.enterNew") : info.required ? t("genai.key.missing") : t("genai.key.enter")
+        );
         statusHtml = `
           <div class="${info.available || !info.required ? "field-hint" : "field-error"}">${prompt}</div>
           <div class="panel-form-row">
-            <input type="password" id="pf_${kind}_key_value" value="${escapeAttr(a.keyInput)}" placeholder="APIキー" autocomplete="off">
+            <input type="password" id="pf_${kind}_key_value" value="${escapeAttr(a.keyInput)}" placeholder="${escapeAttr(t("genai.key.placeholder"))}" autocomplete="off">
             <button type="button" class="btn btn-primary" id="pf_${kind}_key_save" ${a.keySaving ? "disabled" : ""}>
-              ${iconLabel("key", a.keySaving ? "Saving..." : "Save Key")}
+              ${iconLabel("key", escapeHtml(a.keySaving ? t("common.saving") : t("genai.key.save")))}
             </button>
-            ${info.available || !info.required ? `<button type="button" class="btn" id="pf_${kind}_key_cancel">Cancel</button>` : ""}
+            ${info.available || !info.required ? `<button type="button" class="btn" id="pf_${kind}_key_cancel">${escapeHtml(t("common.button.cancel"))}</button>` : ""}
           </div>`;
       }
       return `
         <div class="field">
-          <label>API Key</label>
+          <label>${escapeHtml(t("genai.key.label"))}</label>
           ${statusHtml}
-          <div class="field-hint">${name}として~/.aidc/secrets.env(リポジトリ・プロジェクトの外)に保存します。名前は提供元と接続先で決まります。</div>
+          <div class="field-hint">${escapeHtml(t("genai.key.storageHint", { name: info.name })).replace(escapeHtml(info.name), name)}</div>
         </div>`;
     }
 
     modelFieldHtml(kind) {
       const f = this.form[kind];
       const a = this.assist[kind];
-      const reload = `<button type="button" class="btn btn-icon" id="pf_${kind}_models_reload" ${a.modelsState === "loading" ? "disabled" : ""} ${iconOnlyAttrs("Reload: 使えるモデルの一覧を取り直します")}>${iconSvg("reload")}</button>`;
+      const reload = `<button type="button" class="btn btn-icon" id="pf_${kind}_models_reload" ${a.modelsState === "loading" ? "disabled" : ""} ${iconOnlyAttrs(t("genai.model.reload"))}>${iconSvg("reload")}</button>`;
       let control;
       let hint;
       if (a.modelsState === "ok" && a.models.length && !a.manualModel) {
         const list = [...a.models];
         if (f.model && !list.includes(f.model)) list.unshift(f.model);
         const options = [
-          ...(f.model ? [] : [`<option value="" selected>(Select)</option>`]),
+          ...(f.model ? [] : [`<option value="" selected>${escapeHtml(t("common.select"))}</option>`]),
           ...list.map(
             (m) =>
-              `<option value="${escapeAttr(m)}" ${m === f.model ? "selected" : ""}>${escapeHtml(m)}${a.models.includes(m) ? "" : " (not in list)"}</option>`
+              `<option value="${escapeAttr(m)}" ${m === f.model ? "selected" : ""}>${escapeHtml(m)}${a.models.includes(m) ? "" : escapeHtml(t("common.notInList"))}</option>`
           ),
-          `<option value="${PREFERENCE_MANUAL_MODEL}">Enter Manually...</option>`,
+          `<option value="${PREFERENCE_MANUAL_MODEL}">${escapeHtml(t("genai.model.manual"))}</option>`,
         ].join("");
         control = `<select id="pf_${kind}_model">${options}</select>`;
-        hint = `提供元で使えるモデル(${a.models.length}件)。一覧に無い名前は「Enter Manually...」で入れます。`;
+        hint = escapeHtml(t("genai.model.listHint", { count: a.models.length }));
       } else {
-        control = `<input type="text" id="pf_${kind}_model" value="${escapeAttr(f.model)}" placeholder="モデル名">`;
-        if (a.modelsState === "loading") hint = "モデルの一覧を取得しています…";
+        control = `<input type="text" id="pf_${kind}_model" value="${escapeAttr(f.model)}" placeholder="${escapeAttr(t("genai.model.placeholder"))}">`;
+        if (a.modelsState === "loading") hint = escapeHtml(t("genai.model.loading"));
         else if (a.modelsState === "error") hint = escapeHtml(a.modelsError); // サーバーが理由の前置きを付ける
-        else if (a.manualModel) hint = "モデル名を入力してください。";
-        else hint = "接続先とAPIキーが揃うと、使えるモデルを一覧から選べます。";
+        else if (a.manualModel) hint = escapeHtml(t("genai.model.enter"));
+        else hint = escapeHtml(t("genai.model.needConnection"));
       }
       return `
         <div class="field">
-          <label for="pf_${kind}_model">Model</label>
+          <label for="pf_${kind}_model">${escapeHtml(t("genai.model.label"))}</label>
           <div class="panel-form-row">${control}${reload}</div>
           <div class="${a.modelsState === "error" ? "field-error" : "field-hint"}">${hint}</div>
           <div class="field-error" id="err_pf_${kind}_model"></div>
@@ -448,7 +446,7 @@ class ProjectGenaiTab {
       const a = this.assist[kind];
       const client = this.clientInfo(kind, f.client);
       if (!a.keyInput.trim()) {
-        showToast("APIキーを入力してください", "error");
+        showToast(t("genai.key.enterToast"), "error");
         return;
       }
       a.keySaving = true;
@@ -464,7 +462,7 @@ class ProjectGenaiTab {
         });
         a.keyInput = "";
         a.keyEditing = false;
-        showToast("APIキーを保存しました", "ok");
+        showToast(t("genai.key.saved"), "ok");
       } catch (e) {
         showApiError(e);
       } finally {
@@ -483,13 +481,13 @@ class ProjectGenaiTab {
         if (!client) continue;
         fieldError(body, `pf_${kind}_model`, "");
         if (!f.model.trim()) {
-          fieldError(body, `pf_${kind}_model`, "選ぶか入力してください");
+          fieldError(body, `pf_${kind}_model`, t("genai.model.required"));
           ok = false;
         }
         if (client.requires_api_url) {
           fieldError(body, `pf_${kind}_api_url`, "");
           if (!f.api_url.trim()) {
-            fieldError(body, `pf_${kind}_api_url`, "入力してください");
+            fieldError(body, `pf_${kind}_api_url`, t("common.validation.required"));
             ok = false;
           }
         }
@@ -514,7 +512,7 @@ class ProjectGenaiTab {
       return `
         <div class="panel-actions">
           <button type="button" class="btn" id="pf_${kind}_test" ${testing ? "disabled" : ""}>
-            ${iconLabel("connected", testing ? "Testing..." : "Test Connection")}
+            ${iconLabel("connected", escapeHtml(testing ? t("genai.test.testing") : t("genai.test.button")))}
           </button>
         </div>
         ${this.testResultHtml(kind)}`;
@@ -523,12 +521,16 @@ class ProjectGenaiTab {
     testResultHtml(kind) {
       const r = this.testResults[kind];
       if (!r) return "";
-      const seconds = `${Number(r.elapsed_seconds).toFixed(1)} 秒`;
+      const seconds = Number(r.elapsed_seconds).toFixed(1);
+      const separator = t("common.sentenceSeparator");
       if (r.ok) {
-        const detail = PREFERENCE_KIND_SPECS[kind].testKind === "embedding" ? `ベクトルの次元: ${r.dimensions}` : `応答: ${escapeHtml(r.response_text || "")}`;
-        return `<p class="field-hint" id="pf_${kind}_test_result">接続できました(${seconds})。${detail}</p>`;
+        const detail =
+          PREFERENCE_KIND_SPECS[kind].testKind === "embedding"
+            ? t("genai.test.dimensions", { count: r.dimensions })
+            : t("genai.test.response", { text: r.response_text || "" });
+        return `<p class="field-hint" id="pf_${kind}_test_result">${escapeHtml(t("genai.test.ok", { seconds }) + separator + detail)}</p>`;
       }
-      return `<p class="field-error" id="pf_${kind}_test_result">接続できませんでした(${seconds})。${escapeHtml(r.message)}</p>`;
+      return `<p class="field-error" id="pf_${kind}_test_result">${escapeHtml(t("genai.test.failed", { seconds }) + separator + r.message)}</p>`;
     }
 
     // 保存前のフォームの値で、実際に生成(埋め込み)できるかを試す
@@ -536,7 +538,7 @@ class ProjectGenaiTab {
       const body = this.container;
       const setting = this.settingBody(kind);
       if (!setting) {
-        showToast("Providerを選んでください", "error");
+        showToast(t("genai.chooseProvider"), "error");
         return;
       }
       if (!this.validateForm(body, [kind])) return;
@@ -562,7 +564,7 @@ class ProjectGenaiTab {
       if (!this.validateForm(body, PREFERENCE_KINDS)) return;
       const saveBtn = body.querySelector("#pf_save");
       saveBtn.disabled = true;
-      setButtonLabel(saveBtn, "Saving...");
+      setButtonLabel(saveBtn, t("common.saving"));
       try {
         const info = await apiFetch(`/projects/${this.projectId}/preferences`, {
           method: "PUT",
@@ -571,12 +573,12 @@ class ProjectGenaiTab {
         const assist = this.assist;
         this.setInfo(info);
         this.assist = assist; // 取得済みのモデル一覧・URLの候補はそのまま使う
-        showToast("設定を保存しました", "ok");
+        showToast(t("genai.saved"), "ok");
         this.render();
       } catch (e) {
         showApiError(e);
         saveBtn.disabled = false;
-        setButtonLabel(saveBtn, "Save");
+        setButtonLabel(saveBtn, t("common.button.save"));
       }
     }
 }

@@ -20,7 +20,6 @@ import shutil
 import socket
 import threading
 import time
-
 from pathlib import Path
 
 import pytest
@@ -85,15 +84,65 @@ def server_url():
     thread.join(timeout=10)
 
 
+# 英語の画面で使う作品(中身も英語にして、画面に出た日本語は画面の文字列の訳し漏れと分かるようにする)
+EN_WORDS = {
+    "西谷": "Nishitani",
+    "客": "Guest",
+    "ハチ北": "Hachikita",
+    "客が山頂へ行く": "The guest goes to the summit",
+    "出会いの幕": "The act of meeting",
+    "駅で口論になる": "An argument at the station",
+    "駅": "Station",
+    "着いたよ": "We've arrived",
+    "着いた": "Arrived",
+    "リフトに乗る": "Ride the lift",
+    "リフト": "Lift",
+    "なぜ遅れたのですか": "Why were you late",
+    "道が混んでいた": "The road was crowded",
+    "景色を見る": "See the view",
+    "山頂": "Summit",
+}
+
+
+def _english_world() -> str:
+    text = WORLD
+    for ja, en in sorted(EN_WORDS.items(), key=lambda kv: -len(kv[0])):
+        text = text.replace(ja, en)
+    assert not JAPANESE.search(text), text
+    return text
+
+
 @pytest.fixture
-def work(client, project):
-    """台詞・原稿・配役のある作品を1つ持つプロジェクト(確定した版がある)。"""
+def work(client, project, request):
+    """台詞・原稿・配役のある作品を1つ持つプロジェクト(確定した版がある)。英語の画面のテストでは、作品の中身も英語にする。"""
+    english = request.node.callspec.params.get("language") == "en"
     pid = project.project_id
     draft = parse_yaml(client.post(f"/projects/{pid}/drama-drafts", content="title: Dramaturgy Editor\n"))
     base = f"/projects/{pid}/drama-drafts/{draft['draft_id']}"
-    assert client.post(f"{base}/import", content=WORLD).status_code == 200
-    assert client.post(f"{base}/confirm", content="note: GUIの確認\n").status_code == 200
-    return {"path": project.layout.root_dir, "title": "ハチ北"}
+    assert client.post(f"{base}/import", content=_english_world() if english else WORLD).status_code == 200
+    assert client.post(f"{base}/confirm", content="note: GUI check\n").status_code == 200
+    return {"path": project.layout.root_dir, "title": "Hachikita" if english else "ハチ北"}
+
+
+# 画面の操作の文字(ボタン・タブ・見出し・項目名・表の見出し)のうち、日本語を含むもの。報告書の中身(基本情報の表・集めた事実)、
+# 見出しに添える説明(.field-hint。報告書での章の名前等)、選択肢(言語はその言語の名前で出す)、地図の層の切り替え(補助情報の層の名前)は除く
+UI_JAPANESE_SCRIPT = """
+() => {
+  const japanese = /[ぁ-んァ-ヶ一-龠]/;
+  const selector = ["button", ".panel-tab", ".panel-section-title", ".panel-header-title", "label", "th", ".modal-header"]
+    .flatMap((s) => [`#main-area ${s}`, `#modal-box ${s}`])
+    .join(", ");
+  const texts = [...document.querySelectorAll(selector)]
+    .filter((el) => !el.closest(".rp-basic, .rp-facts, .leaflet-control-layers"))
+    .map((el) => {
+      const copy = el.cloneNode(true);
+      copy.querySelectorAll(".field-hint, select").forEach((x) => x.remove());
+      return copy.textContent.trim();
+    })
+    .filter((text) => japanese.test(text));
+  return [...new Set(texts)];
+}
+"""
 
 
 def _message(language: str, key: str) -> str:
@@ -110,6 +159,7 @@ class Console:
     def __init__(self, page, language: str):
         self.page = page
         self.language = language
+        self.untranslated: dict[str, list[str]] = {}  # 英語の画面で見つかった日本語(画面の名前 → 文字)
         self.shot_dir = os.environ.get("AIDC_GUI_SCREENSHOT_DIR")
         self.shots = 0
 
@@ -119,6 +169,14 @@ class Console:
             os.makedirs(self.shot_dir, exist_ok=True)
             self.shots += 1
             self.page.screenshot(path=os.path.join(self.shot_dir, f"{self.language}_{self.shots:02d}_{name}.png"))
+
+    def check_english(self, where: str) -> None:
+        """英語の画面なら、今の画面の操作の文字に日本語が無いかを調べて覚える(最後にまとめて確かめる)。"""
+        if self.language != "en":
+            return
+        found = self.page.evaluate(UI_JAPANESE_SCRIPT)
+        if found:
+            self.untranslated[where] = found
 
     def settle(self) -> None:
         self.page.wait_for_timeout(150)
@@ -130,6 +188,7 @@ class Console:
         self.page.locator(".menu-top-btn", has_text=_message(self.language, top)).click()
         self.page.locator(".menu-item", has_text=_message(self.language, item)).first.click()
         self.settle()
+        self.check_english(item)
 
     def click_tabs(self, container: str) -> list[str]:
         """containerの中の押せるタブを順に押す。押したタブの名前を返す。"""
@@ -141,6 +200,7 @@ class Console:
             tab.click()
             self.settle()
             self.shot(f"{container.strip('#')}_{i}")
+            self.check_english(f"{container} {names[-1]}")
         return names
 
     def close_modal(self) -> None:
@@ -213,7 +273,7 @@ def test_console_panels_open_without_errors(server_url, work, language):
 
         ui.menu("menu.tools.title", "menu.tools.reconcile")
         ui.shot("reconcile")
-        ui.menu("menu.project.title", "menu.project.preferences")
+        ui.menu("menu.project.title", "menu.project.settings")
         visited["Project"] = ui.click_tabs("#po-tabs")
 
         # Import > Model Definition YAML...: サンプルの作品(分割したファイル)を取り込む。keyが既存の作品と重なるので、
@@ -238,10 +298,104 @@ def test_console_panels_open_without_errors(server_url, work, language):
         )
         assert titles == [work["title"], "令和但馬道中膝栗毛〜ハチ北スキー場編〜"], titles
 
+        # 開いたまま画面の言語を切り替えると、メニューと開いている報告書の画面が描き直される
+        other = "ja" if language == "en" else "en"
+        ui.menu("menu.edit.title", "menu.edit.reportEditor")
+        page.select_option("#ui-language", other)
+        ui.settle()
+        assert _message(other, "menu.edit.title") in page.locator("#menubar-left").inner_text()
+        assert _message(other, "report.log.title") in page.locator("report-editor-panel").inner_text()
+
         errors = page.evaluate("() => window.__aidcErrors")
+        untranslated = ui.untranslated
         browser.close()
 
     assert len(visited["AI Editor"]) >= 7, visited
     assert len(visited["Dramaturgy Editor"]) >= 5, visited
+    assert page_errors == [], page_errors
+    assert errors == [], errors
+    assert untranslated == {}, untranslated  # 英語の画面の操作の文字に、訳していない日本語が残っている
+
+
+# 場所の削除を試す作品: 駅=シーンが使う、山頂=シーンの状況が使う(作品から外してもプロジェクトに残る)、
+# リフト=移動(リフト→山頂)だけが使う(作品から外すと、移動と一緒にプロジェクトからも消える)
+LOCATION_WORLD = """
+locations:
+  - {key: station, name: 駅}
+  - {key: lift, name: リフト}
+  - {key: summit, name: 山頂}
+site_flows:
+  - {key: lift_up, name: リフトで上る, origin: {ref: lift}, destination: {ref: summit}}
+dramaturgy:
+  title: 場所の削除
+  input_language: ja
+  locations: [{ref: station}, {ref: lift}, {ref: summit}]
+  site_flows: [{ref: lift_up}]
+  acts:
+    - order: 0
+      scenes:
+        - {order: 0, title: 駅, location: {ref: station}}
+        - {order: 1, title: 景色, situation: {location: {ref: summit}}}
+"""
+
+
+def test_dramaturgy_editor_deletes_location(server_url, client, project):
+    pid = project.project_id
+    draft = parse_yaml(client.post(f"/projects/{pid}/drama-drafts", content="title: Dramaturgy Editor\n"))
+    base = f"/projects/{pid}/drama-drafts/{draft['draft_id']}"
+    assert client.post(f"{base}/import", content=LOCATION_WORLD).status_code == 200
+    assert client.post(f"{base}/confirm", content="note: GUI check\n").status_code == 200
+
+    with playwright_api.sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROME, headless=True)
+        page = browser.new_page(viewport={"width": 1366, "height": 768})
+        page_errors = []
+        page.on("pageerror", lambda exc: page_errors.append(str(exc)))
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.add_init_script(
+            f"localStorage.setItem('aidc_server_base_url', '{server_url}'); localStorage.setItem('aidc.uiLanguage', 'ja')"
+        )
+        page.goto(f"{server_url}/app/")
+        page.wait_for_function("() => document.querySelectorAll('.menu-top-btn').length > 0")
+        page.evaluate(WATCH_SCRIPT)
+        ui = Console(page, "ja")
+        page.evaluate(
+            "async (path) => setCurrentProject(await apiFetch('/projects/open', { method: 'POST', bodyObj: { path } }))",
+            str(project.layout.root_dir),
+        )
+        ui.settle()
+        page.locator(".tree-node-row", has_text=_message("ja", "tree.dramaturgies")).click()
+        ui.settle()
+        page.locator(".tree-node-row", has_text="場所の削除").click()
+        ui.settle()
+        ui.menu("menu.edit.title", "menu.edit.dramaturgyEditor")
+        page.locator("#de-tabs .panel-tab", has_text=_message("ja", "dramaturgyEditor.tab.locations")).click()
+        ui.settle()
+        assert page.locator("#dl_delete").is_disabled()  # 何も選んでいない
+
+        def delete(name: str) -> str:
+            page.locator("#de-location-master .panel-master-item", has_text=name).first.click()
+            ui.settle()
+            page.locator("#dl_delete").click()
+            ui.settle()
+            return page.locator("#toast").inner_text()
+
+        assert "先にその場所のシーンを削除" in delete("駅")
+        assert "この作品から外しました" in delete("山頂")
+        assert "リフトを削除しました" in delete("リフト")
+        names = [el.inner_text() for el in page.locator("#de-location-master .item-alias").all()]
+        content = page.evaluate(
+            """async () => {
+              const drafts = (await apiFetch(`/projects/${state.project.project_id}/drama-drafts?status=open`)).drafts;
+              return apiFetch(`/projects/${state.project.project_id}/drama-drafts/${drafts[0].draft_id}/content`);
+            }"""
+        )
+        errors = page.evaluate("() => window.__aidcErrors")
+        browser.close()
+
+    assert names == ["駅"], names
+    assert sorted(loc["name"] for loc in content["locations"]) == ["山頂", "駅"]  # 山頂は状況が使うので残る
+    assert not content.get("site_flows")  # 移動もプロジェクトから消える(空の一覧は書き出されない)
+    assert not content["dramaturgies"][0].get("site_flows")
     assert page_errors == [], page_errors
     assert errors == [], errors

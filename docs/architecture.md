@@ -79,7 +79,7 @@
 
 - `project.yaml`の`genai`は、文章生成を`creative_llm`(作品作り。台詞・演出等、品質が要る。課金のある高機能な生成AIを想定)と
   `assistive_llm`(作業補助。骨組みの作成等。課金の無い生成AI(Google AI StudioのGemma・手元のllama.cpp等)を想定)に分けて持つ。
-  GUIはProject OverviewのGenerative AIタブで2つの欄に分ける。旧来の`genai.llm`は読まない(互換性は考えない)。
+  GUIはProjectパネルのGenerative AIタブで2つの欄に分ける。旧来の`genai.llm`は読まない(互換性は考えない)。
 - **タスクごとにどちらを使うかは、処理の側の対応表1か所で決める**(`core/service/process/genai/llm_role.py`の`TASK_LLM_ROLES`。
   タスクは`AgentTask.code`で示し、エージェントに属さない処理も同じ名前空間のcodeを足す)。作業補助に回すタスクは作業の過程で増えるので、
   タスクを足す・役割を移すときは表だけを直す。モデル(`core/model`)には持たせない。生成器は`generator_builder.build_task_text_generator`
@@ -243,7 +243,30 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
 - GUIは`apps/AIDC-Console/`に、QIDM Console(QIDMの`apps/QIDM`)にならって作る。ビルド不要の素のHTML/CSS/JSで、
   `static/vendor/js-yaml.min.js`をベンダリングする。APIサーバー(`api/main.py`)が`/app`に静的ファイルとしてmountする。
 - 画面の構成: 上部にメニューバー、左にTree、右にパネルの入れ物(main-area。一度に1つのパネル)。**Propertiesの区画は置かない**。
-- **メニューの表記は英語**(Project・Connection…)。
+- **画面の言語(UIの多言語化。2026-12-12ユーザー決定・第1段階を実装)**: 画面の文字列(メニュー・見出し・項目名・ボタン・状態・選択肢・説明・
+  通知・確認)は、英語と日本語のどちらでも完全に出す。アルファ版の公開はこれが済んでから。将来ほかの言語も足せるようにする。
+  - 文字列はコードに書かず、キーで引く(`static/i18n.js`の`t("キー", {変数})`)。文は言語ごとの翻訳ファイル`static/i18n/<言語>.json`
+    (i18nextのJSONと同じ形: 入れ子のキー、変数は`{{name}}`、数で変わる文は`_one`/`_other`。翻訳の支援サービスがそのまま読める)。
+    言語の一覧は`static/i18n/index.json`。**言語を足すには、翻訳ファイルを1つ置き、一覧に1行足す**(コードは変えない)。
+  - 訳の無いキーは英語の文で出す。キーは文字列のリテラルで書く(組み立てない。種類ごとに変える文は、キーの対応表を書く)。
+  - `t()`が返すのは素の文字列で、HTMLに入れるときは呼ぶ側で`escapeHtml`する。
+  - 言語は右上のプルダウンで選ぶ(各言語はその言語の名前で出す)。ブラウザに覚え、既定はブラウザの言語。切り替えると、メニュー・Tree・
+    開いている画面を描き直す。`html`の`lang`も合わせる(ボタン・プルダウンは本文の書体を明示する。英語でChromeの既定のセリフ体にならないように)。
+  - **日本語を選んだときは、ボタン・見出しも含めてすべて日本語**(2026-12-12ユーザー決定。以前の「操作・見出しは英語、説明は日本語」は廃止)。
+    英語の表示名は下の用語の決まりに従い、日本語は対応する言葉を当てる(Save=保存、Save Version=版を確定、Reload=再読み込み、Delete=削除、
+    Import=取り込む、Export=書き出す、Download=ダウンロード、Finalize=発行、Draft(生成AI)=下書き、Dramaturgy=作品、○○ Editor=○○エディタ)。
+  - 作品の言語(台本・訳文)・生成AIへの指示・報告書の中身と出力は、画面の言語とは別(画面の言語で変えない)。作品の言語の名前は、
+    ブラウザの`Intl.DisplayNames`で画面の言語の名前を出す(例: 英語の画面で「Japanese · 日本語 (ja)」。言語ごとの翻訳は要らない)。
+  - 抜けの検査: `tests/core/test_console_i18n.py`(使われているキーがすべての言語にある・言語どうしでキーと変数がそろう・使われていないキーが無い)と、
+    画面のテスト`tests/gui`を英語・日本語の両方で走らせる。英語のテストは作品の中身も英語にし、開いた画面ごとに、操作の文字(ボタン・タブ・見出し・
+    項目名・表の見出し・ダイアログの題)に日本語が無いことを確かめる(報告書の中身・見出しに添える説明・地図の層の切り替えは除く)。開いたまま言語を
+    切り替えられることも確かめる。
+  - 職能の名前(Researcher・Scriptwriter・CastingDirector等)は、エージェントの役の名前として、どの言語の画面でも英語のまま出す。
+  - 地理院タイルの出典表示(「地理院タイル」へのリンク)は、利用条件の表記なので訳さない。
+  - サーバーから来る文(エラー・注意、AI Editorの工程の名前、フォルダの一覧の起点の名前、提案の「変わる所」、録音の「足りないもの」等)は
+    第3段階で訳す(今はサーバーの言語のまま)。
+  - 進め方: ①仕組みと`app.js`・Report Editor(2026-12-12済み)→ ②残りのパネル(2026-12-12済み。翻訳のキーは約1,060)→ ③サーバーのメッセージ(キーと変数で作り、`Accept-Language`で
+    言語を受け取って公開APIの側で訳す。形は②の後に確認する)→ ④英語の訳の見直し(ユーザー)。
 - **ボタンの表示名の用語**(2026-12-11ユーザー了承): 同じ操作には同じ言葉を、1つの言葉には1つの意味だけを当てる。
   - Delete=物そのものを消す(詳細画面では名詞をつけない。何を消すかは確認の文で示す)。Unassign=紐付けを外すだけ(Assignと対)。
     Clear=入力や中身を空にする。Select All / Select None=選択。
@@ -253,10 +276,8 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   - 生成AIの動詞はDraft・Propose・Check・Translate。「with AI」はつけない(アイコンで示す)。
   - Record=音声の収録だけに使う。変更の記録への登録はAdd to Change Log。Direction=演出だけに使う(移動の向きはSite Flow)。
     Site Flowの向きの欄はFlow、地図の矢印の層はFlow Arrows(2026-12-12。以前はDirectionと書いていた)。
-  - 見出し・項目名・状態・選択肢のラベル(空の選択肢の(Not Set)・(None)等、一覧の(No Name)・(Untitled)等の仮の名前も)も英語にする。
-    日本語の説明は見出しの横の`.field-hint`か「Label(日本語)」で添える(2026-12-12ユーザー決定)。日本語のまま残すのは、説明・入力欄の例・
-    通知・確認の文と、作品・報告書の中身。地図の背景はGSI Tiles(帰属表示の「地理院タイル」はそのまま)。
-    言語の名前は英語の名前とその言語での名前(例: Japanese · 日本語 (ja)。`languages.yaml`の`label`=英語の名前)。
+  - (英語の表示名)見出し・項目名・状態・選択肢のラベル(空の選択肢の(Not Set)・(None)等、一覧の(No Name)・(Untitled)等の仮の名前も)も
+    この決まりで書く。地図の背景はGSI Tiles(帰属表示の「地理院タイル」はそのまま)。
   - 末尾の「...」は、押した後にさらに入力や選択が必要なもの。
 - **アイコン**(2026-12-11ユーザー決定・実装): 無料・オープンソースのLucide(ISC License)のSVGを使う(PNGにしない。拡大しても粗くならず、
   色を`currentColor`で文字に合わせられるため)。
@@ -291,8 +312,14 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   処理を進める道具**。Editに`New Dramaturgy...`(題・幕数・言語。空の幕を持つ作品を作り、すぐに確定する)、`Dramaturgy Editor`(Treeで選んだ作品。
   QIDMのDomain Editorにあたる)・`Location Editor`(下の「地図の上での場所の編集」)・`Character Editor`・`Report Editor`(制作報告書と変更の記録。12節)、
   `AI Editor`(生成AIと相談しながら作る。10節)。Report EditorはCharacter Editorの下(AI Editorとは役割が違う。2026-12-11ユーザー決定)。Toolsに`Reconcile from Script...`(11節)。
-  - プロジェクトの設定はProjectパネル(Overview・Generative AI等のタブ)に集める。`Project > Preferences...`はOverviewタブを開く。
-    プロジェクトのフォルダの付け替え(Update Path...)はOverviewタブのPathの欄(Connectionメニューから移した)。
+  - プロジェクトの設定はProjectパネル(General(基本設定)・Generative AI(生成AI)・Datasets(データセット)のタブ)に集める。
+    `Project > Project Settings...`(プロジェクトの設定...)はGeneralタブを開く。プロジェクトのフォルダの付け替え(Update Path...)はGeneralタブの
+    Pathの欄(Connectionメニューから移した)。Generalタブの下に、データセットの数・プロジェクトID等の読み取り専用の情報の節を置く。
+  - **タブ・メニューの名前は中身に合わせる**(2026-12-12ユーザー指摘・承認): 以前のProjectパネルは、設定のタブが「Overview」、概要のタブが
+    「Summary」(中の見出しは「Overview」)、パネルの題が「Project Overview」で、名前と中身が食い違っていた。設定を持つタブは英語General・
+    日本語「基本設定」に揃える(Projectパネル・Dramaturgy EditorのProperties・ScenesタブのシーンのPlotを改名)。Location Editorの左の一覧の
+    切り替えは「Scenes & Locations(シーンと場所)」(中身はシーンの順が主)。メニューのPreferences...はProject Settings...(アプリ全体の設定の
+    Base Folder...と区別)。
     `Project > Base Folder...`(新しいプロジェクトを作る場所の既定)は、すべてのプロジェクトに共通するアプリ全体の設定で、
     プロジェクトを開いていなくても変えられるよう、Projectメニューに残す。
 - **Dramaturgy Editorは編集用の下書きを通す**(正本を変えるのは下書きの確定だけ、7節): 題が`Dramaturgy Editor`のopenな下書きを
@@ -300,7 +327,7 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   あたる。未確定の変更があれば緑)。確定したら新しい版から下書きを作り直す。下書きの元の版が古ければ、変更が無ければ黙って、
   あれば利用者に確かめてから破棄して作り直す。Saveのたびに確定する案(Saveごとに版が増える)は採らなかった。
 - 幕数は、Actsタブでの幕の追加・削除で決める(Propertiesに数の欄は置かない)。
-- タブ: Properties・Proposal(企画書)・Agents(エージェント)・Locations・Acts・Scenes・Recording。Agentsタブは作品のエージェントの文面を書き換える。
+- タブ: General(基本設定。当初Properties)・Proposal(企画書)・Agents(エージェント)・Locations・Acts・Scenes・Recording。Agentsタブは作品のエージェントの文面を書き換える。
   - **言語はプルダウンで選ぶ**(2026-10-06ユーザー決定・実装): Input Language・Output Language(とNew Dramaturgyの同じ欄)は、システム既定の
     言語の一覧(`core/default/languages.yaml`。BCP 47のコード・その言語での名前・英語の名前。日本語・英語・中国語(簡体字・繁体字)・韓国語・
     フランス語・スペイン語等18)から選ぶ。API: `GET /languages`。一覧に無い今の値も選択肢に残す。
@@ -341,6 +368,11 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
     移動の向きを決める。形は表示だけ(編集はLocation Editorか取り込みで)。**Make Scenes**は、シーンの無い場所から選んだ幕にシーンを機械的に作る
     (題=場所の名前、場所=その場所。生成AIは使わない)。並びは移動を辿った順(入ってくる移動が無い場所から深さ優先。どの移動にも
     つながらない場所は末尾)。
+    **場所の削除**(2026-12-12ユーザー決定・実装): 一覧の下の行(Make Scenesの右)のゴミ箱のボタンで、選んだ場所を作品から外す。
+    **シーンが使っている場所は外さない**(先にシーンを削除する。トーストで知らせる)。その場所に出入りする移動の参照も一緒に外す。
+    外した後に**どこからも参照されない場所(他の作品の場所・シーン・状況・移動の参照が無い)は、プロジェクトからも消す**
+    (出入りする移動もどこからも参照されなければ一緒に消す。他の作品が使う移動が残るなら場所も残す)。参照の数え方は
+    `dramaturgy_editor_panel.js`の`countModelRefs`(下書きの中身の`{ref: key}`を数える)。作品の参照の差し替えとプロジェクトからの削除は1回の部分YAMLで送る。
   - Scenes(2026-10-02): すべての幕のシーンの一覧と、題・あらすじ・場所の編集、挿入・削除(削除したら同じ幕のorderを詰める)。
     **シーンの挿入**(2026-12-11ユーザー決定・実装): Add Sceneで右の欄に挿入のフォーム(Act・Position・題・あらすじ・場所)を出す。
     Positionは「先頭/Scene nの後」で、既定は選んでいるシーンの後(無ければ最後の幕の末尾)。後ろのシーンのorderを1つずつずらし、
@@ -353,14 +385,14 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
     AI EditorのScenesには付けない。Scenesタブの一覧は、地図の画面と同じく**一覧の中だけでスクロール**し(一覧全体はスクロールしない)、
     下のボタンの行(Add Scene・Move Up・Move Down。3つともアイコンだけ)は常に見える。描き直してもスクロールの位置を保ち、選んだ行が見えなければ見える所まで送る
     (右の詳細を描いた後に送る。先に送ると一覧の高さが決まる前で、選んだ行がはみ出す)。
-    **あらすじ(Plotの節のSynopsis)の無いシーンは、一覧で薄いピンク(`--incomplete-bg`)にする**(2026-12-11ユーザー決定・実装)。Make Scenesで
+    **あらすじ(Generalのタブ(当初Plot)のSynopsis)の無いシーンは、一覧で薄いピンク(`--incomplete-bg`)にする**(2026-12-11ユーザー決定・実装)。Make Scenesで
     場所から作った直後のシーン(題=場所の名前だけ)のように、書き足す所が残っているシーンを見分けるため。押した直後だけでなく、あらすじを書くまで続く。
     地図の画面の「シーンの順」の一覧も同じ。マウスを重ねたとき・選んだときの色はそちらを優先する。
     Move ToのPositionは動かすシーンを除いた並びで数える(表示のScene nは今の番号)。部分YAMLは`sceneMovePatch`: 同じ幕ならorderを付け直すだけ、
     幕をまたぐときは元の幕から消し、移す先の幕へ**同じidで中身ごと**足す(台詞・演出付きの原稿・訳文も動き、音声・提案のシーンのidも変わらない)。
     どちらの幕もorderを0からの連番に詰め直す(1回の直接編集)。ドラッグ&ドロップは、一覧のスクロールと描き直しで作りが複雑になるので、
     必要になってから考える。挿入と同じく、並べ替えの前に書き出したCSVは取り込みで断られる。
-    シーンの詳細はPlot・Script・Translationのタブに分ける(2026-10-05ユーザー決定・実装):
+    シーンの詳細はGeneral(基本設定。当初Plot)・Script・Translationのタブに分ける(2026-10-05ユーザー決定・実装):
     - Script: 台詞の行(話者=配役・台詞)の編集・追加・削除(AI EditorのScriptの工程の右側と同じ部品)。**演出付きの原稿があっても編集できる**。
       台詞を消すと、その行の原稿(演出・訳文)も同じ直接編集で消す。文言を変えた行の原稿は残し、「原稿と食い違う」と示す
       (原稿の音声にする文から感情タグと空白を除いたものが台詞と違う)。Recordingは食い違う行のあるシーンを作らない(Directionで作り直す)。
@@ -408,7 +440,7 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
 ### プロジェクトの場所と持ち運び(Project > Browse...・Base Folder・Import/Export Project。2026-12-10ユーザー決定・実装)
 
 - **フォルダはサーバーが一覧にして選ばせる**: ブラウザは選んだフォルダのパスをページに教えないので、Create・Open・Save As・
-  Update Path...(ProjectパネルのOverviewタブ)の`Browse...`は、サーバーのPCのフォルダをサーバーに一覧にしてもらって選ぶ(`GET /workspace/folders?path=`、
+  Update Path...(ProjectパネルのGeneralタブ)の`Browse...`は、サーバーのPCのフォルダをサーバーに一覧にしてもらって選ぶ(`GET /workspace/folders?path=`、
   隠しフォルダは出さない。`project.yaml`があるフォルダは◆project)。起点(`GET /workspace`のshortcuts)は基準フォルダ・ホーム・
   リポジトリの`Project/`(実験用)・USB等(Linuxは`/proc/mounts`で`/media`・`/run/media`・`/mnt`の下にマウントされている所、
   macOSは`/Volumes`、WindowsはC以外のドライブ)。
@@ -502,7 +534,7 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   (2026-12-11〜12、AI EditorのCharacters系のタブで「characterKey is not defined」)を見逃した。
 - テストはサーバーをテストの中で起動し(実レジストリに触れない)、インストール済みのChromeをplaywrightで動かす。台詞・原稿・配役のある作品を
   開き、Edit・Tools・Projectの主なパネルとタブ(Dramaturgy Editor・Character Editor・AI Editor・Location Editor・Report Editor・Reconcile・
-  Preferences)を順に開き、Import > Model Definition YAML...でサンプルの作品を取り込んで(衝突の表でDB優先を選ぶ)、捕まえていない例外(pageerror)とエラーの通知(showToastのerror)が無いことを確かめる。生成AIを呼ぶボタンは押さず、
+  Project Settings)を順に開き、Import > Model Definition YAML...でサンプルの作品を取り込んで(衝突の表でDB優先を選ぶ)、捕まえていない例外(pageerror)とエラーの通知(showToastのerror)が無いことを確かめる。生成AIを呼ぶボタンは押さず、
   外部への通信(地図のタイル等)は止める。パネル・タブを足したら、このテストにも足す。
 - 見た目は、環境変数`AIDC_GUI_SCREENSHOT_DIR`にフォルダを指定して走らせると、開いた画面ごとの写真(PNG)が残るので、それを見て確かめる
   (1366×768。小さい画面は必要に応じて別に確かめる)。playwrightかChromeが無ければskipする。
@@ -532,7 +564,7 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
 - **左右の区画の幅は境目をドラッグして変える**(`app.js`の`attachSplitter`。Treeの右と、AI Editorのチャットの右。幅はブラウザに覚え、
   ダブルクリックで既定に戻る。Treeは細くしきると隠れる)。
 - **タブの中の縦スクロール**(2026-12-11ユーザー指示で全エディタを整理。`app.css`の`.panel-actions--sticky`): スクロールするのはタブの中身だけで、
-  タブの行は隠れない(パネルの`.panel-tabs`はスクロールの外。Dramaturgy EditorのScenesタブの詳細は、見出しとPlot・Script・Direction・Translationの
+  タブの行は隠れない(パネルの`.panel-tabs`はスクロールの外。Dramaturgy EditorのScenesタブの詳細は、見出しとGeneral・Script・Direction・Translationの
   タブ(`.ds-head`)を詳細の上端に残す)。**フォームを保存する行**(Save・Create・Add Scene等。同じ行のDelete・Add Line等も一緒)には
   `.panel-actions--sticky`を明示的に付け、そのフォームが見えている間はスクロールの下端に残す。保存の行は先頭に置かず、フォームの末尾に置く
   (Report Editorの報告書の行も末尾)。補助の操作の行(Test Connection・Move To・Location EditorのDelete・Draw Shape等)には付けない。
@@ -544,7 +576,7 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
     スクロールする区画を新しく作るときは、余白に合わせてこれを指定する。
 - **一覧(左の`.panel-master`)は一覧の中だけでスクロールし、追加等のボタンは一覧の下の行に固定で置く**(2026-12-11ユーザー指示。
   Scenesタブの方式。一覧の末尾に置くと、項目が増えたときにスクロールの奥に隠れる)。`app.js`の`masterWithBar`で組み立てる。
-  Dramaturgy EditorのCasts(人物を選んでAdd Cast。末尾にOpen Editor)・Locations(幕を選んでMake Scenes)・Acts(Add Act)・Scenes、Report Editor(段階を選んで
+  Dramaturgy EditorのCasts(人物を選んでAdd Cast。末尾にOpen Editor)・Locations(幕を選んでMake Scenes・選んだ場所の削除)・Acts(Add Act)・Scenes、Report Editor(段階を選んで
   New Report)、Character EditorのCharacters(Add Character・Import from Proposal...)・Groups・Relationships(AI Editorの同じ工程も)、
   ProjectパネルのDataset(Add Dataset)。ボタンの無い一覧(Agents)はそのまま。AI Editorの右側のように狭くて一覧を詳細の上に重ねるときは、
   下の行の分だけ一覧の高さの上限を足す(30%→40%)。作品全体に効く操作(地図の取り込み・CSV等)は、一覧の上の行に置く。
@@ -794,6 +826,6 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
     各章のCollected Facts(集めた事実)も同じく、APIは出力と同じブロックの並び(`facts`=`ProductionReportBlock`の一覧。段落・小見出し・
     箇条書き・表)を返し、画面は表・箇条書きで出す(2026-12-12)。
     基本情報の固定項目の編集は、Basic Infoの見出しの横の歯車(2026-12-12ユーザー指摘。一覧の下より分かりやすい)。
-    **表記は他の画面と同じく英語**(見出し・項目名・ボタン・状態。Report N・Draft/Finalized等。章を生成AIに書かせるチェックは、生成AIのアイコン+Draft。2026-12-12ユーザー指摘)。
-    報告書の中身(基本情報の表の行・事実・章の文章・出力)は日本語のまま。段階・章の英語名は画面の対応表(`RP_STAGE_LABELS`・
-    `RP_SECTION_LABELS`)に持ち、報告書に載る日本語の名前は説明として横に添える。
+    画面の文字列は翻訳ファイルのキー`report.*`(8節「画面の言語」。2026-12-12に多言語化の最初のパネルとして移した)。章を生成AIに書かせる
+    チェックは、生成AIのアイコン+Draft(日本語は「下書き」)。報告書の中身(基本情報の表の行・事実・章の文章・出力)は報告書の言語(日本語)の
+    まま。章の見出しが報告書での章の名前と違えば(英語の画面)、報告書での名前を説明として横に添える。

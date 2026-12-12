@@ -55,7 +55,7 @@ const SceneEdits = {
     if (!buffer) return saved;
     if (buffer.base !== this.signature(step, saved)) {
       this.buffers.delete(`${step}:${scene.id}`);
-      showToast(`「${scene.title || "シーン"}」は別の操作で変わったので、Saveしていない入力は使いません`, "warn");
+      showToast(t("sceneEdits.changedElsewhere", { scene: scene.title || t("sceneEdits.untitledScene") }), "warn");
       return saved;
     }
     return buffer.data.map((row) => ({ ...row }));
@@ -104,7 +104,7 @@ const SceneEdits = {
         const scene = act && act.scenes.find((s) => s.id === buffer.sceneId);
         if (!scene || this.signature(step, this.saved(step, dramaturgy, scene)) !== buffer.base) {
           this.buffers.delete(key);
-          dropped.push((scene && scene.title) || "削除されたシーン");
+          dropped.push((scene && scene.title) || t("sceneEdits.deletedScene"));
           continue;
         }
         const patch = step === "script" ? this.scriptPatch(dramaturgy, scene, buffer.data) : this.directionPatch(dramaturgy, scene, buffer.data);
@@ -124,15 +124,15 @@ const SceneEdits = {
 
   // save()の結果を知らせる
   notify({ saved, dropped }) {
-    const lost = dropped.length ? `。別の操作で変わったシーンの入力は保存していません: ${dropped.join("、")}` : "";
-    if (saved || lost) showToast(`${saved}シーンを下書きに保存しました(Save Versionで確定)${lost}`, lost ? "warn" : "ok");
+    const lost = dropped.length ? t("common.sentenceSeparator") + t("sceneEdits.notSaved", { scenes: dropped.join(t("common.listSeparator")) }) : "";
+    if (saved || lost) showToast(t("sceneEdits.saved", { count: saved }) + lost, lost ? "warn" : "ok");
   },
 
   // Save Versionの前に: 未保存の入力があれば、保存してから確定するかを確かめる。やめるならfalse
   async beforeVersion(draft, dramaturgyId) {
     const count = this.count(dramaturgyId);
     if (!count) return true;
-    if (!confirm(`Saveしていない入力が${count}シーンにあります。下書きに保存してから、版を確定しますか?`)) return false;
+    if (!confirm(t("sceneEdits.saveBeforeVersion", { count }))) return false;
     const result = await this.save(draft, dramaturgyId);
     if (result.dropped.length) this.notify(result);
     return !result.dropped.length;
@@ -143,7 +143,7 @@ const SceneEdits = {
   scriptPatch(dramaturgy, scene, data) {
     const castKeys = new Map((dramaturgy.casts || []).map((c) => [c.id, c.key]));
     const rows = data.filter((row) => row.text.trim());
-    if (rows.some((row) => !castKeys.has(row.cast))) throw new Error(`「${scene.title || "シーン"}」に話者の無い台詞があります。話者を選んでください`);
+    if (rows.some((row) => !castKeys.has(row.cast))) throw new Error(t("sceneEdits.noSpeaker", { scene: scene.title || t("sceneEdits.untitledScene") }));
     const lines = this.lines(scene);
     const dialogues = this.dialogues(scene);
     const kept = new Map(rows.filter((row) => row.id).map((row) => [row.id, row]));

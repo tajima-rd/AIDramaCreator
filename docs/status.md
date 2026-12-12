@@ -58,7 +58,7 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
 
 - 場所と移動(2026-10-02): `Location.geometry`(WKT)と`SiteFlow`(場所の間の移動)、作品の`locations`・`site_flows`(参照)。
   project.dbはGeoPackageとしても読め、`location`・`site_flow`をQGIS・GDALで開ける(テストでogrinfoから確かめる)。
-  Dramaturgy EditorにLocations(場所の編集・移動の向き・Make Scenes)とScenes(シーンの一覧・編集・挿入・削除)のタブ。
+  Dramaturgy EditorにLocations(場所の編集・移動の向き・Make Scenes・場所の削除(シーンのある場所は断る。どこからも参照されなくなればプロジェクトからも消す。2026-12-12))とScenes(シーンの一覧・編集・挿入・削除)のタブ。
   Scenesタブと地図の画面のシーンの一覧は、あらすじ(Synopsis)の無いシーンを薄いピンクで示す。
   テストは`tests/core/test_site_flow.py`。ハチ北のサンプルは`drama/locations.yaml`(Location 11・SiteFlow 7)を作品が参照する。
 - 配役と声(2026-10-02): `Cast.billing`(主役・脇役・端役)、`Actor`の`tts_provider`・`tts_model`、声の一覧(`core/genai`の
@@ -97,7 +97,7 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
 - `apps/AIDC-Console/`(ビルド不要の素のHTML/CSS/JS)。APIサーバーが`/app/`で配信する(`scripts/server/start.sh`の後に
   `http://127.0.0.1:8100/app/`。`/`は`/app/`へ転送する)。QIDM Consoleの共通部分を複製して直したもの([qidm_reuse.md](qidm_reuse.md))。
 - 画面: 上にメニューバー(`Project`・`Edit`・`Tools`・`Connection`)、左にTree、右にパネルの入れ物(main-area)。QIDMにあったPropertiesの区画は置かない。
-- メニュー: Project(作成・開く・取り込み・書き出し・保存・別名で保存・閉じる・Base Folder・Preferences(ProjectパネルのOverviewタブ)・Exit)、
+- メニュー: Project(作成・開く・取り込み・書き出し・保存・別名で保存・閉じる・Base Folder・Project Settings(当初Preferences。ProjectパネルのGeneralタブ)・Exit)、
   Edit(New Dramaturgy・Dramaturgy Editor | Location Editor・Character Editor・Report Editor | AI Editor。|は区切り線)、Tools(Reconcile from Script)、
   Connection(接続・接続テスト・切断)。2026-12-11: Build with AIをAI Editorに改名、Report EditorをDramaturgy EditorのReportタブから独立させ、
   Toolsを新設してReconcile from Scriptを移し、パスの更新をProjectパネルのOverviewタブ(Path・Update Path...)に移した。
@@ -150,6 +150,9 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
   Dramaturgy Editorの埋め込み専用の`script`(行の話者・台詞の編集、追加・削除)。[architecture.md](architecture.md) 10節。
   テストは`tests/api/test_ai_build_script.py`。headless Chromeで、シーンの切り替え(会話も切り替わる)・ワンショット・配役の無い人物の除外・Apply・
   行の追加と削除の保存を確かめた。本物の生成AIではまだ確かめていない。
+- タブ・メニューの名前の見直し(2026-12-12): Projectパネルを「Project(プロジェクト)」にし、タブをGeneral(基本設定。概要の情報を統合)・Generative AI・Datasetsの3つにした。Dramaturgy EditorのProperties・シーンのPlotをGeneral(基本設定)、Location Editorの左の一覧の切り替えをScenes & Locations、メニューのPreferences...をProject Settings...に改名。[architecture.md](architecture.md) 8節。
+- UIの多言語化の第2段階(2026-12-12): 残りのすべてのパネル(作品エディタ・場所エディタ・AIエディタ・人物エディタ・遡り修正・プロジェクト・生成AIの設定・企画書のフォーム・CSV・取り込み等)の文字列を翻訳のキーにした(約1,060キー)。英語の画面のテストは作品の中身も英語にし、操作の文字に日本語が残っていないことを全パネルで確かめる。サーバーから来る文は第3段階。
+- UIの多言語化の第1段階(2026-12-12): `static/i18n.js`と翻訳ファイル(`static/i18n/en.json`・`ja.json`・`index.json`)、右上の言語の切り替え、メニュー・ダイアログ・Tree・Report Editorを英語と日本語で出す。抜けの検査`tests/core/test_console_i18n.py`、画面のテストを両方の言語で。[architecture.md](architecture.md) 8節「画面の言語」。
 - モデル定義YAMLの取り込み(2026-12-12): メニューImport > Model Definition YAML...(Editの隣)。keyが既存の要素と重なれば、取り込む前に要素ごとにYAML優先・DB優先を選ぶ(`tests/core/test_model_definition_patch.py`・`tests/api/test_drama_draft.py`・`tests/gui`)。[architecture.md](architecture.md) 7節。
 - Web GUIの動作確認のテスト(2026-12-12): `tests/gui`。playwrightとChromeで、主なパネルとタブを開いてJSのエラーが無いことを確かめる(`AIDC_GUI_SCREENSHOT_DIR`で画面の写真を残せる)。[architecture.md](architecture.md) 8節「GUIの動作確認」。
 - 制作報告書と変更の記録の画面(2026-12-11): Edit > Report Editor(当初はDramaturgy EditorのReportタブ)。New Report(段階を選ぶ)・Basic Info(業務名等。2026-12-12から、見出しの横の歯車で入れ、画面では表で出す。各章のCollected Factsも表・箇条書きで出す)・章ごとに自分で書くか生成AIに書かせるかを選ぶ・協議事項・Reload Facts・PDF(下書き)/Markdownの出力・Finalize(発行して固定、次の報告書の差分の比較元)・Change Logの一覧と編集。テスト(`tests/api/test_production_report.py`)と、偽の生成AIでheadless Chromeを通して確かめた。[architecture.md](architecture.md) 12節。
@@ -225,4 +228,4 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
   - `preference`: 生成AIの設定・APIキー・接続確認・モデル一覧・接続先の候補
   - `dataset`: 一覧・PDF/DOCX/XLSXの追加・中身とファイルの取得・メタデータの参照と更新・削除。
     ドラマへの割り当ては無い(常に未割当。[future_design.md](future_design.md)「Drama」)
-- テスト(`tests/`、`.venv/bin/python -m pytest`): 306件が通り、3件がskip(2026-12-12。Web GUIの確認`tests/gui`を含む)。skipは参考資料のサンプルが無いため([open_tasks.md](open_tasks.md))。
+- テスト(`tests/`、`.venv/bin/python -m pytest`): 311件が通り、3件がskip(2026-12-12。Web GUIの確認`tests/gui`を含む)。skipは参考資料のサンプルが無いため([open_tasks.md](open_tasks.md))。

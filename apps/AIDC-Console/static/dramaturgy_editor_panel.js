@@ -32,27 +32,33 @@
 let DRAMATURGY_LANGUAGES = null;
 
 // 役の重さ(core.model.drama.cast.CastBilling)と表示名。空は未設定
-const CAST_BILLINGS = [
-  ["", "(Not Set)"],
-  ["lead", "Lead"],
-  ["supporting", "Supporting"],
-  ["minor", "Minor"],
-];
+function castBillings() {
+  return [
+    ["", t("common.notSet")],
+    ["lead", t("cast.billing.lead")],
+    ["supporting", t("cast.billing.supporting")],
+    ["minor", t("cast.billing.minor")],
+  ];
+}
 // 声を当てるときの性別(core.model.drama.cast.VoiceGender)
-const CAST_VOICE_GENDERS = [
-  ["", "(Not Set)"],
-  ["male", "male"],
-  ["female", "female"],
-  ["neutral", "neutral"],
-];
+function castVoiceGenders() {
+  return [
+    ["", t("common.notSet")],
+    ["male", t("cast.voiceGender.male")],
+    ["female", t("cast.voiceGender.female")],
+    ["neutral", t("cast.voiceGender.neutral")],
+  ];
+}
 
 // 移動(SiteFlow)の向き([値, 表示])。値は線を引いた向き(origin→destination)に対する向き。空は未設定
-const SITE_FLOW_DIRECTIONS = [
-  ["", "(Not Set)"],
-  ["forward", "Forward (Origin → Destination)"],
-  ["backward", "Backward (Destination → Origin)"],
-  ["both", "Both Ways"],
-];
+function siteFlowDirections() {
+  return [
+    ["", t("common.notSet")],
+    ["forward", t("siteFlow.forward")],
+    ["backward", t("siteFlow.backward")],
+    ["both", t("siteFlow.both")],
+  ];
+}
 
 // WKTの形の種類(POLYGON等)。無ければnull
 function wktKind(wkt) {
@@ -63,6 +69,15 @@ function wktKind(wkt) {
 // 場所(下書きの対応表。keyを持つ)を、移動(SiteFlow)を辿った順に並べる。移動の向き(direction)に従い(未設定はforward)、入ってくる移動が無く
 // 出ていく移動がある場所から深さ優先で辿る(分岐は移動の並びの順)。辿れなかった場所(環の中だけにあるもの)はそこから
 // 辿り直し、どの移動にもつながらない場所は末尾に置く(どちらも場所の並びの順)。Make Scenesと地図の画面の一括追加が使う。
+// モデル定義の対応表valueの中の、key(場所・移動等)への参照({ref: key})の数
+function countModelRefs(value, key) {
+  if (Array.isArray(value)) return value.reduce((n, child) => n + countModelRefs(child, key), 0);
+  if (!value || typeof value !== "object") return 0;
+  let n = value.ref === key && !("key" in value) ? 1 : 0;
+  for (const child of Object.values(value)) n += countModelRefs(child, key);
+  return n;
+}
+
 function siteFlowOrderedLocations(locations, flows) {
   const keys = new Set(locations.map((l) => l.key));
   const next = new Map(locations.map((l) => [l.key, []]));
@@ -108,12 +123,15 @@ function sceneInsertPositions(act, excludeSceneId = null) {
   const others = orderedScenes(act)
     .map((s, i) => ({ s, number: i + 1 }))
     .filter(({ s }) => s.id !== excludeSceneId);
-  return [[0, "先頭"], ...others.map(({ s, number }, i) => [i + 1, `Scene ${number}${s.title ? `「${s.title}」` : ""}の後`])];
+  return [
+    [0, t("scene.positionFirst")],
+    ...others.map(({ s, number }, i) => [i + 1, t("scene.positionAfter", { scene: `${t("scene.scene", { scene: number })}${s.title ? ` ${s.title}` : ""}` })]),
+  ];
 }
 
 // 幕の表示名(Act n 題)
 function sceneActLabel(act) {
-  return `Act ${(act.order ?? 0) + 1}${act.title ? ` ${act.title}` : ""}`;
+  return `${t("common.act", { act: (act.order ?? 0) + 1 })}${act.title ? ` ${act.title}` : ""}`;
 }
 
 // 幕と挿入の位置の選択欄(#<prefix>_act・#<prefix>_positionのselect)を埋める。幕を変えると位置の選択肢を作り直す(既定は末尾)。
@@ -178,10 +196,10 @@ function sceneMovePatch(acts, sceneId, targetActId, index) {
 function sceneMoveButtonsHtml(prefix, act, scene) {
   const scenes = act ? orderedScenes(act) : [];
   const at = scene ? scenes.findIndex((s) => s.id === scene.id) : -1;
-  const hint = "選んだシーンを幕の中で1つずつ動かします(幕の境目で止まります。幕をまたぐときはシーンの詳細のMove To)";
+  const hint = t("scene.moveHint");
   return `
-    <button type="button" class="btn btn-icon" id="${prefix}_move_up" title="${escapeAttr(`Move Up: ${hint}`)}" aria-label="Move Up" ${at > 0 ? "" : "disabled"}>${iconSvg("move_up")}</button>
-    <button type="button" class="btn btn-icon" id="${prefix}_move_down" title="${escapeAttr(`Move Down: ${hint}`)}" aria-label="Move Down" ${at >= 0 && at < scenes.length - 1 ? "" : "disabled"}>${iconSvg("move_down")}</button>`;
+    <button type="button" class="btn btn-icon" id="${prefix}_move_up" title="${escapeAttr(`${t("scene.moveUp")}: ${hint}`)}" aria-label="${escapeAttr(t("scene.moveUp"))}" ${at > 0 ? "" : "disabled"}>${iconSvg("move_up")}</button>
+    <button type="button" class="btn btn-icon" id="${prefix}_move_down" title="${escapeAttr(`${t("scene.moveDown")}: ${hint}`)}" aria-label="${escapeAttr(t("scene.moveDown"))}" ${at >= 0 && at < scenes.length - 1 ? "" : "disabled"}>${iconSvg("move_down")}</button>`;
 }
 
 // Move Up・Move Downの操作をつなぐ。move(actId, index)は、そのシーンを除いた並びでの位置へ動かす処理
@@ -203,13 +221,12 @@ function wireSceneMoveButtons(container, prefix, act, scene, move) {
 // シーンの詳細のOrderの欄(Move To。Act・Positionを選んで動かす。幕をまたげる)。prefixは要素のidの頭
 function sceneOrderSectionHtml(prefix) {
   return `
-    <div class="panel-section-title">Order</div>
+    <div class="panel-section-title">${escapeHtml(t("scene.order"))}</div>
     <div class="panel-form">
-      <div class="field-hint">選んだ幕・位置へシーンを動かします(幕をまたげます)。1つずつ動かすときは、一覧の下のMove Up・Move Downを使ってください。
-        台詞・演出はシーンと一緒に動きます。</div>
-      <div class="field"><label for="${prefix}_move_act">Act</label><select id="${prefix}_move_act"></select></div>
-      <div class="field"><label for="${prefix}_move_position">Position</label><select id="${prefix}_move_position"></select></div>
-      <div class="panel-actions"><button type="button" class="btn" id="${prefix}_move_to">${iconLabel("move_to", "Move To")}</button></div>
+      <div class="field-hint">${escapeHtml(t("scene.moveToHint"))}</div>
+      <div class="field"><label for="${prefix}_move_act">${escapeHtml(t("scene.act"))}</label><select id="${prefix}_move_act"></select></div>
+      <div class="field"><label for="${prefix}_move_position">${escapeHtml(t("scene.position"))}</label><select id="${prefix}_move_position"></select></div>
+      <div class="panel-actions"><button type="button" class="btn" id="${prefix}_move_to">${iconLabel("move_to", escapeHtml(t("dramaturgyEditor.scene.moveTo")))}</button></div>
     </div>`;
 }
 
@@ -277,7 +294,7 @@ function scriptLength(text) {
 }
 
 function scriptLengthLabel(count) {
-  return `${count}字 · 約${(count / SCRIPT_CHARS_PER_MINUTE).toFixed(1)}分`;
+  return t("script.length", { count, minutes: (count / SCRIPT_CHARS_PER_MINUTE).toFixed(1) });
 }
 
 // 1行に1つ書いた文(厳守事項・禁止事項)を一覧にする
@@ -322,7 +339,7 @@ customElements.define(
       this.innerHTML = `
         <div class="panel-header" id="de-header"></div>
         <div class="panel-tabs" id="de-tabs"></div>
-        <div class="panel-body" id="de-body"><p class="placeholder">読み込んでいます…</p></div>
+        <div class="panel-body" id="de-body"><p class="placeholder">${escapeHtml(t("common.loading"))}</p></div>
       `;
     }
 
@@ -392,7 +409,7 @@ customElements.define(
     }
 
     // 言語のプルダウンの選択肢。一覧に無い今の値も残す。emptyは未設定の選択肢の文言(nullなら出さない)
-    languageOptions(selected, { exclude = [], empty = "(Not Set)", note = () => "" } = {}) {
+    languageOptions(selected, { exclude = [], empty = t("common.notSet"), note = () => "" } = {}) {
       const codes = this.languages.map((l) => l.code).filter((code) => !exclude.includes(code));
       if (selected && !codes.includes(selected) && !exclude.includes(selected)) codes.push(selected);
       return (
@@ -444,18 +461,18 @@ customElements.define(
     // 変更が無ければグレー、確定していない変更があれば緑。
     renderHeader() {
       const header = this.querySelector("#de-header");
-      const title = this.dramaturgy ? this.dramaturgy.title : "(Deleted)";
+      const title = this.dramaturgy ? this.dramaturgy.title : t("dramaturgyEditor.deleted");
       header.innerHTML = `
         <div class="panel-header-row">
-          <span class="panel-header-title">Dramaturgy Editor — ${escapeHtml(title)}</span>
+          <span class="panel-header-title">${escapeHtml(t("dramaturgyEditor.title", { title }))}</span>
           <div class="panel-header-actions">
             <span class="panel-header-version">${escapeHtml(this.draft.versionLabel())}</span>
-            <button type="button" class="${this.draft.versionButtonClass()}" id="de_save_version">${iconLabel("version", "Save Version")}</button>
+            <button type="button" class="${this.draft.versionButtonClass()}" id="de_save_version">${iconLabel("version", escapeHtml(t("common.button.saveVersion")))}</button>
           </div>
         </div>
       `;
       header.querySelector("#de_save_version").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveVersion())
+        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveVersion())
       );
     }
 
@@ -464,10 +481,10 @@ customElements.define(
         if (!(await SceneEdits.beforeVersion(this.draft, this.dramaturgyId))) return;
         const version = await this.draft.confirm();
         if (version === null) {
-          showToast(`確定する変更はありません(${this.draft.versionLabel()}のまま)`, "info");
+          showToast(t("draft.nothingToConfirm", { version: this.draft.versionLabel() }), "info");
           return;
         }
-        showToast(`版 v${version} として確定しました`, "ok");
+        showToast(t("draft.confirmed", { version }), "ok");
         this.dispatchEvent(new CustomEvent("dramaturgy-editor-saved", { bubbles: true }));
         await this.reloadContent();
         // 削除を確定した作品は正本からも消えたので、パネルを閉じる
@@ -482,14 +499,14 @@ customElements.define(
       tabs.innerHTML = "";
       if (!this.dramaturgy) return;
       const defs = [
-        ["properties", "Properties"],
-        ["proposal", "Proposal"],
-        ["agents", "Agents"],
-        ["casts", "Casts"],
-        ["locations", "Locations"],
-        ["acts", "Acts"],
-        ["scenes", "Scenes"],
-        ["recording", "Recording"],
+        ["properties", t("dramaturgyEditor.tab.general")],
+        ["proposal", t("dramaturgyEditor.tab.proposal")],
+        ["agents", t("dramaturgyEditor.tab.agents")],
+        ["casts", t("dramaturgyEditor.tab.casts")],
+        ["locations", t("dramaturgyEditor.tab.locations")],
+        ["acts", t("dramaturgyEditor.tab.acts")],
+        ["scenes", t("dramaturgyEditor.tab.scenes")],
+        ["recording", t("dramaturgyEditor.tab.recording")],
       ];
       for (const [key, label] of defs) {
         const btn = document.createElement("button");
@@ -506,7 +523,7 @@ customElements.define(
     renderBody() {
       const body = this.querySelector("#de-body");
       if (!this.dramaturgy) {
-        body.innerHTML = `<p class="placeholder">この作品は下書きで削除されています。Save Versionで確定すると、正本からも消えます。</p>`;
+        body.innerHTML = `<p class="placeholder">${escapeHtml(t("dramaturgyEditor.deletedInDraft"))}</p>`;
         return;
       }
       if (this.activeTab === "properties") this.renderPropertiesTab(body);
@@ -528,7 +545,7 @@ customElements.define(
     // -------------------------------------------------------------------
 
     renderRecordingTab(body) {
-      body.innerHTML = `<div class="dr-root" id="dr-root"><p class="placeholder">読み込んでいます…</p></div>`;
+      body.innerHTML = `<div class="dr-root" id="dr-root"><p class="placeholder">${escapeHtml(t("common.loading"))}</p></div>`;
       this.reloadRecordings();
     }
 
@@ -558,15 +575,15 @@ customElements.define(
       if (!root || this.activeTab !== "recording") return;
       const list = this.recordingList;
       if (!list) {
-        root.innerHTML = `<p class="placeholder">音声の一覧を読み込めませんでした。</p>`;
+        root.innerHTML = `<p class="placeholder">${escapeHtml(t("recording.loadFailed"))}</p>`;
         return;
       }
       if (!list.languages.length) {
-        root.innerHTML = `<p class="placeholder">作品の言語(Input Language・Output Language)を、Propertiesタブで設定してください。</p>`;
+        root.innerHTML = `<p class="placeholder">${escapeHtml(t("recording.needLanguages"))}</p>`;
         return;
       }
       const busy = !!this.recordingBusy;
-      const sourceLabel = { text: "Reads Direction Text", translation: "Reads Translation" };
+      const sourceLabel = { text: t("recording.readsText"), translation: t("recording.readsTranslation") };
       const options = list.languages
         .map(
           (l) =>
@@ -576,40 +593,39 @@ customElements.define(
       const ready = list.scenes.filter((s) => !s.problems.length);
       const rows = list.scenes
         .map((s) => {
-          const label = `Act ${s.act_number} · Scene ${s.scene_number}${s.title ? ` ${escapeHtml(s.title)}` : ""}`;
+          const label = `${escapeHtml(t("common.actScene", { act: s.act_number, scene: s.scene_number }))}${s.title ? ` ${escapeHtml(s.title)}` : ""}`;
           const status =
             (s.problems.length
               ? `<ul class="dr-problems">${s.problems.map((p) => `<li>${escapeHtml(p)}</li>`).join("")}</ul>`
-              : `<span class="field-hint">台詞 ${s.line_count}</span>`) +
+              : `<span class="field-hint">${escapeHtml(t("reconcile.lineCount", { count: s.line_count }))}</span>`) +
             (s.notices && s.notices.length ? `<ul class="dr-notices">${s.notices.map((n) => `<li>${escapeHtml(n)}</li>`).join("")}</ul>` : "");
           const audio = s.recorded
             ? `<audio controls preload="none" src="${escapeAttr(this.recordingUrl(s))}"></audio>
-               <div class="field-hint">${escapeHtml(new Date(s.recorded_at).toLocaleString())} · <a href="${escapeAttr(this.recordingUrl(s))}" download="act_${s.act_number}_scene_${s.scene_number}.mp3">Download</a></div>`
-            : `<span class="field-hint">(まだ無い)</span>`;
+               <div class="field-hint">${escapeHtml(new Date(s.recorded_at).toLocaleString())} · <a href="${escapeAttr(this.recordingUrl(s))}" download="act_${s.act_number}_scene_${s.scene_number}.mp3">${escapeHtml(t("common.button.download"))}</a></div>`
+            : `<span class="field-hint">${escapeHtml(t("recording.notYet"))}</span>`;
           return `
             <div class="dr-row">
               <div class="dr-scene"><b>${label}</b>${status}</div>
               <div class="dr-audio">${audio}</div>
               <div><button type="button" class="btn" data-record="${escapeAttr(s.scene_id)}" ${busy || s.problems.length ? "disabled" : ""}>
-                ${iconLabel("mic", s.recorded ? "Re-record" : "Record")}</button></div>
+                ${iconLabel("mic", escapeHtml(s.recorded ? t("recording.rerecord") : t("recording.record")))}</button></div>
             </div>`;
         })
         .join("");
       root.innerHTML = `
         <div class="panel-form-row dr-head">
           <div class="field">
-            <label for="dr_language">Language</label>
+            <label for="dr_language">${escapeHtml(t("dramaturgyEditor.language"))}</label>
             <select id="dr_language" ${busy ? "disabled" : ""}>${options}</select>
           </div>
           <div class="panel-actions">
-            ${busy ? `<button type="button" class="btn btn-danger" id="dr_stop">${iconLabel("stop", "Stop")}</button>` : ""}
-            <button type="button" class="btn btn-primary" id="dr_all" ${busy || !ready.length ? "disabled" : ""}>${iconLabel("mic", `Record All (${ready.length})`)}</button>
+            ${busy ? `<button type="button" class="btn btn-danger" id="dr_stop">${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>` : ""}
+            <button type="button" class="btn btn-primary" id="dr_all" ${busy || !ready.length ? "disabled" : ""}>${iconLabel("mic", escapeHtml(t("recording.recordAll", { count: ready.length })))}</button>
           </div>
         </div>
-        <div class="field-hint">演出付きの原稿から、台詞ごとに演者の声で音声合成し、シーンごとに1つの音声にします(台詞1行ごとに音声合成を呼ぶので課金を伴います)。
-          原稿はこの画面の下書き(未確定の変更を含む)から読みます。作り直すと上書きします。</div>
+        <div class="field-hint">${escapeHtml(t("recording.hint"))}</div>
         ${busy ? `<div class="field-hint ab-busy">${escapeHtml(this.recordingBusy)}</div>` : ""}
-        <div class="dr-list">${rows || `<p class="placeholder">シーンがありません。</p>`}</div>
+        <div class="dr-list">${rows || `<p class="placeholder">${escapeHtml(t("reconcile.noScenes"))}</p>`}</div>
       `;
       root.querySelector("#dr_language").addEventListener("change", (ev) => {
         this.recordingLanguage = ev.target.value;
@@ -618,7 +634,7 @@ customElements.define(
       root.querySelectorAll("[data-record]").forEach((btn) =>
         btn.addEventListener("click", () => {
           const scene = list.scenes.find((s) => s.scene_id === btn.dataset.record);
-          if (!confirm(`${scene.line_count}行の台詞を音声合成します(課金を伴います)。よろしいですか?`)) return;
+          if (!confirm(t("recording.confirmOne", { count: scene.line_count }))) return;
           this.recordScenes([scene]);
         })
       );
@@ -626,9 +642,9 @@ customElements.define(
         const lines = ready.reduce((n, s) => n + s.line_count, 0);
         const skipped = list.scenes.length - ready.length;
         const message =
-          `${ready.length}シーン・${lines}行の台詞を、順に音声合成します(課金を伴います。今ある音声は上書きします)。` +
-          (skipped ? `\n足りないもののある${skipped}シーンは飛ばします。` : "") +
-          "\nよろしいですか?";
+          t("recording.confirmAll", { scenes: ready.length, lines }) +
+          (skipped ? `\n${t("recording.skipped", { count: skipped })}` : "") +
+          `\n${t("aiBuild.batch.continue")}`;
         if (!confirm(message)) return;
         this.recordScenes(ready);
       });
@@ -636,7 +652,7 @@ customElements.define(
       if (stop) {
         stop.addEventListener("click", () => {
           this.recordingStop = true;
-          this.recordingBusy = "今のシーンが終わったら止めます…";
+          this.recordingBusy = t("aiBuild.batch.stopping");
           this.drawRecordings();
         });
       }
@@ -649,7 +665,7 @@ customElements.define(
       try {
         for (const [i, scene] of scenes.entries()) {
           if (this.recordingStop) break;
-          const working = `音声を作っています… ${i + 1}/${scenes.length}: Act ${scene.act_number} · Scene ${scene.scene_number}(1シーンに数十秒〜数分かかります)`;
+          const working = t("recording.working", { index: i + 1, total: scenes.length, scene: t("common.actScene", { act: scene.act_number, scene: scene.scene_number }) });
           this.recordingBusy = working;
           this.drawRecordings();
           // 音声合成の上限(429)なら待って同じシーンを作り直す
@@ -665,17 +681,17 @@ customElements.define(
                 },
               }),
             (left) => {
-              this.recordingBusy = `${working}(音声合成の上限のため待っています… あと${left}秒)`;
+              this.recordingBusy = `${working} ${t("recording.waitingRateLimit", { seconds: left })}`;
               this.drawRecordings();
             },
             () => this.recordingStop
           );
           done += 1;
         }
-        showToast(`${done}シーンの音声を作りました`, "ok");
+        showToast(t("recording.done", { count: done }), "ok");
       } catch (e) {
         showApiError(e);
-        if (done) showToast(`${done}シーンの音声を作ったところで止まりました`, "error");
+        if (done) showToast(t("recording.stoppedAfter", { count: done }), "error");
       } finally {
         this.recordingBusy = null;
         this.recordingStop = false;
@@ -693,10 +709,10 @@ customElements.define(
       const actFields = acts
         .map(
           (act, i) => `
-          <div class="panel-section-title">Act ${(act.order ?? 0) + 1}</div>
-          ${textField(`dy_act_title_${i}`, "Title", act.title || "")}
+          <div class="panel-section-title">${escapeHtml(t("common.act", { act: (act.order ?? 0) + 1 }))}</div>
+          ${textField(`dy_act_title_${i}`, escapeHtml(t("common.field.title")), act.title || "")}
           <div class="field">
-            <label for="dy_act_synopsis_${i}">Synopsis</label>
+            <label for="dy_act_synopsis_${i}">${escapeHtml(t("common.field.synopsis"))}</label>
             <textarea id="dy_act_synopsis_${i}">${escapeHtml(act.synopsis || "")}</textarea>
           </div>`
         )
@@ -704,18 +720,18 @@ customElements.define(
       body.innerHTML = `
         <div class="panel-form">
           <div class="field">
-            <label for="dy_synopsis">Synopsis</label>
+            <label for="dy_synopsis">${escapeHtml(t("common.field.synopsis"))}</label>
             <textarea id="dy_synopsis">${escapeHtml(d.synopsis || "")}</textarea>
-            <div class="field-hint">作品全体のあらすじ(メタメタストーリー)。</div>
+            <div class="field-hint">${escapeHtml(t("dramaturgyEditor.workSynopsisHint"))}</div>
           </div>
-          ${actFields || `<p class="field-hint">幕がありません(${this.embedded ? "Dramaturgy Editorの" : ""}Actsタブで足せます)。</p>`}
+          ${actFields || `<p class="field-hint">${escapeHtml(this.embedded ? t("dramaturgyEditor.noActsEmbedded") : t("dramaturgyEditor.noActs"))}</p>`}
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn btn-primary" id="dy_save">${iconLabel("save", "Save")}</button>
+            <button type="button" class="btn btn-primary" id="dy_save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
           </div>
         </div>
       `;
       body.querySelector("#dy_save").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveSynopsis(acts))
+        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveSynopsis(acts))
       );
     }
 
@@ -733,10 +749,10 @@ customElements.define(
             .map((scene, i) => {
               const place = scene.location ? names.get(scene.location.ref) : null;
               return `
-              <div class="panel-section-title">Act ${a + 1} · Scene ${i + 1}${place ? ` <span class="field-hint">${escapeHtml(place)}</span>` : ""}</div>
-              ${textField(`dz_title_${a}_${i}`, "Title", scene.title || "")}
+              <div class="panel-section-title">${escapeHtml(t("common.actScene", { act: a + 1, scene: i + 1 }))}${place ? ` <span class="field-hint">${escapeHtml(place)}</span>` : ""}</div>
+              ${textField(`dz_title_${a}_${i}`, escapeHtml(t("common.field.title")), scene.title || "")}
               <div class="field">
-                <label for="dz_synopsis_${a}_${i}">Synopsis</label>
+                <label for="dz_synopsis_${a}_${i}">${escapeHtml(t("common.field.synopsis"))}</label>
                 <textarea id="dz_synopsis_${a}_${i}">${escapeHtml(scene.synopsis || "")}</textarea>
               </div>`;
             })
@@ -747,33 +763,33 @@ customElements.define(
       const insertBar = acts.length
         ? `
           <div class="panel-form-row dz-insert">
-            <div class="field"><label for="dz_ins_act">Act</label><select id="dz_ins_act"></select></div>
-            <div class="field"><label for="dz_ins_position">Position</label><select id="dz_ins_position"></select></div>
-            <div class="field"><label for="dz_ins_title">Title</label><input type="text" id="dz_ins_title"></div>
-            <div class="field dz-insert-action"><button type="button" class="btn" id="dz_insert">${iconLabel("add", "Insert Scene")}</button></div>
+            <div class="field"><label for="dz_ins_act">${escapeHtml(t("scene.act"))}</label><select id="dz_ins_act"></select></div>
+            <div class="field"><label for="dz_ins_position">${escapeHtml(t("scene.position"))}</label><select id="dz_ins_position"></select></div>
+            <div class="field"><label for="dz_ins_title">${escapeHtml(t("common.field.title"))}</label><input type="text" id="dz_ins_title"></div>
+            <div class="field dz-insert-action"><button type="button" class="btn" id="dz_insert">${iconLabel("add", escapeHtml(t("scene.insertScene")))}</button></div>
           </div>
-          <div class="field-hint">選んだ位置にシーンを挿入し、後ろのシーンの番号を1つずつずらします(台詞・演出はそれぞれのシーンに付いたまま動きます)。</div>`
-        : `<p class="field-hint">幕がありません(${this.embedded ? "Synopsisの工程かDramaturgy EditorのActsタブ" : "Actsタブ"}で幕を作ってから、シーンを挿入できます)。</p>`;
+          <div class="field-hint">${escapeHtml(t("scene.insertAtHint"))}</div>`
+        : `<p class="field-hint">${escapeHtml(this.embedded ? t("dramaturgyEditor.noActsInsertEmbedded") : t("dramaturgyEditor.noActsInsert"))}</p>`;
       body.innerHTML = `
         <div class="panel-form">
           ${insertBar}
           ${sections}
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn btn-primary" id="dz_save" ${sections ? "" : "disabled"}>${iconLabel("save", "Save")}</button>
+            <button type="button" class="btn btn-primary" id="dz_save" ${sections ? "" : "disabled"}>${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
           </div>
         </div>
       `;
       body.querySelector("#dz_save").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveSceneSynopsis(acts))
+        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveSceneSynopsis(acts))
       );
       if (acts.length) {
         const last = acts[acts.length - 1];
         const position = this.wireSceneInsertFields(body, "dz_ins", last, orderedScenes(last).length);
         body.querySelector("#dz_insert").addEventListener("click", (ev) =>
-          this.withButtonBusy(ev.currentTarget, "Inserting...", async () => {
+          this.withButtonBusy(ev.currentTarget, t("location.inserting"), async () => {
             // 保存していない題・あらすじの入力は、描き直すと消えるので、同じ直接編集で一緒に保存する
             const edits = this.sceneSynopsisDirty(acts) ? this.sceneSynopsisPatch(acts) : [];
-            if (edits.length && !confirm("保存していない題・あらすじの入力があります。一緒に下書きへ保存してから、シーンを挿入しますか?")) {
+            if (edits.length && !confirm(t("dramaturgyEditor.confirmSaveBeforeInsert"))) {
               return;
             }
             const { act, index } = position();
@@ -819,7 +835,7 @@ customElements.define(
     async saveSceneSynopsis(acts) {
       try {
         await this.editDramaturgy({ acts: this.sceneSynopsisPatch(acts) });
-        showToast("下書きに保存しました(Save Versionで確定)", "ok");
+        showToast(t("draft.savedToDraft"), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -832,7 +848,7 @@ customElements.define(
     renderScriptTab(body) {
       const entry = this.sceneEntries().find(({ scene }) => scene.id === this.selectedSceneId);
       if (!entry) {
-        body.innerHTML = `<p class="placeholder">シーンを選んでください。</p>`;
+        body.innerHTML = `<p class="placeholder">${escapeHtml(t("dramaturgyEditor.chooseScene"))}</p>`;
         return;
       }
       this.renderScriptEditor(body, entry);
@@ -864,8 +880,8 @@ customElements.define(
         body.innerHTML = `
           <div class="panel-form">
             <div class="ab-script-total" data-script-total></div>
-            ${casts.length ? "" : `<p class="field-hint">配役がありません(${this.embedded ? "Castingの工程" : "Castsタブ"}で作れます)。</p>`}
-            ${dialogues.size ? `<p class="field-hint">このシーンには演出付きの原稿があります。台詞を消すとその行の原稿も消えます。文言を変えた行は原稿と食い違うので、${this.embedded ? "Directionの工程" : "AI EditorのDirection"}で作り直してください(Recordingでは食い違う行のあるシーンを作りません)。</p>` : ""}
+            ${casts.length ? "" : `<p class="field-hint">${escapeHtml(this.embedded ? t("dramaturgyEditor.noCastsEmbedded") : t("dramaturgyEditor.noCasts"))}</p>`}
+            ${dialogues.size ? `<p class="field-hint">${escapeHtml(this.embedded ? t("dramaturgyEditor.script.hasDirectionEmbedded") : t("dramaturgyEditor.script.hasDirection"))}</p>` : ""}
             <div class="ab-script-lines">
               ${rows
                 .map(
@@ -877,18 +893,18 @@ customElements.define(
                   </div>
                   <div class="ab-script-line-text">
                     <textarea data-line-text="${i}" rows="2">${escapeHtml(row.text)}</textarea>
-                    ${stale(row) ? `<div class="field-error">原稿(演出・訳文)と食い違います</div>` : ""}
+                    ${stale(row) ? `<div class="field-error">${escapeHtml(t("dramaturgyEditor.script.stale"))}</div>` : ""}
                   </div>
                   <div class="ab-script-line-buttons">
-                    <button type="button" class="btn btn-icon" data-line-insert="${i}" title="この行の上に、新しい行を挿入する" aria-label="この行の上に、新しい行を挿入する">${iconSvg("add")}</button>
-                    <button type="button" class="btn btn-icon" data-line-delete="${i}" title="この行を消す" aria-label="この行を消す">${iconSvg("delete")}</button>
+                    <button type="button" class="btn btn-icon" data-line-insert="${i}" ${iconOnlyAttrs(t("dramaturgyEditor.script.insertLine"))}>${iconSvg("add")}</button>
+                    <button type="button" class="btn btn-icon" data-line-delete="${i}" ${iconOnlyAttrs(t("dramaturgyEditor.script.deleteLine"))}>${iconSvg("delete")}</button>
                   </div>
                 </div>`
                 )
-                .join("") || `<p class="field-hint">台詞はまだありません。</p>`}
+                .join("") || `<p class="field-hint">${escapeHtml(t("dramaturgyEditor.script.noLines"))}</p>`}
             </div>
             <div class="panel-actions panel-actions--sticky">
-              <button type="button" class="btn" id="dt_add">${iconLabel("add", "Add Line")}</button>
+              <button type="button" class="btn" id="dt_add">${iconLabel("add", escapeHtml(t("dramaturgyEditor.script.addLine")))}</button>
               ${this.sceneSaveHtml()}
             </div>
           </div>
@@ -911,7 +927,7 @@ customElements.define(
             body.querySelector(`[data-line-length="${el.dataset.lineText}"]`).textContent = scriptLengthLabel(count);
           });
           body.querySelector("[data-script-total]").innerHTML =
-            `シーン全体: <b>${escapeHtml(scriptLengthLabel(total))}</b> <span class="field-hint">(${SCRIPT_CHARS_PER_MINUTE}字=1分で換算。空白は数えません)</span>`;
+            `${escapeHtml(t("dramaturgyEditor.script.sceneTotal"))} <b>${escapeHtml(scriptLengthLabel(total))}</b> <span class="field-hint">${escapeHtml(t("dramaturgyEditor.script.lengthHint", { count: SCRIPT_CHARS_PER_MINUTE }))}</span>`;
         };
         showLength();
         body.querySelectorAll("[data-line-text]").forEach((el) => el.addEventListener("input", showLength));
@@ -940,8 +956,8 @@ customElements.define(
 
     // シーンごとのSave・Revertと、保存の状態(台詞・原稿で共通。未保存の入力はscene_edits.jsが覚える)
     sceneSaveHtml() {
-      return `<button type="button" class="btn" data-scene-revert title="Saveしていない入力を捨てて、下書きの内容に戻します">${iconLabel("undo", "Revert")}</button>
-        <button type="button" class="btn btn-primary" data-scene-save>${iconLabel("save", "Save")}</button>
+      return `<button type="button" class="btn" data-scene-revert title="${escapeAttr(t("dramaturgyEditor.revertTitle"))}">${iconLabel("undo", escapeHtml(t("dramaturgyEditor.revert")))}</button>
+        <button type="button" class="btn btn-primary" data-scene-save>${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
         <span class="field-hint" data-scene-status></span>`;
     }
 
@@ -953,7 +969,7 @@ customElements.define(
         const unsaved = SceneEdits.has(step, entry.scene.id);
         save.disabled = revert.disabled = !unsaved;
         const status = body.querySelector("[data-scene-status]");
-        status.textContent = unsaved ? "未保存の変更があります(シーンを切り替えても残ります)" : "下書きに保存済み";
+        status.textContent = unsaved ? t("dramaturgyEditor.unsavedStatus") : t("dramaturgyEditor.savedStatus");
         status.classList.toggle("field-warning", unsaved);
       };
       const changed = () => {
@@ -963,7 +979,7 @@ customElements.define(
       };
       save.addEventListener("scene-edit", changed);
       save.addEventListener("click", () =>
-        this.withButtonBusy(save, "Saving...", () => this.saveSceneEdits({ step, sceneId: entry.scene.id }))
+        this.withButtonBusy(save, t("common.saving"), () => this.saveSceneEdits({ step, sceneId: entry.scene.id }))
       );
       revert.addEventListener("click", () => {
         SceneEdits.discard(step, entry.scene.id);
@@ -991,7 +1007,7 @@ customElements.define(
     renderDirectionTab(body) {
       const entry = this.sceneEntries().find(({ scene }) => scene.id === this.selectedSceneId);
       if (!entry) {
-        body.innerHTML = `<p class="placeholder">シーンを選んでください。</p>`;
+        body.innerHTML = `<p class="placeholder">${escapeHtml(t("dramaturgyEditor.chooseScene"))}</p>`;
         return;
       }
       this.renderDirectionEditor(body, entry);
@@ -1010,34 +1026,33 @@ customElements.define(
           ? `<div class="field"><label for="${id}">${label}</label><textarea id="${id}" rows="${rows}">${escapeHtml(value || "")}</textarea></div>`
           : textField(id, label, value || "");
       if (!lines.length) {
-        body.innerHTML = `<p class="placeholder">このシーンには台詞がありません(Scriptで書けます)。</p>`;
+        body.innerHTML = `<p class="placeholder">${escapeHtml(t("dramaturgyEditor.noLinesInScene"))}</p>`;
         return;
       }
       body.innerHTML = `
         <div class="panel-form">
-          <p class="field-hint">音声はこの原稿から作ります${this.embedded ? "" : "(演出はAI EditorのDirectionで、生成AIにも付けさせられます)"}。ト書き・演出は音声合成への指示なので英語で書きます。
-            訳文は${this.embedded ? "Dramaturgy Editorの" : ""}ScenesタブのTranslationで、言語ごとに作ります。</p>
+          <p class="field-hint">${escapeHtml(this.embedded ? t("dramaturgyEditor.direction.hintEmbedded") : t("dramaturgyEditor.direction.hint"))}</p>
           ${lines
             .map((line, i) => {
               const row = rows[i];
               return `
             <div class="panel-section-title">${i + 1}. ${escapeHtml(castCharacter.get(line.cast && line.cast.ref) || "")}
-              <span class="field-hint">${escapeHtml(line.text)}</span>${elementOf(line) ? "" : ` <span class="dataset-badge">未演出</span>`}</div>
-            ${field(`dd_text_${i}`, "Text (音声にする文)", row.text, 2)}
-            ${field(`dd_action_${i}`, "Action", row.action)}
+              <span class="field-hint">${escapeHtml(line.text)}</span>${elementOf(line) ? "" : ` <span class="dataset-badge">${escapeHtml(t("dramaturgyEditor.direction.notDirected"))}</span>`}</div>
+            ${field(`dd_text_${i}`, escapeHtml(t("dramaturgyEditor.direction.text")), row.text, 2)}
+            ${field(`dd_action_${i}`, escapeHtml(t("dramaturgyEditor.direction.action")), row.action)}
             <div class="panel-form-row">
-              ${field(`dd_style_${i}`, "Style", row.style)}
-              ${field(`dd_emotion_${i}`, "Emotion", row.emotion)}
+              ${field(`dd_style_${i}`, escapeHtml(t("dramaturgyEditor.direction.style")), row.style)}
+              ${field(`dd_emotion_${i}`, escapeHtml(t("dramaturgyEditor.direction.emotion")), row.emotion)}
             </div>
             <div class="panel-form-row">
-              ${field(`dd_pace_${i}`, "Pace", row.pace)}
-              ${field(`dd_dynamics_${i}`, "Dynamics", row.dynamics)}
-              ${field(`dd_pause_${i}`, "Pause After", row.pause_after)}
+              ${field(`dd_pace_${i}`, escapeHtml(t("dramaturgyEditor.pace")), row.pace)}
+              ${field(`dd_dynamics_${i}`, escapeHtml(t("dramaturgyEditor.direction.dynamics")), row.dynamics)}
+              ${field(`dd_pause_${i}`, escapeHtml(t("dramaturgyEditor.direction.pauseAfter")), row.pause_after)}
             </div>`;
             })
             .join("")}
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn btn-danger" id="dd_clear" ${dialogues.length ? "" : "disabled"}>${iconLabel("clear", "Clear Direction")}</button>
+            <button type="button" class="btn btn-danger" id="dd_clear" ${dialogues.length ? "" : "disabled"}>${iconLabel("clear", escapeHtml(t("dramaturgyEditor.direction.clear")))}</button>
             ${this.sceneSaveHtml()}
           </div>
         </div>
@@ -1056,13 +1071,13 @@ customElements.define(
 
     // シーンの演出付きの台詞を消す(台詞をScriptの工程で書き直せるようにする)
     async clearDirection(entry, dialogues) {
-      if (!confirm("このシーンの演出付きの原稿(台詞ごとの演出・訳文)を消します。台詞はそのまま残ります。よろしいですか?")) return;
+      if (!confirm(t("dramaturgyEditor.direction.confirmClear"))) return;
       SceneEdits.discard("direction", entry.scene.id);
       try {
         await this.editDramaturgy({
           acts: [{ id: entry.act.id, scenes: [{ id: entry.scene.id, elements: dialogues.map((e) => ({ id: e.id, delete: true })) }] }],
         });
-        showToast("原稿を消しました(Save Versionで確定)", "ok");
+        showToast(t("dramaturgyEditor.direction.cleared"), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -1073,12 +1088,12 @@ customElements.define(
     renderTranslationEditor(body, entry) {
       const d = this.dramaturgy;
       if (!d.input_language) {
-        body.innerHTML = `<p class="placeholder">PropertiesタブでInput Language(制作の言語)を設定してください。</p>`;
+        body.innerHTML = `<p class="placeholder">${escapeHtml(t("dramaturgyEditor.translation.needInput"))}</p>`;
         return;
       }
       const lines = [...((entry.scene.script || {}).lines || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       if (!lines.length) {
-        body.innerHTML = `<p class="placeholder">このシーンには台詞がありません(Scriptで書けます)。</p>`;
+        body.innerHTML = `<p class="placeholder">${escapeHtml(t("dramaturgyEditor.noLinesInScene"))}</p>`;
         return;
       }
       const dialogues = this.sceneDialogues(entry.scene);
@@ -1099,17 +1114,16 @@ customElements.define(
       body.innerHTML = `
         <div class="panel-form">
           <div class="field">
-            <label for="dtr_language">Language</label>
+            <label for="dtr_language">${escapeHtml(t("dramaturgyEditor.language"))}</label>
             <select id="dtr_language">${this.languageOptions(language, {
               exclude: [d.input_language],
               empty: null,
               note: (code) => {
                 const n = countOf(code);
-                return `${code === d.output_language ? " — 既定" : ""}${n ? ` — 訳文 ${n}/${lines.length}` : ""}`;
+                return `${code === d.output_language ? ` — ${t("dramaturgyEditor.translation.default")}` : ""}${n ? ` — ${t("dramaturgyEditor.translation.count", { done: n, total: lines.length })}` : ""}`;
               },
             })}</select>
-            <div class="field-hint">${escapeHtml(this.languageLabel(d.input_language))}から訳します。訳文は言語ごとに残り、Recordingでその言語の音声を作るときに読みます。
-              Translateは生成AIの訳を欄に入れるだけで、Saveするまで下書きには入りません。</div>
+            <div class="field-hint">${escapeHtml(t("dramaturgyEditor.translation.hint", { language: this.languageLabel(d.input_language) }))}</div>
           </div>
           <div id="dt-warnings"></div>
           ${lines
@@ -1122,15 +1136,15 @@ customElements.define(
               return `
             <div class="field">
               <label for="dtr_${i}">${i + 1}. ${escapeHtml(castCharacter.get(line.cast && line.cast.ref) || "")}: ${escapeHtml(line.text)}</label>
-              ${source ? `<div class="field-hint">音声にする文: ${escapeHtml(source)}</div>` : ""}
-              ${stale ? `<div class="field-error">原稿が今の台詞と食い違います(訳すのは今の台詞)</div>` : ""}
+              ${source ? `<div class="field-hint">${escapeHtml(t("dramaturgyEditor.translation.source", { text: source }))}</div>` : ""}
+              ${stale ? `<div class="field-error">${escapeHtml(t("dramaturgyEditor.translation.stale"))}</div>` : ""}
               <textarea id="dtr_${i}" rows="2">${escapeHtml(current ? current.text : "")}</textarea>
             </div>`;
             })
             .join("")}
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn" id="dtr_translate">${iconLabel("languages", "Translate")}</button>
-            <button type="button" class="btn btn-primary" id="dtr_save">${iconLabel("save", "Save")}</button>
+            <button type="button" class="btn" id="dtr_translate">${iconLabel("languages", escapeHtml(t("dramaturgyEditor.translation.translate")))}</button>
+            <button type="button" class="btn btn-primary" id="dtr_save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
           </div>
         </div>
       `;
@@ -1139,16 +1153,16 @@ customElements.define(
         this.renderTranslationEditor(body, entry);
       });
       body.querySelector("#dtr_translate").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Translating...", () => this.translateScene(body, entry, lines, language))
+        this.withButtonBusy(ev.currentTarget, t("dramaturgyEditor.translating"), () => this.translateScene(body, entry, lines, language))
       );
       body.querySelector("#dtr_save").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveTranslation(body, entry, lines, language))
+        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveTranslation(body, entry, lines, language))
       );
     }
 
     async translateScene(body, entry, lines, language) {
       const filled = lines.some((_, i) => body.querySelector(`#dtr_${i}`).value.trim());
-      if (filled && !confirm(`${this.languageLabel(language)}の訳文の欄を、生成AIの訳で置き換えます(Saveするまで下書きは変わりません)。よろしいですか?`)) return;
+      if (filled && !confirm(t("dramaturgyEditor.translation.confirmReplace", { language: this.languageLabel(language) }))) return;
       try {
         const result = await apiFetch(`/projects/${this.projectId}/drama-drafts/${this.draft.draftId}/scene-translation`, {
           method: "POST",
@@ -1161,9 +1175,9 @@ customElements.define(
         });
         const warnings = result.warnings || [];
         body.querySelector("#dt-warnings").innerHTML = warnings.length
-          ? `<div class="ab-msg-list"><b>注意</b><ul>${warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul></div>`
+          ? `<div class="ab-msg-list"><b>${escapeHtml(t("reconcile.warnings"))}</b><ul>${warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul></div>`
           : "";
-        showToast("訳文を入れました。確かめてSaveしてください", "ok");
+        showToast(t("dramaturgyEditor.translation.filled"), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -1198,12 +1212,12 @@ customElements.define(
         }
       });
       if (!elements.length) {
-        showToast("変わった訳文はありません", "info");
+        showToast(t("dramaturgyEditor.translation.noChanges"), "info");
         return;
       }
       try {
         await this.editDramaturgy({ acts: [{ id: entry.act.id, scenes: [{ id: entry.scene.id, elements }] }] });
-        showToast(`${this.languageLabel(language)}の訳文を下書きに保存しました(Save Versionで確定)`, "ok");
+        showToast(t("dramaturgyEditor.translation.saved", { language: this.languageLabel(language) }), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -1221,7 +1235,7 @@ customElements.define(
             synopsis: value(`dy_act_synopsis_${i}`),
           })),
         });
-        showToast("下書きに保存しました(Save Versionで確定)", "ok");
+        showToast(t("draft.savedToDraft"), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -1236,32 +1250,32 @@ customElements.define(
       body.innerHTML = `
         <div class="panel-form">
           <div class="panel-readonly-id">ID: ${escapeHtml(d.id)}</div>
-          ${textField("dp_title", "Title", d.title || "")}
+          ${textField("dp_title", escapeHtml(t("common.field.title")), d.title || "")}
           <div class="field">
-            <label for="dp_synopsis">Synopsis</label>
+            <label for="dp_synopsis">${escapeHtml(t("common.field.synopsis"))}</label>
             <textarea id="dp_synopsis">${escapeHtml(d.synopsis || "")}</textarea>
-            <div class="field-hint">作品全体のあらすじ(メタメタストーリー)。</div>
+            <div class="field-hint">${escapeHtml(t("dramaturgyEditor.workSynopsisHint"))}</div>
           </div>
           <div class="panel-form-row">
             <div class="field">
-              <label for="dp_input_language">Input Language</label>
+              <label for="dp_input_language">${escapeHtml(t("dramaturgy.new.inputLanguage"))}</label>
               <select id="dp_input_language">${this.languageOptions(d.input_language || "")}</select>
-              <div class="field-hint">制作に使う言語(台詞を書く言語)。</div>
+              <div class="field-hint">${escapeHtml(t("dramaturgy.new.inputLanguageHint"))}</div>
             </div>
             <div class="field">
-              <label for="dp_output_language">Output Language</label>
+              <label for="dp_output_language">${escapeHtml(t("dramaturgy.new.outputLanguage"))}</label>
               <select id="dp_output_language">${this.languageOptions(d.output_language || "")}</select>
-              <div class="field-hint">既定の音声の言語(AI EditorのCastingで声を選ぶ言語)。ほかの言語の訳文はScenesタブのTranslationでいくつでも作れます。</div>
+              <div class="field-hint">${escapeHtml(t("dramaturgyEditor.outputLanguageHint"))}</div>
             </div>
           </div>
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn btn-primary" id="dp_save">${iconLabel("save", "Save")}</button>
-            <button type="button" class="btn btn-danger" id="dp_delete">${iconLabel("delete", "Delete")}</button>
+            <button type="button" class="btn btn-primary" id="dp_save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
+            <button type="button" class="btn btn-danger" id="dp_delete">${iconLabel("delete", escapeHtml(t("common.button.delete")))}</button>
           </div>
         </div>
       `;
       body.querySelector("#dp_save").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveProperties())
+        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveProperties())
       );
       body.querySelector("#dp_delete").addEventListener("click", () => this.deleteDramaturgy());
     }
@@ -1271,7 +1285,7 @@ customElements.define(
       const title = body.querySelector("#dp_title").value.trim();
       fieldError(body, "dp_title", "");
       if (!title) {
-        fieldError(body, "dp_title", "入力してください");
+        fieldError(body, "dp_title", t("common.validation.required"));
         return;
       }
       const value = (id) => body.querySelector(`#${id}`).value.trim() || null; // nullはその属性を消す
@@ -1282,19 +1296,19 @@ customElements.define(
           input_language: value("dp_input_language"),
           output_language: value("dp_output_language"),
         });
-        showToast("下書きに保存しました(Save Versionで確定)", "ok");
+        showToast(t("draft.savedToDraft"), "ok");
       } catch (e) {
         showApiError(e);
       }
     }
 
     async deleteDramaturgy() {
-      if (!confirm(`作品「${this.dramaturgy.title}」を削除します。幕・シーン・配役も削除されます。よろしいですか?(Save Versionで確定するまでは正本に残ります)`)) {
+      if (!confirm(t("dramaturgyEditor.confirmDelete", { title: this.dramaturgy.title }))) {
         return;
       }
       try {
         await this.editDramaturgy({ delete: true });
-        showToast("下書きから削除しました(Save Versionで確定)", "ok");
+        showToast(t("draft.deletedFromDraft"), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -1310,7 +1324,7 @@ customElements.define(
         onSave: async (values) => {
           try {
             await this.editDramaturgy({ proposal: values });
-            showToast("下書きに保存しました(Save Versionで確定)", "ok");
+            showToast(t("draft.savedToDraft"), "ok");
           } catch (e) {
             showApiError(e);
           }
@@ -1340,7 +1354,7 @@ customElements.define(
       const groups = (this.dramaturgy && this.dramaturgy.agents) || {};
       const missing = AGENT_SECTIONS.filter(([section]) => !(groups[section] || []).length);
       if (missing.length && !this.agentDefaultsFailed) {
-        body.innerHTML = `<p class="placeholder">足りない職能のエージェントを、プロジェクトの既定から読み込んでいます…</p>`;
+        body.innerHTML = `<p class="placeholder">${escapeHtml(t("dramaturgyEditor.agent.loadingMissing"))}</p>`;
         this.loadMissingAgents(missing);
         return;
       }
@@ -1376,7 +1390,7 @@ customElements.define(
         const agents = {};
         for (const [section, roleName] of missing) agents[section] = [defaults[roleName]];
         await this.editDramaturgy({ agents });
-        showToast("足りない職能のエージェントを、プロジェクトの既定から読み込みました(Save Versionで確定)", "info");
+        showToast(t("dramaturgyEditor.agent.loadedMissing"), "info");
       } catch (e) {
         this.agentDefaultsFailed = true;
         showApiError(e);
@@ -1389,7 +1403,7 @@ customElements.define(
     renderAgentDetail(detail) {
       const entry = this.agentEntries().find((e) => e.agent.id === this.selectedAgentId);
       if (!entry) {
-        detail.innerHTML = `<p class="placeholder">左の一覧からエージェントを選択してください。</p>`;
+        detail.innerHTML = `<p class="placeholder">${escapeHtml(t("dramaturgyEditor.agent.choose"))}</p>`;
         return;
       }
       const { section, roleName, label, agent } = entry;
@@ -1401,17 +1415,17 @@ customElements.define(
         </div>`;
       const taskHtml = (agent.tasks || [])
         .map(
-          (t, i) => `
-        <div class="agent-task" data-code="${escapeAttr(t.code)}">
-          <div class="panel-subsection-title">${escapeHtml(t.title || t.code)} <span class="panel-readonly-id">${escapeHtml(t.code)}</span></div>
-          ${textField(`at_title_${i}`, "Title", t.title || "")}
+          (task, i) => `
+        <div class="agent-task" data-code="${escapeAttr(task.code)}">
+          <div class="panel-subsection-title">${escapeHtml(task.title || task.code)} <span class="panel-readonly-id">${escapeHtml(task.code)}</span></div>
+          ${textField(`at_title_${i}`, escapeHtml(t("common.field.title")), task.title || "")}
           <div class="field">
-            <label for="at_description_${i}">Description</label>
-            <textarea id="at_description_${i}" class="prose">${escapeHtml(t.description || "")}</textarea>
+            <label for="at_description_${i}">${escapeHtml(t("character.field.description"))}</label>
+            <textarea id="at_description_${i}" class="prose">${escapeHtml(task.description || "")}</textarea>
           </div>
           <div class="panel-form-row">
-            ${linesArea(`at_rules_${i}`, "Rules", t.rules, "このタスクで守ること(1行に1つ)")}
-            ${linesArea(`at_prohibitions_${i}`, "Prohibitions", t.prohibitions, "このタスクでしてはいけないこと(1行に1つ)")}
+            ${linesArea(`at_rules_${i}`, escapeHtml(t("dramaturgyEditor.agent.rules")), task.rules, escapeHtml(t("dramaturgyEditor.agent.taskRulesHint")))}
+            ${linesArea(`at_prohibitions_${i}`, escapeHtml(t("dramaturgyEditor.agent.prohibitions")), task.prohibitions, escapeHtml(t("dramaturgyEditor.agent.taskProhibitionsHint")))}
           </div>
         </div>`
         )
@@ -1420,37 +1434,37 @@ customElements.define(
         <div class="panel-section-title">${escapeHtml(agent.name)} <span class="dataset-badge">${escapeHtml(label)}</span></div>
         <div class="panel-form panel-form--wide">
           <div class="panel-readonly-id">ID: ${escapeHtml(agent.id)}</div>
-          <div class="field-hint">生成AIとの対話を始める前に渡す情報です(プロンプトはここから組み立てます)。役割・厳守事項・禁止事項・タスクの文面を空にすると、システム既定になります。</div>
-          ${textField("ag_name", "Name", agent.name || "")}
+          <div class="field-hint">${escapeHtml(t("dramaturgyEditor.agent.hint"))}</div>
+          ${textField("ag_name", escapeHtml(t("character.field.name")), agent.name || "")}
           <div class="field">
-            <label for="ag_role">Role</label>
+            <label for="ag_role">${escapeHtml(t("dramaturgyEditor.agent.role"))}</label>
             <textarea id="ag_role" class="prose">${escapeHtml(agent.role || "")}</textarea>
-            <div class="field-hint">役割の説明</div>
+            <div class="field-hint">${escapeHtml(t("dramaturgyEditor.agent.roleHint"))}</div>
           </div>
           <div class="field">
-            <label for="ag_persona">Persona</label>
+            <label for="ag_persona">${escapeHtml(t("dramaturgyEditor.agent.persona"))}</label>
             <textarea id="ag_persona" class="prose">${escapeHtml(agent.persona || "")}</textarea>
-            <div class="field-hint">性格づけ(任意)</div>
+            <div class="field-hint">${escapeHtml(t("dramaturgyEditor.agent.personaHint"))}</div>
           </div>
-          ${linesArea("ag_rules", "Rules", agent.rules, "どのタスクでも守ること(1行に1つ)")}
-          ${linesArea("ag_prohibitions", "Prohibitions", agent.prohibitions, "どのタスクでもしてはいけないこと(1行に1つ)")}
-          <div class="panel-section-title">Tasks</div>
-          ${taskHtml || `<p class="field-hint">(タスクはありません)</p>`}
+          ${linesArea("ag_rules", escapeHtml(t("dramaturgyEditor.agent.rules")), agent.rules, escapeHtml(t("dramaturgyEditor.agent.rulesHint")))}
+          ${linesArea("ag_prohibitions", escapeHtml(t("dramaturgyEditor.agent.prohibitions")), agent.prohibitions, escapeHtml(t("dramaturgyEditor.agent.prohibitionsHint")))}
+          <div class="panel-section-title">${escapeHtml(t("dramaturgyEditor.agent.tasks"))}</div>
+          ${taskHtml || `<p class="field-hint">${escapeHtml(t("dramaturgyEditor.agent.noTasks"))}</p>`}
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn btn-primary" id="ag_save">${iconLabel("save", "Save")}</button>
-            <button type="button" class="btn" id="ag_reset">${iconLabel("reset", "Reset to User Default")}</button>
-            <button type="button" class="btn" id="ag_save_default">${iconLabel("save", "Save as User Default")}</button>
-            <button type="button" class="btn" id="ag_restore_system">${iconLabel("reset", "Reset to System Default")}</button>
+            <button type="button" class="btn btn-primary" id="ag_save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
+            <button type="button" class="btn" id="ag_reset">${iconLabel("reset", escapeHtml(t("dramaturgyEditor.agent.resetUser")))}</button>
+            <button type="button" class="btn" id="ag_save_default">${iconLabel("save", escapeHtml(t("dramaturgyEditor.agent.saveUser")))}</button>
+            <button type="button" class="btn" id="ag_restore_system">${iconLabel("reset", escapeHtml(t("dramaturgyEditor.agent.resetSystem")))}</button>
           </div>
-          <div class="field-hint">Reset to User Default: この作品のエージェントを、プロジェクトの既定(ユーザー既定)に戻します。Save as User Default: 今の入力を、このプロジェクトの${escapeHtml(label)}の既定にします(以後の新しい作品とReset to User Defaultで使います)。Reset to System Default: このプロジェクトの${escapeHtml(label)}の既定を、システム既定に戻します(作品のエージェントは変えません)。</div>
+          <div class="field-hint">${escapeHtml(t("dramaturgyEditor.agent.defaultsHint", { role: label }))}</div>
         </div>
       `;
       detail.querySelector("#ag_save").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveAgent(section, agent))
+        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveAgent(section, agent))
       );
       detail.querySelector("#ag_reset").addEventListener("click", () => this.resetAgent(section, roleName, agent));
       detail.querySelector("#ag_save_default").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveAsUserDefault(roleName, label))
+        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveAsUserDefault(roleName, label))
       );
       detail.querySelector("#ag_restore_system").addEventListener("click", () => this.restoreSystemDefault(roleName, label));
     }
@@ -1462,7 +1476,7 @@ customElements.define(
       const name = value("ag_name");
       fieldError(detail, "ag_name", "");
       if (!name) {
-        fieldError(detail, "ag_name", "入力してください");
+        fieldError(detail, "ag_name", t("common.validation.required"));
         return null;
       }
       const linesOrNull = (id) => {
@@ -1496,7 +1510,7 @@ customElements.define(
       if (!form) return;
       try {
         await this.editDramaturgy({ agents: { [section]: [{ id: agent.id, ...form }] } });
-        showToast("下書きに保存しました(Save Versionで確定)", "ok");
+        showToast(t("draft.savedToDraft"), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -1504,7 +1518,7 @@ customElements.define(
 
     // この作品のエージェントを、プロジェクトのユーザー既定の内容(名前・性格づけも含めて)で置き換える
     async resetAgent(section, roleName, agent) {
-      if (!confirm(`「${agent.name}」を、このプロジェクトの既定に戻します(名前・性格づけも含めて置き換わります)。よろしいですか?`)) {
+      if (!confirm(t("dramaturgyEditor.agent.confirmReset", { name: agent.name }))) {
         return;
       }
       try {
@@ -1519,7 +1533,7 @@ customElements.define(
           tasks: spec.tasks ?? null,
         };
         await this.editDramaturgy({ agents: { [section]: [patch] } });
-        showToast("既定に戻しました(Save Versionで確定)", "ok");
+        showToast(t("dramaturgyEditor.agent.reset"), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -1528,22 +1542,22 @@ customElements.define(
     async saveAsUserDefault(roleName, label) {
       const form = this.readAgentForm();
       if (!form) return;
-      if (!confirm(`今の入力を、このプロジェクトの${label}の既定にします。よろしいですか?`)) return;
+      if (!confirm(t("dramaturgyEditor.agent.confirmSaveDefault", { role: label }))) return;
       // 空にした項目(null)は送らない(=システム既定で補う)
       const spec = Object.fromEntries(Object.entries(form).filter(([, v]) => v !== null));
       try {
         await apiFetch(`/projects/${this.projectId}/agent-defaults/${roleName}`, { method: "PUT", bodyObj: spec });
-        showToast(`${label}の既定(ユーザー既定)を保存しました`, "ok");
+        showToast(t("dramaturgyEditor.agent.savedDefault", { role: label }), "ok");
       } catch (e) {
         showApiError(e);
       }
     }
 
     async restoreSystemDefault(roleName, label) {
-      if (!confirm(`このプロジェクトの${label}の既定を、システム既定に戻します。作品のエージェントは変わりません。よろしいですか?`)) return;
+      if (!confirm(t("dramaturgyEditor.agent.confirmRestoreSystem", { role: label }))) return;
       try {
         await apiFetch(`/projects/${this.projectId}/agent-defaults/${roleName}/restore`, { method: "POST" });
-        showToast(`${label}の既定をシステム既定に戻しました(作品のエージェントに反映するにはReset to User Default)`, "ok");
+        showToast(t("dramaturgyEditor.agent.restoredSystem", { role: label }), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -1596,12 +1610,12 @@ customElements.define(
       const { list, bar } = masterWithBar(body.querySelector("#de-cast-master"));
       const casts = this.dramaturgy.casts || [];
       if (casts.length === 0) list.innerHTML = `<div class="panel-master-empty">(No Casts)</div>`;
-      const billingLabel = Object.fromEntries(CAST_BILLINGS);
+      const billingLabel = Object.fromEntries(castBillings());
       for (const cast of casts) {
         const actor = this.actorOf(cast);
         const item = document.createElement("div");
         item.className = "panel-master-item" + (cast.id === this.selectedCastId ? " selected" : "");
-        const facts = [cast.billing ? billingLabel[cast.billing] : null, actor && actor.voice_name ? `Voice: ${actor.voice_name}` : "Voice: Not Set"];
+        const facts = [cast.billing ? billingLabel[cast.billing] : null, actor && actor.voice_name ? t("dramaturgyEditor.cast.voiceValue", { voice: actor.voice_name }) : t("dramaturgyEditor.cast.voiceNotSet")];
         item.innerHTML =
           `<div class="item-alias">${escapeHtml(this.characterName(cast.character.ref))}</div>` +
           `<div class="item-name">${escapeHtml(facts.filter(Boolean).join(" · "))}</div>`;
@@ -1615,16 +1629,16 @@ customElements.define(
       const castKeys = new Set(casts.map((c) => c.character.ref));
       const candidates = (this.dramaturgy.characters || []).map((r) => r.ref).filter((key) => !castKeys.has(key));
       bar.innerHTML = candidates.length
-        ? `<select id="dc_add_character" title="配役を足す登場人物">${candidates
+        ? `<select id="dc_add_character" title="${escapeAttr(t("dramaturgyEditor.cast.addCharacterTitle"))}">${candidates
             .map((key) => `<option value="${escapeAttr(key)}">${escapeHtml(this.characterName(key))}</option>`)
-            .join("")}</select><button type="button" class="btn btn-icon" id="dc_add" ${iconOnlyAttrs("Add Cast: 選んだ人物の配役を足します")}>${iconSvg("add")}</button>`
-        : `<div class="field-hint">登場人物はすべて配役済みです</div>`;
+            .join("")}</select><button type="button" class="btn btn-icon" id="dc_add" ${iconOnlyAttrs(t("dramaturgyEditor.cast.add"))}>${iconSvg("add")}</button>`
+        : `<div class="field-hint">${escapeHtml(t("dramaturgyEditor.cast.allCast"))}</div>`;
       // 人物そのもの(名前・特徴・経歴等)はCharacter Editorで直す。配役を選んでいれば、その人物を選んだ状態で開く。
       // AI Editorに埋め込んだとき(Castingの工程)は出さない(人物はAI EditorのCharactersの工程で直す)
       if (!this.embedded) {
         bar.insertAdjacentHTML(
           "beforeend",
-          `<button type="button" class="btn" id="dc_open_character_editor" title="Character Editorを開きます(選んでいる配役の人物を選んだ状態で。この画面は閉じます)">${iconLabel("edit", "Open Editor")}</button>`
+          `<button type="button" class="btn" id="dc_open_character_editor" title="${escapeAttr(t("dramaturgyEditor.cast.openEditorTitle"))}">${iconLabel("edit", escapeHtml(t("dramaturgyEditor.cast.openEditor")))}</button>`
         );
         bar.querySelector("#dc_open_character_editor").addEventListener("click", () => {
           const selected = casts.find((c) => c.id === this.selectedCastId);
@@ -1656,41 +1670,41 @@ customElements.define(
         <div class="panel-form panel-form--wide">
           <div class="panel-readonly-id">ID: ${escapeHtml(cast.id)}</div>
           <div class="panel-form-row">
-            <div class="field"><label for="dc_billing">Billing</label><select id="dc_billing">${options(CAST_BILLINGS, cast.billing)}</select>
-              <div class="field-hint">役の重さ(主役・脇役・端役)</div></div>
-            <div class="field"><label for="dc_voice_gender">Voice Gender</label><select id="dc_voice_gender">${options(CAST_VOICE_GENDERS, cast.voice_gender)}</select>
-              <div class="field-hint">声を当てるときの性別(人物の性別とは別)</div></div>
+            <div class="field"><label for="dc_billing">${escapeHtml(t("dramaturgyEditor.cast.billing"))}</label><select id="dc_billing">${options(castBillings(), cast.billing)}</select>
+              <div class="field-hint">${escapeHtml(t("dramaturgyEditor.cast.billingHint"))}</div></div>
+            <div class="field"><label for="dc_voice_gender">${escapeHtml(t("dramaturgyEditor.cast.voiceGender"))}</label><select id="dc_voice_gender">${options(castVoiceGenders(), cast.voice_gender)}</select>
+              <div class="field-hint">${escapeHtml(t("dramaturgyEditor.cast.voiceGenderHint"))}</div></div>
           </div>
-          ${textField("dc_performance_title", "Performance Title", performance.title || "", "演じ方の短い見出し")}
+          ${textField("dc_performance_title", escapeHtml(t("dramaturgyEditor.cast.performanceTitle")), performance.title || "", escapeHtml(t("dramaturgyEditor.cast.performanceTitleHint")))}
           <div class="field">
-            <label for="dc_performance_description">Performance Description</label>
+            <label for="dc_performance_description">${escapeHtml(t("dramaturgyEditor.cast.performanceDescription"))}</label>
             <textarea id="dc_performance_description" class="prose">${escapeHtml(performance.description || "")}</textarea>
-            <div class="field-hint">演じ方の説明(声の印象・話しぶり・感情の出し方)。声を選ぶ条件になります。</div>
+            <div class="field-hint">${escapeHtml(t("dramaturgyEditor.cast.performanceDescriptionHint"))}</div>
           </div>
           <div class="panel-form-row">
-            ${textField("dc_pace", "Pace", performance.pace || "", "話す速さ")}
+            ${textField("dc_pace", escapeHtml(t("dramaturgyEditor.pace")), performance.pace || "", escapeHtml(t("dramaturgyEditor.cast.paceHint")))}
             <div class="field">
-              <label for="dc_language">Language</label>
-              <select id="dc_language">${this.languageOptions(cast.language || "", { empty: "(Work Language)" })}</select>
-              <div class="field-hint">既定の声の言語(1つ。空なら作品のOutput Language)。ほかの言語の声は下のVoices by Languageで選びます</div>
-              ${this.isKnownLanguage(cast.language) ? "" : `<div class="field-hint field-warning">「${escapeHtml(cast.language)}」は言語のコードではありません。言語を1つ選び直してSaveしてください(それまでは作品の言語として扱います)。</div>`}
+              <label for="dc_language">${escapeHtml(t("dramaturgyEditor.language"))}</label>
+              <select id="dc_language">${this.languageOptions(cast.language || "", { empty: t("dramaturgyEditor.cast.workLanguage") })}</select>
+              <div class="field-hint">${escapeHtml(t("dramaturgyEditor.cast.languageHint"))}</div>
+              ${this.isKnownLanguage(cast.language) ? "" : `<div class="field-hint field-warning">${escapeHtml(t("dramaturgyEditor.cast.unknownLanguage", { language: cast.language }))}</div>`}
             </div>
-            ${textField("dc_accent", "Accent", cast.accent || "", "訛り・話しぶり")}
+            ${textField("dc_accent", escapeHtml(t("dramaturgyEditor.cast.accent")), cast.accent || "", escapeHtml(t("dramaturgyEditor.cast.accentHint")))}
           </div>
-          <div class="panel-section-title">Actor(演者の声)</div>
-          <div id="dc_voice"><p class="field-hint">声の一覧を読み込んでいます…</p></div>
-          <div class="panel-section-title">Voices by Language(言語ごとの声)</div>
-          <div id="dc_language_voices"><p class="field-hint">声の一覧を読み込んでいます…</p></div>
+          <div class="panel-section-title">${escapeHtml(t("dramaturgyEditor.cast.actor"))}</div>
+          <div id="dc_voice"><p class="field-hint">${escapeHtml(t("dramaturgyEditor.cast.loadingVoices"))}</p></div>
+          <div class="panel-section-title">${escapeHtml(t("dramaturgyEditor.cast.voicesByLanguage"))}</div>
+          <div id="dc_language_voices"><p class="field-hint">${escapeHtml(t("dramaturgyEditor.cast.loadingVoices"))}</p></div>
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn btn-primary" id="dc_save">${iconLabel("save", "Save")}</button>
-            <button type="button" class="btn btn-danger" id="dc_delete">${iconLabel("delete", "Delete")}</button>
+            <button type="button" class="btn btn-primary" id="dc_save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
+            <button type="button" class="btn btn-danger" id="dc_delete">${iconLabel("delete", escapeHtml(t("common.button.delete")))}</button>
           </div>
-          <div class="field-hint">Saveで、配役・演者の声・言語ごとの声をまとめて下書きに保存します。</div>
+          <div class="field-hint">${escapeHtml(t("dramaturgyEditor.cast.saveHint"))}</div>
         </div>
       `;
       this.castVoiceForm = { castId: cast.id, voice: null, languages: null };
       detail.querySelector("#dc_save").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveCast(cast))
+        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveCast(cast))
       );
       detail.querySelector("#dc_delete").addEventListener("click", () => this.deleteCast(cast));
       this.renderVoiceSection(detail.querySelector("#dc_voice"), cast);
@@ -1733,23 +1747,22 @@ customElements.define(
           const voices = result.voices || [];
           const unknown = selected && !voices.some((v) => v.voice_id === selected);
           const control = result.error
-            ? `<input type="text" data-lang-voice="${escapeAttr(code)}" value="${escapeAttr(selected)}" placeholder="声の識別子">`
+            ? `<input type="text" data-lang-voice="${escapeAttr(code)}" value="${escapeAttr(selected)}" placeholder="${escapeAttr(t("dramaturgyEditor.cast.voiceIdPlaceholder"))}">`
             : `<select data-lang-voice="${escapeAttr(code)}">
-                <option value="">(Use Default Voice)</option>
-                ${unknown ? `<option value="${escapeAttr(selected)}" selected>${escapeHtml(selected)} (not in list)</option>` : ""}
+                <option value="">${escapeHtml(t("dramaturgyEditor.cast.useDefaultVoice"))}</option>
+                ${unknown ? `<option value="${escapeAttr(selected)}" selected>${escapeHtml(selected)}${escapeHtml(t("common.notInList"))}</option>` : ""}
                 ${voices.map((v) => `<option value="${escapeAttr(v.voice_id)}" ${v.voice_id === selected ? "selected" : ""}>${escapeHtml(voiceLabel(v))}</option>`).join("")}
               </select>`;
           return `<div class="field"><label>${escapeHtml(this.languageLabel(code))}</label>${control}
-            <div class="field-hint">${result.error ? `声の一覧を取得できません: ${escapeHtml(result.error)}` : `${voices.length}件`}</div></div>`;
+            <div class="field-hint">${escapeHtml(result.error ? t("dramaturgyEditor.cast.voicesFailed", { error: result.error }) : t("dramaturgyEditor.cast.voiceCount", { count: voices.length }))}</div></div>`;
         })
         .join("");
       const addable = this.languages.filter((l) => l.code !== defaultLanguage && !languages.includes(l.code));
       box.innerHTML = `
-        <div class="field-hint">Recordingで、その言語を読むときに既定の声(${escapeHtml(this.languageLabel(defaultLanguage) || "未設定")})の代わりに使う声です。
-          既定の声のままだと、ほかの言語をうまく読めないことがあります。</div>
-        ${rows || `<p class="field-hint">作品にほかの言語がありません(ScenesタブのTranslationで訳文を作るか、下で言語を足せます)。</p>`}
+        <div class="field-hint">${escapeHtml(t("dramaturgyEditor.cast.languageVoicesHint", { language: this.languageLabel(defaultLanguage) || t("common.notSet") }))}</div>
+        ${rows || `<p class="field-hint">${escapeHtml(t("dramaturgyEditor.cast.noOtherLanguages"))}</p>`}
         <div class="panel-actions">
-          <select id="dc_add_voice_language"><option value="">(Add Language)</option>${addable
+          <select id="dc_add_voice_language"><option value="">${escapeHtml(t("dramaturgyEditor.cast.addLanguage"))}</option>${addable
             .map((l) => `<option value="${escapeAttr(l.code)}">${escapeHtml(this.languageLabel(l.code))}</option>`)
             .join("")}</select>
         </div>`;
@@ -1796,17 +1809,17 @@ customElements.define(
       const voiceLabel = (v) => `${v.voice_id}(${[v.gender, v.pitch, v.accent].filter(Boolean).join(" · ")})`;
       const known = voices.some((v) => v.voice_id === current);
       const selector = result.error
-        ? `${textField("dc_voice_name", "Voice", current, "声の識別子")}<div class="field-hint">声の一覧を取得できません: ${escapeHtml(result.error)}</div>`
-        : `<div class="field"><label for="dc_voice_name">Voice</label><select id="dc_voice_name">
-            <option value="">(None)</option>
-            ${!known && current ? `<option value="${escapeAttr(current)}" selected>${escapeHtml(current)} (not in list)</option>` : ""}
+        ? `${textField("dc_voice_name", escapeHtml(t("dramaturgyEditor.cast.voice")), current, escapeHtml(t("dramaturgyEditor.cast.voiceIdPlaceholder")))}<div class="field-hint">${escapeHtml(t("dramaturgyEditor.cast.voicesFailed", { error: result.error }))}</div>`
+        : `<div class="field"><label for="dc_voice_name">${escapeHtml(t("dramaturgyEditor.cast.voice"))}</label><select id="dc_voice_name">
+            <option value="">${escapeHtml(t("common.none"))}</option>
+            ${!known && current ? `<option value="${escapeAttr(current)}" selected>${escapeHtml(current)}${escapeHtml(t("common.notInList"))}</option>` : ""}
             ${voices.map((v) => `<option value="${escapeAttr(v.voice_id)}" ${v.voice_id === current ? "selected" : ""}>${escapeHtml(voiceLabel(v))}</option>`).join("")}
           </select>
-          <div class="field-hint">${escapeHtml(result.provider)} · ${escapeHtml(result.model)} の声(言語: ${escapeHtml(language || "すべて")}、${voices.length}件)</div></div>
+          <div class="field-hint">${escapeHtml(t("dramaturgyEditor.cast.voiceListHint", { provider: result.provider, model: result.model, language: language || t("dramaturgyEditor.cast.allLanguages"), count: voices.length }))}</div></div>
           <div class="field-hint" id="dc_voice_description"></div>`;
       box.innerHTML = `
         ${selector}
-        <div class="panel-readonly-id">${actor ? `演者: ${escapeHtml(actor.name)}${actor.tts_provider ? ` · ${escapeHtml(actor.tts_provider)} · ${escapeHtml(actor.tts_model || "")}` : ""}` : "演者はまだいません(声を選んでSaveすると作ります)"}</div>
+        <div class="panel-readonly-id">${actor ? `${escapeHtml(t("dramaturgyEditor.cast.actorName", { name: actor.name }))}${actor.tts_provider ? ` · ${escapeHtml(actor.tts_provider)} · ${escapeHtml(actor.tts_model || "")}` : ""}` : escapeHtml(t("dramaturgyEditor.cast.noActor"))}</div>
       `;
       if (this.castVoiceForm && this.castVoiceForm.castId === cast.id) this.castVoiceForm.voice = { box, result };
       const input = box.querySelector("#dc_voice_name");
@@ -1826,7 +1839,7 @@ customElements.define(
         const added = (this.dramaturgy.casts || []).find((c) => c.character.ref === characterKey);
         this.selectedCastId = added ? added.id : null;
         this.renderBody();
-        showToast(`${this.characterName(characterKey)}の配役を追加しました(Save Versionで確定)`, "ok");
+        showToast(t("dramaturgyEditor.cast.added", { name: this.characterName(characterKey) }), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -1873,7 +1886,7 @@ customElements.define(
         if (Object.keys(fields).length) patch.agents = { actors: [{ id: actor.id, ...fields }] };
       } else if (fields.voice_name || (fields.voices && fields.voices.length)) {
         if (!fields.voice_name) delete fields.voice_name;
-        patch.agents = { actors: [{ name: `${this.characterName(cast.character.ref)}役の演者`, cast: { ref: cast.key }, ...fields }] };
+        patch.agents = { actors: [{ name: t("dramaturgyEditor.cast.actorDefaultName", { name: this.characterName(cast.character.ref) }), cast: { ref: cast.key }, ...fields }] };
       }
       try {
         await this.editDramaturgy(patch);
@@ -1882,7 +1895,7 @@ customElements.define(
         const rest = (this.addedVoiceLanguages[cast.id] || []).filter((code) => !saved.has(code));
         if (rest.length) this.addedVoiceLanguages[cast.id] = rest;
         else delete this.addedVoiceLanguages[cast.id];
-        showToast("下書きに保存しました(Save Versionで確定)", "ok");
+        showToast(t("draft.savedToDraft"), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -1891,7 +1904,7 @@ customElements.define(
     // 配役と、その演者を消す(台詞が配役を使っていれば、参照切れとして断られる)
     async deleteCast(cast) {
       const name = this.characterName(cast.character.ref);
-      if (!confirm(`${name}の配役と演者を削除します。よろしいですか?(台詞がこの配役を使っていると削除できません)`)) return;
+      if (!confirm(t("dramaturgyEditor.cast.confirmDelete", { name }))) return;
       const actor = this.actorOf(cast);
       try {
         await this.editDramaturgy({
@@ -1900,7 +1913,7 @@ customElements.define(
         });
         this.selectedCastId = null;
         this.renderBody();
-        showToast(`${name}の配役を削除しました(Save Versionで確定)`, "ok");
+        showToast(t("dramaturgyEditor.cast.deleted", { name }), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -1941,17 +1954,17 @@ customElements.define(
     renderLocationsTab(body) {
       const acts = this.acts();
       const actOptions = acts
-        .map((a) => `<option value="${escapeAttr(a.id)}">Act ${(a.order ?? 0) + 1}${a.title ? ` ${escapeHtml(a.title)}` : ""}</option>`)
+        .map((a) => `<option value="${escapeAttr(a.id)}">${escapeHtml(sceneActLabel(a))}</option>`)
         .join("");
       body.innerHTML = `
         <div class="panel-form-row">
           <div class="field">
-            <label>Import Map</label>
+            <label>${escapeHtml(t("dramaturgyEditor.location.importMap"))}</label>
             <div class="panel-form-row">
               <input type="file" id="dl_map_file" accept=".kml,.kmz,.gpkg,.xml" hidden>
-              <button type="button" class="btn" id="dl_import">${iconLabel("import", "Import KML / GeoPackage...")}</button>
+              <button type="button" class="btn" id="dl_import">${iconLabel("import", escapeHtml(t("dramaturgyEditor.location.importButton")))}</button>
             </div>
-            <div class="field-hint">LocationとSiteFlowのフォルダ(層)を取り込み、この作品の場所・移動をファイルの内容で置き換えます。それ以外のフォルダ(層)は補助情報として、この作品のDatasetに保存します。</div>
+            <div class="field-hint">${escapeHtml(t("dramaturgyEditor.location.importHint"))}</div>
           </div>
         </div>
         <div class="panel-master-detail panel-master-detail--fill">
@@ -1964,22 +1977,31 @@ customElements.define(
       fileInput.addEventListener("change", () => {
         const file = fileInput.files[0];
         fileInput.value = "";
-        if (file) this.withButtonBusy(body.querySelector("#dl_import"), "Importing...", () => this.importMap(file));
+        if (file) this.withButtonBusy(body.querySelector("#dl_import"), t("dramaturgyEditor.importing"), () => this.importMap(file));
       });
-      // 一覧はその中だけでスクロールし、下にMake Scenes(幕を選ぶ)の行を固定で置く(Scenesタブ・地図の画面と同じ方式)
+      // 一覧はその中だけでスクロールし、下にMake Scenes(幕を選ぶ)と、選んだ場所の削除の行を固定で置く(Scenesタブ・地図の画面と同じ方式)
       const { list, bar } = masterWithBar(body.querySelector("#de-location-master"));
-      bar.innerHTML = acts.length
-        ? `<select id="dl_act" title="シーンを足す幕">${actOptions}</select>
-          <button type="button" class="btn" id="dl_generate"
-            title="シーンの無い場所から、選んだ幕にシーンを1つずつ作ります(題=場所の名前、場所=その場所。生成AIは使いません)。並びは移動(SiteFlow)を辿った順です">${iconLabel("add", "Make Scenes")}</button>`
-        : `<div class="field-hint">シーンを足すには、先にActsタブで幕を追加してください。</div>`;
-      if (acts.length) {
-        bar.querySelector("#dl_generate").addEventListener("click", (ev) =>
-          this.withButtonBusy(ev.currentTarget, "Generating...", () => this.generateScenes(bar.querySelector("#dl_act").value))
-        );
-      }
       const locations = this.dramaturgyLocations();
       const used = this.usedLocationKeys();
+      const selectedLocation = locations.find((l) => l.id === this.selectedLocationId) || null;
+      bar.innerHTML =
+        (acts.length
+          ? `<select id="dl_act" title="${escapeAttr(t("location.bulkActTitle"))}">${actOptions}</select>
+          <button type="button" class="btn" id="dl_generate"
+            title="${escapeAttr(t("dramaturgyEditor.location.makeScenesTitle"))}">${iconLabel("add", escapeHtml(t("location.makeScenes")))}</button>`
+          : `<div class="field-hint">${escapeHtml(t("dramaturgyEditor.location.needActs"))}</div>`) +
+        `<button type="button" class="btn btn-icon" id="dl_delete" ${selectedLocation ? "" : "disabled"}
+          ${iconOnlyAttrs(t("dramaturgyEditor.location.deleteTitle"))}>${iconSvg("delete")}</button>`;
+      if (acts.length) {
+        bar.querySelector("#dl_generate").addEventListener("click", (ev) =>
+          this.withButtonBusy(ev.currentTarget, t("dramaturgyEditor.generating"), () => this.generateScenes(bar.querySelector("#dl_act").value))
+        );
+      }
+      if (selectedLocation) {
+        bar.querySelector("#dl_delete").addEventListener("click", (ev) =>
+          this.withButtonBusy(ev.currentTarget, t("location.deleting"), () => this.deleteLocation(selectedLocation))
+        );
+      }
       if (locations.length === 0) {
         list.innerHTML = `<div class="panel-master-empty">(No Locations)</div>`;
       }
@@ -1988,7 +2010,7 @@ customElements.define(
         item.className = "panel-master-item" + (location.id === this.selectedLocationId ? " selected" : "");
         item.innerHTML =
           `<div class="item-alias">${escapeHtml(location.name)}</div>` +
-          `<div class="item-name">${escapeHtml(wktKind(location.geometry) || "形なし")}${used.has(location.key) ? " · シーンあり" : ""}</div>`;
+          `<div class="item-name">${escapeHtml(wktKind(location.geometry) || t("location.noShape"))}${used.has(location.key) ? ` · ${escapeHtml(t("dramaturgyEditor.location.hasScenes"))}` : ""}</div>`;
         item.addEventListener("click", () => {
           this.selectedLocationId = location.id;
           this.renderBody();
@@ -2002,10 +2024,10 @@ customElements.define(
       const location = this.dramaturgyLocations().find((l) => l.id === this.selectedLocationId);
       if (!location) {
         const count = this.dramaturgySiteFlows().length;
-        detail.innerHTML = `<p class="placeholder">左の一覧から場所を選択してください。${
+        detail.innerHTML = `<p class="placeholder">${escapeHtml(t("dramaturgyEditor.location.choose"))}${t("common.sentenceSeparator")}${
           this.dramaturgyLocations().length === 0
-            ? "この作品はまだ場所を使っていません(Import KML / GeoPackage...で地図を取り込みます)。"
-            : `この作品の移動(SiteFlow)は${count}件です。`
+            ? escapeHtml(t("dramaturgyEditor.location.none"))
+            : escapeHtml(t("dramaturgyEditor.location.flowCount", { count }))
         }</p>`;
         return;
       }
@@ -2019,7 +2041,7 @@ customElements.define(
           <tr data-id="${escapeAttr(f.id)}">
             <td>${escapeHtml(f.name || "")}</td>
             <td>${escapeHtml(names.get(f.origin.ref) || f.origin.ref)} → ${escapeHtml(names.get(f.destination.ref) || f.destination.ref)}</td>
-            <td><select class="dl-flow-direction">${SITE_FLOW_DIRECTIONS.map(
+            <td><select class="dl-flow-direction">${siteFlowDirections().map(
               ([value, label]) => `<option value="${value}" ${(f.direction || "") === value ? "selected" : ""}>${escapeHtml(label)}</option>`
             ).join("")}</select></td>
           </tr>`
@@ -2029,47 +2051,47 @@ customElements.define(
         <div class="panel-section-title">${escapeHtml(location.name)}</div>
         <div class="panel-form panel-form--wide">
           <div class="panel-readonly-id">ID: ${escapeHtml(location.id)}</div>
-          <div class="field-hint">場所はプロジェクト全体で共有されます(ここでの変更は、この場所を使う他の作品にも及びます)。</div>
-          ${textField("dl_name", "Name", location.name || "")}
-          ${textField("dl_address", "Address", location.address || "")}
+          <div class="field-hint">${escapeHtml(t("location.sharedHint"))}</div>
+          ${textField("dl_name", escapeHtml(t("character.field.name")), location.name || "")}
+          ${textField("dl_address", escapeHtml(t("location.field.address")), location.address || "")}
           <div class="field">
-            <label for="dl_instruction">Instruction</label>
+            <label for="dl_instruction">${escapeHtml(t("location.field.instruction"))}</label>
             <textarea id="dl_instruction" class="prose">${escapeHtml(location.instruction || "")}</textarea>
-            <div class="field-hint">この場所で案内すること</div>
+            <div class="field-hint">${escapeHtml(t("location.field.instructionHint"))}</div>
           </div>
           <div class="field">
-            <label for="dl_description">Description</label>
+            <label for="dl_description">${escapeHtml(t("character.field.description"))}</label>
             <textarea id="dl_description" class="prose">${escapeHtml(location.description || "")}</textarea>
-            <div class="field-hint">この場所の事実</div>
+            <div class="field-hint">${escapeHtml(t("location.field.descriptionHint"))}</div>
           </div>
           <div class="field">
-            <label>Geometry</label>
+            <label>${escapeHtml(t("dramaturgyEditor.location.geometry"))}</label>
             <textarea readonly class="textarea-capped">${escapeHtml(location.geometry || "")}</textarea>
-            <div class="field-hint">形(WKT。WGS84、経度・緯度の順)。形はEdit > Location Editorで直すか、QGIS・Google マイマップ等で直してImport KML / GeoPackage...で取り込み直します。</div>
+            <div class="field-hint">${escapeHtml(t("dramaturgyEditor.location.geometryHint"))}</div>
           </div>
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn btn-primary" id="dl_save">${iconLabel("save", "Save")}</button>
+            <button type="button" class="btn btn-primary" id="dl_save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
           </div>
         </div>
-        <div class="panel-section-title">Site Flows</div>
+        <div class="panel-section-title">${escapeHtml(t("location.siteFlows"))}</div>
         <div class="panel-form panel-form--wide">
           ${
             flows.length
               ? `<div class="data-table-wrap"><table class="data-table">
-                  <thead><tr><th>Name</th><th>Origin → Destination</th><th>Flow</th></tr></thead>
+                  <thead><tr><th>${escapeHtml(t("location.field.name"))}</th><th>${escapeHtml(t("location.originDestination"))}</th><th>${escapeHtml(t("location.flow"))}</th></tr></thead>
                   <tbody>${flowRows}</tbody>
                 </table></div>
-                <div class="panel-actions panel-actions--sticky"><button type="button" class="btn" id="dl_save_flows">${iconLabel("save", "Save Site Flows")}</button></div>`
-              : `<p class="field-hint">(この場所に出入りする移動はありません)</p>`
+                <div class="panel-actions panel-actions--sticky"><button type="button" class="btn" id="dl_save_flows">${iconLabel("save", escapeHtml(t("dramaturgyEditor.location.saveFlows")))}</button></div>`
+              : `<p class="field-hint">${escapeHtml(t("dramaturgyEditor.location.noFlows"))}</p>`
           }
         </div>
       `;
       detail.querySelector("#dl_save").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveLocation(location))
+        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveLocation(location))
       );
       const saveFlows = detail.querySelector("#dl_save_flows");
       if (saveFlows) {
-        saveFlows.addEventListener("click", (ev) => this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveFlowDirections()));
+        saveFlows.addEventListener("click", (ev) => this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveFlowDirections()));
       }
     }
 
@@ -2093,7 +2115,7 @@ customElements.define(
       const name = detail.querySelector("#dl_name").value.trim();
       fieldError(detail, "dl_name", "");
       if (!name) {
-        fieldError(detail, "dl_name", "入力してください");
+        fieldError(detail, "dl_name", t("common.validation.required"));
         return;
       }
       const value = (id) => detail.querySelector(`#${id}`).value.trim() || null;
@@ -2110,7 +2132,7 @@ customElements.define(
           ],
         });
         await this.reloadContent();
-        showToast("下書きに保存しました(Save Versionで確定)", "ok");
+        showToast(t("draft.savedToDraft"), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -2125,7 +2147,64 @@ customElements.define(
       try {
         await this.draft.edit({ site_flows: siteFlows });
         await this.reloadContent();
-        showToast("下書きに保存しました(Save Versionで確定)", "ok");
+        showToast(t("draft.savedToDraft"), "ok");
+      } catch (e) {
+        showApiError(e);
+      }
+    }
+
+    // 場所を作品から外す。シーンが使っている場所は外さない(先にシーンを削除する)。その場所に出入りする移動の参照も外す。
+    // 外した後にどこからも参照されない場所(他の作品の場所・シーン・状況・移動の参照が無い)は、プロジェクトからも消す
+    // (その場所に出入りする移動も、どこからも参照されなければ一緒に消す)。1回の部分YAMLで下書きに入れる
+    async deleteLocation(location) {
+      if (this.usedLocationKeys().has(location.key)) {
+        showToast(t("dramaturgyEditor.location.deleteHasScenes", { name: location.name }), "warn");
+        return;
+      }
+      const key = location.key;
+      const touching = (f) => f.origin && f.destination && (f.origin.ref === key || f.destination.ref === key);
+      const touchingFlows = (this.content.site_flows || []).filter(touching);
+      const flowKeys = new Set(touchingFlows.map((f) => f.key));
+      const locationRefs = (this.dramaturgy.locations || []).filter((r) => r.ref !== key);
+      const flowRefs = (this.dramaturgy.site_flows || []).filter((r) => !flowKeys.has(r.ref));
+      // 外した後の中身で、場所・移動への参照が残るかを見る(この場所に出入りする移動の端点は、移動が残るときだけ数える)
+      const after = {
+        ...this.content,
+        dramaturgies: (this.content.dramaturgies || []).map((d) =>
+          d.id === this.dramaturgyId ? { ...d, locations: locationRefs, site_flows: flowRefs } : d
+        ),
+      };
+      const flowsReferenced = [...flowKeys].some((k) => countModelRefs(after, k) > 0);
+      const removeFromProject =
+        !flowsReferenced && countModelRefs({ ...after, site_flows: (after.site_flows || []).filter((f) => !touching(f)) }, key) === 0;
+      if (
+        !confirm(
+          t(removeFromProject ? "dramaturgyEditor.location.confirmDeleteProject" : "dramaturgyEditor.location.confirmDelete", {
+            name: location.name,
+          }) +
+            (flowRefs.length < (this.dramaturgy.site_flows || []).length
+              ? t("common.sentenceSeparator") +
+                t("dramaturgyEditor.location.deleteFlows", { count: (this.dramaturgy.site_flows || []).length - flowRefs.length })
+              : "") +
+            t("common.sentenceSeparator") +
+            t("aiBuild.batch.continue")
+        )
+      ) {
+        return;
+      }
+      const patch = { dramaturgies: [{ id: this.dramaturgyId, locations: locationRefs, site_flows: flowRefs }] };
+      if (removeFromProject) {
+        patch.locations = [{ id: location.id, delete: true }];
+        if (touchingFlows.length) patch.site_flows = touchingFlows.map((f) => ({ id: f.id, delete: true }));
+      }
+      try {
+        await this.draft.edit(patch);
+        this.selectedLocationId = null;
+        await this.reloadContent();
+        showToast(
+          t(removeFromProject ? "dramaturgyEditor.location.deletedProject" : "dramaturgyEditor.location.deleted", { name: location.name }),
+          "ok"
+        );
       } catch (e) {
         showApiError(e);
       }
@@ -2138,16 +2217,17 @@ customElements.define(
       const used = this.usedLocationKeys();
       const targets = this.siteFlowOrder().filter((l) => !used.has(l.key));
       if (targets.length === 0) {
-        showToast("シーンの無い場所はありません", "info");
+        showToast(t("location.noUnusedLocations"), "info");
         return;
       }
       const skipped = this.dramaturgyLocations().length - targets.length;
-      const actLabel = `Act ${(act.order ?? 0) + 1}`;
+      const actLabel = t("common.act", { act: (act.order ?? 0) + 1 });
       if (
         !confirm(
-          `${actLabel}に、場所${targets.length}件からシーンを作ります(移動を辿った順)。` +
-            (skipped ? `シーンのある場所${skipped}件は飛ばします。` : "") +
-            "よろしいですか?"
+          t("dramaturgyEditor.location.confirmMakeScenes", { act: actLabel, count: targets.length }) +
+            (skipped ? t("common.sentenceSeparator") + t("dramaturgyEditor.location.skipUsed", { count: skipped }) : "") +
+            t("common.sentenceSeparator") +
+            t("aiBuild.batch.continue")
         )
       ) {
         return;
@@ -2163,7 +2243,7 @@ customElements.define(
             },
           ],
         });
-        showToast(`${actLabel}にシーンを${targets.length}件作りました(Save Versionで確定)`, "ok");
+        showToast(`${t("location.scenesMade", { act: actLabel, count: targets.length })} ${t("location.confirmHint")}`, "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -2175,9 +2255,9 @@ customElements.define(
 
     renderScenesTab(body) {
       body.innerHTML = `
-        <div class="script-csv-bar"><button type="button" class="btn btn-primary" id="ds_save_all">${iconLabel("save", "Save All")}</button>${ScriptCsv.buttonsHtml(!this.sceneEntries().length)}
+        <div class="script-csv-bar"><button type="button" class="btn btn-primary" id="ds_save_all">${iconLabel("save", escapeHtml(t("aiBuild.saveAll")))}</button>${ScriptCsv.buttonsHtml(!this.sceneEntries().length)}
           ${ScriptCsv.buttonsHtml(!this.sceneEntries().length, "direction")}${ScriptCsv.pdfButtonHtml(!this.sceneEntries().length)}
-          <span class="field-hint">すべてのシーンの題・あらすじと台詞(CSV)、演出(Direction CSV)を、まとめて直せます。台本はPDFでも保存できます。</span></div>
+          <span class="field-hint">${escapeHtml(t("dramaturgyEditor.scene.csvHint"))}</span></div>
         <div class="panel-master-detail panel-master-detail--fill">
           <div class="panel-master" id="de-scene-master"></div>
           <div class="panel-detail" id="de-scene-detail"></div>
@@ -2197,10 +2277,10 @@ customElements.define(
       const showSaveAll = () => {
         const count = SceneEdits.count(this.dramaturgyId);
         saveAll.disabled = !count;
-        setButtonLabel(saveAll, count ? `Save All (${count})` : "Save All");
+        setButtonLabel(saveAll, count ? `${t("aiBuild.saveAll")} (${count})` : t("aiBuild.saveAll"));
       };
-      saveAll.title = "Saveしていない台詞・原稿の入力を、すべてのシーンまとめて下書きに保存します";
-      saveAll.addEventListener("click", () => this.withButtonBusy(saveAll, "Saving...", () => this.saveSceneEdits()));
+      saveAll.title = t("aiBuild.saveAllTitle");
+      saveAll.addEventListener("click", () => this.withButtonBusy(saveAll, t("common.saving"), () => this.saveSceneEdits()));
       body.firstElementChild.nextElementSibling.addEventListener("input", showSaveAll); // 台詞の入力(覚えた後に届く)
       body.firstElementChild.nextElementSibling.addEventListener("click", showSaveAll); // 行の削除・Revert
       showSaveAll();
@@ -2216,11 +2296,11 @@ customElements.define(
         const noSynopsis = !(scene.synopsis || "").trim();
         item.className =
           "panel-master-item" + (noSynopsis ? " item-incomplete" : "") + (scene.id === this.selectedSceneId ? " selected" : "");
-        if (noSynopsis) item.title = "Synopsis(あらすじ)がまだありません";
+        if (noSynopsis) item.title = t("location.noSynopsis");
         const place = scene.location ? names.get(scene.location.ref) : null;
         item.innerHTML =
-          `<div class="item-alias">${escapeHtml(scene.title || "(Untitled)")}</div>` +
-          `<div class="item-name">Act ${(act.order ?? 0) + 1} · Scene ${(scene.order ?? 0) + 1}${place ? ` · ${escapeHtml(place)}` : ""}</div>`;
+          `<div class="item-alias">${escapeHtml(scene.title || t("common.untitled"))}</div>` +
+          `<div class="item-name">${escapeHtml(t("common.actScene", { act: (act.order ?? 0) + 1, scene: (scene.order ?? 0) + 1 }))}${place ? ` · ${escapeHtml(place)}` : ""}</div>`;
         item.addEventListener("click", () => {
           this.selectedSceneId = scene.id;
           this.sceneAdding = false;
@@ -2232,11 +2312,11 @@ customElements.define(
       const selected = entries.find(({ scene }) => scene.id === this.selectedSceneId);
       const bar = master.querySelector("#de-scene-bar");
       bar.innerHTML = `
-        <button type="button" class="btn btn-icon" id="ds_add" ${iconOnlyAttrs("Add Scene: 幕と位置を選んで、シーンを挿入します")}>${iconSvg("add")}</button>
+        <button type="button" class="btn btn-icon" id="ds_add" ${iconOnlyAttrs(t("dramaturgyEditor.scene.addTitle"))}>${iconSvg("add")}</button>
         ${sceneMoveButtonsHtml("ds", selected ? selected.act : null, selected ? selected.scene : null)}`;
       bar.querySelector("#ds_add").addEventListener("click", () => {
         if (this.acts().length === 0) {
-          showToast("先にActsタブで幕を追加してください", "warn");
+          showToast(t("dramaturgyEditor.scene.needActs"), "warn");
           return;
         }
         this.sceneAdding = true;
@@ -2267,14 +2347,14 @@ customElements.define(
       }
       const { act, scene } = entry;
       const subTabs = [
-        ["plot", "Plot"],
-        ["script", "Script"],
-        ["direction", "Direction"],
-        ["translation", "Translation"],
+        ["plot", t("dramaturgyEditor.sceneTab.general")],
+        ["script", t("dramaturgyEditor.sceneTab.script")],
+        ["direction", t("dramaturgyEditor.sceneTab.direction")],
+        ["translation", t("dramaturgyEditor.sceneTab.translation")],
       ];
       detail.innerHTML = `
         <div class="ds-head">
-          <div class="panel-section-title">Act ${(act.order ?? 0) + 1} · Scene ${(scene.order ?? 0) + 1}${scene.title ? ` ${escapeHtml(scene.title)}` : ""}</div>
+          <div class="panel-section-title">${escapeHtml(t("common.actScene", { act: (act.order ?? 0) + 1, scene: (scene.order ?? 0) + 1 }))}${scene.title ? ` ${escapeHtml(scene.title)}` : ""}</div>
           <div class="ds-subtabs">${subTabs
             .map(([key, label]) => `<button type="button" class="panel-tab${this.sceneDetailTab === key ? " active" : ""}" data-scene-tab="${key}">${label}</button>`)
             .join("")}</div>
@@ -2299,35 +2379,35 @@ customElements.define(
       const current = scene.location ? scene.location.ref : "";
       const locations = this.dramaturgyLocations();
       // 作品で使っていない場所を参照しているシーンも、その場所を選択肢に残す
-      const options = [{ key: "", name: "(None)" }, ...locations];
+      const options = [{ key: "", name: t("common.none") }, ...locations];
       if (current && !locations.some((l) => l.key === current)) {
         const other = (this.content.locations || []).find((l) => l.key === current);
-        options.push({ key: current, name: `${other ? other.name : current}(作品で使っていない場所)` });
+        options.push({ key: current, name: `${other ? other.name : current} ${t("location.notUsedInWork")}` });
       }
       detail.innerHTML = `
         <div class="panel-form">
           <div class="panel-readonly-id">ID: ${escapeHtml(scene.id)}</div>
-          ${textField("ds_title", "Title", scene.title || "")}
+          ${textField("ds_title", escapeHtml(t("common.field.title")), scene.title || "")}
           <div class="field">
-            <label for="ds_synopsis">Synopsis</label>
+            <label for="ds_synopsis">${escapeHtml(t("common.field.synopsis"))}</label>
             <textarea id="ds_synopsis">${escapeHtml(scene.synopsis || "")}</textarea>
-            <div class="field-hint">このシーンのあらすじ(プロット)。</div>
+            <div class="field-hint">${escapeHtml(t("location.sceneSynopsisHint"))}</div>
           </div>
           <div class="field">
-            <label for="ds_location">Location</label>
+            <label for="ds_location">${escapeHtml(t("location.location"))}</label>
             <select id="ds_location">${options
               .map((o) => `<option value="${escapeAttr(o.key)}" ${o.key === current ? "selected" : ""}>${escapeHtml(o.name)}</option>`)
               .join("")}</select>
           </div>
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn btn-primary" id="ds_save">${iconLabel("save", "Save")}</button>
-            <button type="button" class="btn btn-danger" id="ds_delete">${iconLabel("delete", "Delete")}</button>
+            <button type="button" class="btn btn-primary" id="ds_save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
+            <button type="button" class="btn btn-danger" id="ds_delete">${iconLabel("delete", escapeHtml(t("common.button.delete")))}</button>
           </div>
         </div>
         ${sceneOrderSectionHtml("ds")}
       `;
       detail.querySelector("#ds_save").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveScene(act, scene))
+        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveScene(act, scene))
       );
       detail.querySelector("#ds_delete").addEventListener("click", () => this.deleteScene(act, scene));
       wireSceneOrderSection(detail, "ds", this.acts(), act, scene, (actId, index) => this.moveScene(scene.id, actId, index));
@@ -2337,13 +2417,13 @@ customElements.define(
     async moveScene(sceneId, actId, index) {
       const plan = sceneMovePatch(this.acts(), sceneId, actId, index);
       if (!plan) {
-        showToast("位置は変わりません", "info");
+        showToast(t("location.positionUnchanged"), "info");
         return;
       }
       const target = this.acts().find((a) => a.id === actId);
       try {
         await this.editDramaturgy({ acts: plan.acts });
-        showToast(`${this.actLabel(target)}のScene ${plan.order + 1}へ動かしました(Save Versionで確定)`, "ok");
+        showToast(`${t("location.moved", { act: this.actLabel(target), scene: plan.order + 1 })} ${t("location.confirmHint")}`, "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -2369,7 +2449,7 @@ customElements.define(
             },
           ],
         });
-        showToast("下書きに保存しました(Save Versionで確定)", "ok");
+        showToast(t("draft.savedToDraft"), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -2399,38 +2479,38 @@ customElements.define(
     renderSceneAddForm(detail) {
       const locations = this.dramaturgyLocations();
       detail.innerHTML = `
-        <div class="panel-section-title">Add Scene</div>
+        <div class="panel-section-title">${escapeHtml(t("dramaturgyEditor.scene.add"))}</div>
         <div class="panel-form">
           <div class="field">
-            <label for="dsa_act">Act</label>
+            <label for="dsa_act">${escapeHtml(t("scene.act"))}</label>
             <select id="dsa_act"></select>
           </div>
           <div class="field">
-            <label for="dsa_position">Position</label>
+            <label for="dsa_position">${escapeHtml(t("scene.position"))}</label>
             <select id="dsa_position"></select>
-            <div class="field-hint">選んだ位置にシーンを挿入し、後ろのシーンの番号を1つずつずらします(台詞・演出はそれぞれのシーンに付いたまま動きます)。</div>
+            <div class="field-hint">${escapeHtml(t("scene.insertAtHint"))}</div>
           </div>
-          ${textField("dsa_title", "Title", "")}
+          ${textField("dsa_title", escapeHtml(t("common.field.title")), "")}
           <div class="field">
-            <label for="dsa_synopsis">Synopsis</label>
+            <label for="dsa_synopsis">${escapeHtml(t("common.field.synopsis"))}</label>
             <textarea id="dsa_synopsis"></textarea>
           </div>
           <div class="field">
-            <label for="dsa_location">Location</label>
+            <label for="dsa_location">${escapeHtml(t("location.location"))}</label>
             <select id="dsa_location"><option value="">(None)</option>${locations
               .map((l) => `<option value="${escapeAttr(l.key)}">${escapeHtml(l.name)}</option>`)
               .join("")}</select>
           </div>
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn btn-primary" id="dsa_add">${iconLabel("add", "Add Scene")}</button>
-            <button type="button" class="btn" id="dsa_cancel">Cancel</button>
+            <button type="button" class="btn btn-primary" id="dsa_add">${iconLabel("add", escapeHtml(t("dramaturgyEditor.scene.add")))}</button>
+            <button type="button" class="btn" id="dsa_cancel">${escapeHtml(t("common.button.cancel"))}</button>
           </div>
         </div>
       `;
       const { act, index } = this.defaultSceneInsertPosition();
       const position = this.wireSceneInsertFields(detail, "dsa", act, index);
       detail.querySelector("#dsa_add").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Adding...", async () => {
+        this.withButtonBusy(ev.currentTarget, t("location.adding"), async () => {
           const value = (id) => detail.querySelector(`#${id}`).value.trim() || null;
           const location = detail.querySelector("#dsa_location").value;
           const { act: target, index: at } = position();
@@ -2467,9 +2547,10 @@ customElements.define(
       const added = updated ? (updated.scenes || []).find((s) => (s.order ?? 0) === order) : null;
       const shifted = orderedScenes(updated).length - 1 - order;
       showToast(
-        `${this.actLabel(act)}のScene ${order + 1}にシーンを挿入しました` +
-          (shifted > 0 ? `(後ろの${shifted}シーンの番号を1つずつずらしました)` : "") +
-          "。Save Versionで確定してください",
+        t("location.inserted", { act: this.actLabel(act), scene: order + 1 }) +
+          (shifted > 0 ? t("common.sentenceSeparator") + t("location.shifted", { count: shifted }) : "") +
+          t("common.sentenceSeparator") +
+          t("mapImport.confirmHint"),
         "ok"
       );
       return added || null;
@@ -2477,13 +2558,13 @@ customElements.define(
 
     // シーンを消し、同じ幕の残りのシーンのorderを0から詰め直す(1回の直接編集で)。
     async deleteScene(act, scene) {
-      const label = `Act ${(act.order ?? 0) + 1} · Scene ${(scene.order ?? 0) + 1}${scene.title ? `「${scene.title}」` : ""}`;
-      if (!confirm(`${label}を削除します。台詞・原稿も削除されます。よろしいですか?`)) return;
+      const label = `${t("common.actScene", { act: (act.order ?? 0) + 1, scene: (scene.order ?? 0) + 1 })}${scene.title ? ` ${scene.title}` : ""}`;
+      if (!confirm(t("location.confirmDeleteScene", { scene: label }))) return;
       try {
         await this.editDramaturgy({ acts: [sceneDeletePatch(act, scene.id)] });
         this.selectedSceneId = null;
         this.renderBody();
-        showToast(`${label}を削除しました(Save Versionで確定)`, "ok");
+        showToast(`${t("location.sceneDeleted", { scene: label })} ${t("location.confirmHint")}`, "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -2509,15 +2590,15 @@ customElements.define(
         const item = document.createElement("div");
         item.className = "panel-master-item" + (act.id === this.selectedActId ? " selected" : "");
         item.innerHTML =
-          `<div class="item-alias">Act ${(act.order ?? 0) + 1}</div>` +
-          `<div class="item-name">${escapeHtml(act.title || "(Untitled)")} · ${(act.scenes || []).length} Scenes</div>`;
+          `<div class="item-alias">${escapeHtml(t("common.act", { act: (act.order ?? 0) + 1 }))}</div>` +
+          `<div class="item-name">${escapeHtml(act.title || t("common.untitled"))} · ${escapeHtml(t("dramaturgyEditor.act.sceneCount", { count: (act.scenes || []).length }))}</div>`;
         item.addEventListener("click", () => {
           this.selectedActId = act.id;
           this.renderBody();
         });
         list.appendChild(item);
       }
-      bar.innerHTML = `<button type="button" class="btn btn-icon" id="da_add" ${iconOnlyAttrs("Add Act: 幕を足します")}>${iconSvg("add")}</button>`;
+      bar.innerHTML = `<button type="button" class="btn btn-icon" id="da_add" ${iconOnlyAttrs(t("dramaturgyEditor.act.add"))}>${iconSvg("add")}</button>`;
       bar.querySelector("#da_add").addEventListener("click", () => this.addAct());
       this.renderActDetail(body.querySelector("#de-act-detail"));
     }
@@ -2529,23 +2610,23 @@ customElements.define(
         return;
       }
       detail.innerHTML = `
-        <div class="panel-section-title">Act ${(act.order ?? 0) + 1}</div>
+        <div class="panel-section-title">${escapeHtml(t("common.act", { act: (act.order ?? 0) + 1 }))}</div>
         <div class="panel-form">
-          <div class="panel-readonly-id">ID: ${escapeHtml(act.id)} · シーン ${(act.scenes || []).length}</div>
-          ${textField("da_title", "Title", act.title || "")}
+          <div class="panel-readonly-id">ID: ${escapeHtml(act.id)} · ${escapeHtml(t("dramaturgyEditor.act.sceneCount", { count: (act.scenes || []).length }))}</div>
+          ${textField("da_title", escapeHtml(t("common.field.title")), act.title || "")}
           <div class="field">
-            <label for="da_synopsis">Synopsis</label>
+            <label for="da_synopsis">${escapeHtml(t("common.field.synopsis"))}</label>
             <textarea id="da_synopsis">${escapeHtml(act.synopsis || "")}</textarea>
-            <div class="field-hint">この幕のあらすじ(メタストーリー)。</div>
+            <div class="field-hint">${escapeHtml(t("dramaturgyEditor.act.synopsisHint"))}</div>
           </div>
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn btn-primary" id="da_save">${iconLabel("save", "Save")}</button>
-            <button type="button" class="btn btn-danger" id="da_delete">${iconLabel("delete", "Delete")}</button>
+            <button type="button" class="btn btn-primary" id="da_save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
+            <button type="button" class="btn btn-danger" id="da_delete">${iconLabel("delete", escapeHtml(t("common.button.delete")))}</button>
           </div>
         </div>
       `;
       detail.querySelector("#da_save").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, "Saving...", () => this.saveAct(act))
+        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveAct(act))
       );
       detail.querySelector("#da_delete").addEventListener("click", () => this.deleteAct(act));
     }
@@ -2558,7 +2639,7 @@ customElements.define(
         const added = this.acts().find((a) => (a.order ?? 0) === order);
         this.selectedActId = added ? added.id : null;
         this.renderBody();
-        showToast(`Act ${order + 1}を追加しました(Save Versionで確定)`, "ok");
+        showToast(t("dramaturgyEditor.act.added", { act: t("common.act", { act: order + 1 }) }), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -2569,7 +2650,7 @@ customElements.define(
       const value = (id) => detail.querySelector(`#${id}`).value.trim() || null;
       try {
         await this.editDramaturgy({ acts: [{ id: act.id, title: value("da_title"), synopsis: value("da_synopsis") }] });
-        showToast("下書きに保存しました(Save Versionで確定)", "ok");
+        showToast(t("draft.savedToDraft"), "ok");
       } catch (e) {
         showApiError(e);
       }
@@ -2578,8 +2659,8 @@ customElements.define(
     // 幕を消し、残りの幕のorderを0から詰め直す(1回の直接編集で)。
     async deleteAct(act) {
       const sceneCount = (act.scenes || []).length;
-      const label = `Act ${(act.order ?? 0) + 1}${act.title ? `「${act.title}」` : ""}`;
-      if (!confirm(`${label}を削除します。${sceneCount > 0 ? `シーン${sceneCount}件も削除されます。` : ""}よろしいですか?`)) {
+      const label = sceneActLabel(act);
+      if (!confirm(t("dramaturgyEditor.act.confirmDelete", { act: label }) + (sceneCount > 0 ? t("common.sentenceSeparator") + t("dramaturgyEditor.act.alsoScenes", { count: sceneCount }) : ""))) {
         return;
       }
       const remaining = this.acts().filter((a) => a.id !== act.id);
@@ -2591,7 +2672,7 @@ customElements.define(
         await this.editDramaturgy({ acts: patchActs });
         this.selectedActId = null;
         this.renderBody();
-        showToast(`${label}を削除しました(Save Versionで確定)`, "ok");
+        showToast(`${t("location.sceneDeleted", { scene: label })} ${t("location.confirmHint")}`, "ok");
       } catch (e) {
         showApiError(e);
       }

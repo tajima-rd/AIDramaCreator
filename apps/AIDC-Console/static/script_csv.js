@@ -5,21 +5,35 @@
  * - direction: 演出付きの原稿(台詞ごとの音声にする文・ト書き・演出。規則はdirection_csv_editor.py)
  * 表計算ソフトでまとめて直すためのもの。台本のPDF(読む・印刷する用。書き出しのみ)のボタンもここに置く。対象は編集用の下書きにある作品のすべてのシーン。
  * 取り込みは、変わる内容を見せて確かめてから下書きに入れる。
- * apiFetch/state/ApiError/openModal/closeModal/saveBlobToFile/showToast/showApiError/escapeHtml/SceneEditsをグローバル利用する。
+ * t/apiFetch/state/ApiError/openModal/closeModal/saveBlobToFile/showToast/showApiError/escapeHtml/SceneEditsをグローバル利用する。
  */
 
-const SCRIPT_CSV_KINDS = {
-  script: { label: "", what: "すべてのシーンの題・あらすじと台詞", suffix: "script", lost: "CSVに無い台詞は消えます。" },
-  direction: { label: " Direction", what: "すべての台詞の演出付きの原稿(音声にする文・ト書き・演出)", suffix: "direction", lost: "CSVに無い台詞の原稿はそのままです。" },
-};
+// 種類ごとの表示(画面の言語で変わるので、使うときに作る)
+function scriptCsvKind(kind) {
+  return kind === "direction"
+    ? {
+        exportLabel: t("scriptCsv.direction.export"),
+        importLabel: t("scriptCsv.direction.import"),
+        exportTitle: t("scriptCsv.direction.exportTitle"),
+        suffix: "direction",
+        lost: t("scriptCsv.direction.lost"),
+      }
+    : {
+        exportLabel: t("scriptCsv.script.export"),
+        importLabel: t("scriptCsv.script.import"),
+        exportTitle: t("scriptCsv.script.exportTitle"),
+        suffix: "script",
+        lost: t("scriptCsv.script.lost"),
+      };
+}
 
 const ScriptCsv = {
   buttonsHtml(disabled = false, kind = "script") {
     const attr = disabled ? "disabled" : "";
-    const { label, what } = SCRIPT_CSV_KINDS[kind];
+    const k = scriptCsvKind(kind);
     return `
-      <button type="button" class="btn" data-script-csv="download:${kind}" ${attr} title="${what}を、CSVで保存します">${iconLabel("export", `Export${label} CSV`)}</button>
-      <button type="button" class="btn" data-script-csv="upload:${kind}" ${attr} title="直したCSVを読み込みます(変わる内容を確かめてから反映します)">${iconLabel("import", `Import${label} CSV...`)}</button>`;
+      <button type="button" class="btn" data-script-csv="download:${kind}" ${attr} title="${escapeAttr(k.exportTitle)}">${iconLabel("export", escapeHtml(k.exportLabel))}</button>
+      <button type="button" class="btn" data-script-csv="upload:${kind}" ${attr} title="${escapeAttr(t("scriptCsv.importTitle"))}">${iconLabel("import", escapeHtml(`${k.importLabel}...`))}</button>`;
   },
 
   // rootの中の、その種類のボタンをつなぐ。onAppliedは、下書きに入れた後に呼ぶ(読み直すため)
@@ -41,7 +55,7 @@ const ScriptCsv = {
 
   // 台本のPDF(すべてのシーンの話者と台詞。読む・印刷するためのもので、取り込みはしない)
   pdfButtonHtml(disabled = false) {
-    return `<button type="button" class="btn" data-script-pdf ${disabled ? "disabled" : ""} title="すべてのシーンの台本(見出し・あらすじ・話者・台詞と文字数の目安)を、PDFで保存します">${iconLabel("download", "Download PDF")}</button>`;
+    return `<button type="button" class="btn" data-script-pdf ${disabled ? "disabled" : ""} title="${escapeAttr(t("scriptCsv.pdfTitle"))}">${iconLabel("download", escapeHtml(t("scriptCsv.downloadPdf")))}</button>`;
   },
 
   wirePdf(root, { draft, dramaturgy }) {
@@ -66,7 +80,7 @@ const ScriptCsv = {
   // CSV・PDFは下書きの内容とやり取りするので、Saveしていない入力があれば先に保存してもらう
   ready(dramaturgy) {
     const count = SceneEdits.count(dramaturgy.id);
-    if (count) showToast(`Saveしていない入力が${count}シーンにあります。先にSave Allで保存してください`, "error");
+    if (count) showToast(t("scriptCsv.unsavedFirst", { count }), "error");
     return !count;
   },
 
@@ -76,7 +90,7 @@ const ScriptCsv = {
       const res = await fetch(`${state.serverBaseUrl.replace(/\/$/, "")}${draft.base()}/script-csv?${params}`);
       if (!res.ok) throw new ApiError(res.status, await res.text());
       const name = (dramaturgy.title || "script").replace(/[\\/:*?"<>|]/g, "_");
-      await saveBlobToFile(await res.blob(), `${name}_${SCRIPT_CSV_KINDS[kind].suffix}.csv`, { description: "CSV", accept: { "text/csv": [".csv"] } });
+      await saveBlobToFile(await res.blob(), `${name}_${scriptCsvKind(kind).suffix}.csv`, { description: "CSV", accept: { "text/csv": [".csv"] } });
     } catch (e) {
       showApiError(e);
     }
@@ -98,21 +112,21 @@ const ScriptCsv = {
       });
       const preview = await send(content, false);
       if (!preview.changes.length) {
-        showToast(`${file.name}: 今の内容から変わる所はありません`, "info");
+        showToast(t("scriptCsv.noChanges", { file: file.name }), "info");
         return;
       }
       let applying = false;
       openModal({
-        title: `Import${SCRIPT_CSV_KINDS[kind].label} CSV`,
+        title: escapeHtml(scriptCsvKind(kind).importLabel),
         bodyHtml: `
-          <div>「${escapeHtml(file.name)}」で、次の${preview.changes.length}シーンが変わります。</div>
+          <div>${escapeHtml(t("scriptCsv.previewHead", { file: file.name, count: preview.changes.length }))}</div>
           <div class="script-csv-result">${list(preview.changes)}
-            ${preview.warnings.length ? `<div class="field-error">注意</div>${list(preview.warnings)}` : ""}</div>
-          <div class="field-hint">Applyすると下書きに入ります(Save Versionで確定)。${SCRIPT_CSV_KINDS[kind].lost}</div>`,
+            ${preview.warnings.length ? `<div class="field-error">${escapeHtml(t("scriptCsv.warnings"))}</div>${list(preview.warnings)}` : ""}</div>
+          <div class="field-hint">${escapeHtml(t("scriptCsv.applyHint") + t("common.sentenceSeparator") + scriptCsvKind(kind).lost)}</div>`,
         buttons: [
-          { label: "Cancel", onClick: closeModal },
+          { label: escapeHtml(t("common.button.cancel")), onClick: closeModal },
           {
-            label: "Apply", icon: "check",
+            label: escapeHtml(t("common.button.apply")), icon: "check",
             primary: true,
             onClick: async () => {
               if (applying) return;
@@ -121,7 +135,7 @@ const ScriptCsv = {
                 const result = await send(content, true);
                 closeModal();
                 if (result.revision != null) draft.noteChange();
-                showToast(`${result.changes.length}シーンを下書きに反映しました(Save Versionで確定)`, "ok");
+                showToast(t("scriptCsv.applied", { count: result.changes.length }), "ok");
                 await onApplied();
               } catch (e) {
                 showApiError(e);
@@ -139,9 +153,9 @@ const ScriptCsv = {
       }
       // CSVの誤りは行ごとに並ぶので、トーストではなくダイアログに出す
       openModal({
-        title: `Import${SCRIPT_CSV_KINDS[kind].label} CSV`,
+        title: escapeHtml(scriptCsvKind(kind).importLabel),
         bodyHtml: `<div class="script-csv-result script-csv-error">${escapeHtml(e.detail)}</div>`,
-        buttons: [{ label: "Close", primary: true, onClick: closeModal }],
+        buttons: [{ label: escapeHtml(t("common.button.close")), primary: true, onClick: closeModal }],
       });
     }
   },

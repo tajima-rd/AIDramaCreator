@@ -46,8 +46,7 @@ class EditorDraft {
       if (
         changeCount > 0 &&
         !confirm(
-          `編集用の下書きは古い版(v${draft.base_version ?? "-"})を元にしているため確定できません。` +
-            `まだ確定していない変更(${changeCount}件)を破棄して、今の版(v${this.currentVersion})から開き直しますか?`
+          t("draft.staleConfirm", { base: draft.base_version ?? "-", count: changeCount, current: this.currentVersion })
         )
       ) {
         return false;
@@ -84,8 +83,8 @@ class EditorDraft {
   }
 
   versionLabel() {
-    const version = this.currentVersion === null ? "未確定" : `v${this.currentVersion}`;
-    return version + (this.changeCount > 0 ? ` · 未確定の変更 ${this.changeCount}件` : "");
+    const version = this.currentVersion === null ? t("draft.noVersion") : `v${this.currentVersion}`;
+    return version + (this.changeCount > 0 ? ` · ${t("draft.unconfirmedChanges", { count: this.changeCount })}` : "");
   }
 
   // Save Versionのボタンのクラス(変更が無ければグレー、確定していない変更があれば緑)

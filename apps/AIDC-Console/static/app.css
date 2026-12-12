@@ -67,8 +67,9 @@
    常に優先させる。そうしないと非表示のはずの要素がクリックを奪ってしまう。 */
 [hidden] { display: none !important; }
 
-/* ボタンは本文の書体を受け継がない(Chromeは画面の言語の既定の書体を使い、英語ではセリフ体になる)ので、明示する */
-button { font-family: inherit; }
+/* ボタン・プルダウン等の部品は本文の書体を受け継がない(Chromeは画面の言語の既定の書体を使い、英語ではセリフ体になる)ので、
+   本文と同じ書体を明示する(2026-12-12、画面の言語を切り替えられるようにしてhtmlのlangがenになり見つかった) */
+button, select, input[type=date] { font-family: inherit; }
 
 body {
   margin: 0;
@@ -321,7 +322,7 @@ body {
 /* ---------------- プルダウン(select) ---------------- */
 /* どこに置いても同じ見た目にする既定。ボタンと横に並べることが多いので、
    上下の余白・文字の大きさ・枠を.btnと同じにして高さをそろえる(文字の種類も
-   .btnと同じ、Chromeの部品の既定のまま)。背景は編集できるとき白、読み取り
+   .btnと同じ、本文の書体)。背景は編集できるとき白、読み取り
    専用(disabled)のとき灰色。枠を指定するとChromeは部品としての描画をやめ、
    背景を指定しないと灰色(#efefef)になるので、背景は必ず明示する。
    高さは.btnと共通の--control-heightで固定する(余白と文字から決まる高さは、
@@ -340,11 +341,10 @@ select {
 }
 select:disabled { background-color: var(--control-readonly-bg); color: var(--text-muted); cursor: default; }
 /* 日付(Report Editorの報告日等)も、プルダウンと同じ高さ・文字・枠・背景にする(横に並べるため)。
-   Chromeの既定は日付だけ等幅の文字になるので、selectと同じ部品の既定の文字(-webkit-small-control)に戻す */
+   Chromeの既定は日付だけ等幅の文字になるので、selectと同じ本文の書体にする */
 input[type=date] {
   box-sizing: border-box;
   height: var(--control-height);
-  font: -webkit-small-control;
   font-size: var(--fs-base);
   padding: 0 8px;
   border: 1px solid var(--border);
@@ -675,35 +675,7 @@ input[type=file]:disabled::file-selector-button { opacity: 0.5; cursor: default;
   margin-bottom: 4px;
 }
 
-/* ---------------- Project Overview panel(project_overview_panel.js) ---------------- */
-
-.overview-stats-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 12px;
-  margin: 4px 0 18px;
-}
-.overview-stat-card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  padding: 12px 14px;
-}
-.overview-stat-value {
-  font-size: var(--fs-lg);
-  font-weight: 700;
-  color: var(--accent);
-  line-height: 1.15;
-}
-.overview-stat-sub {
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
-}
-.overview-stat-label {
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-  margin-top: 4px;
-}
+/* ---------------- Project panel(project_overview_panel.js) ---------------- */
 
 .overview-meta-list {
   display: flex;

@@ -16,13 +16,15 @@
  *   scene_edits.js)。Scenes・Scriptには、シーンと台詞のCSV、Directionには演出付きの原稿のCSVの書き出し・取り込みも置く(script_csv.js)
  * - 生成AIの提案は会話の中に出し、Applyで編集用の下書きに重ねる(Undoで戻す)。確定はヘッダーのSave Version
  * 編集用の下書きは、Dramaturgy Editor・人物パネルと共通(editor_draft.jsのEditorDraft)。
- * apiFetch/showToast/showApiError/escapeHtml/escapeAttr/EditorDraft/ProposalForm/ScriptCsv/SceneEdits/PROPOSAL_FIELD_LABELSをグローバル利用する。
+ * t/apiFetch/showToast/showApiError/escapeHtml/escapeAttr/EditorDraft/ProposalForm/ScriptCsv/SceneEdits/proposalFieldLabelをグローバル利用する。
  */
 
-const AI_BUILD_MODES = [
-  ["dialogue", "Dialogue", "相談しながら、必要なときだけ変える項目を提案します"],
-  ["one_shot", "One-shot Draft", "要望・資料・今の内容から、工程の内容を丸ごと提案します(Applyすると丸ごと置き換わります)"],
-];
+function aiBuildModes() {
+  return [
+    ["dialogue", t("aiBuild.mode.dialogue"), t("aiBuild.mode.dialogueHint")],
+    ["one_shot", t("aiBuild.mode.oneShot"), t("aiBuild.mode.oneShotHint")],
+  ];
+}
 // 人物パネル(character_editor_panel.js)のタブをそのまま右側に埋め込む工程(工程のkey=人物パネルのタブ)
 const AI_BUILD_WORLD_STEPS = ["characters", "groups", "relationships"];
 // Dramaturgy Editorのタブを右側に埋め込む工程(工程のkey → Dramaturgy Editorのタブ)
@@ -33,40 +35,50 @@ const AI_BUILD_DRAMATURGY_TABS = {
   script: "script",
   direction: "direction",
 };
-// ワンショット下書きの案内(工程ごと。無い工程はAI_BUILD_MODESの案内)
-const AI_BUILD_UPDATE_ONLY_HINT = "要望・資料・今の内容から、この工程の内容を1回で提案します(追加と更新だけで、削除はしません)";
-const AI_BUILD_ONE_SHOT_HINTS = {
-  characters: AI_BUILD_UPDATE_ONLY_HINT,
-  groups: AI_BUILD_UPDATE_ONLY_HINT,
-  relationships: AI_BUILD_UPDATE_ONLY_HINT,
-  synopsis: "要望・資料・今の内容から、作品と今ある幕のあらすじを1回で提案します(幕は増やしも減らしもしません)",
-  scenes: "要望・資料・今の内容から、今あるシーンの題・あらすじを1回で提案します(シーンは増やしも減らしもしません)",
-  casting: AI_BUILD_UPDATE_ONLY_HINT,
-  script: "要望・資料・今の内容から、選んだシーンの台詞の全体を1回で提案します(Applyすると台詞が丸ごと置き換わります)",
-  direction: "要望・資料・今の内容から、選んだシーンのすべての台詞の演出を1回で提案します(台詞の文言は変えません。訳文はScenesタブのTranslationで作ります)",
-};
+// ワンショット下書きの案内(工程ごと。無い工程はaiBuildModesの案内)
+function aiBuildOneShotHint(step) {
+  const updateOnly = t("aiBuild.oneShot.updateOnly");
+  const hints = {
+    characters: updateOnly,
+    groups: updateOnly,
+    relationships: updateOnly,
+    synopsis: t("aiBuild.oneShot.synopsis"),
+    scenes: t("aiBuild.oneShot.scenes"),
+    casting: updateOnly,
+    script: t("aiBuild.oneShot.script"),
+    direction: t("aiBuild.oneShot.direction"),
+  };
+  return hints[step];
+}
 // Draft All Scenesのある工程。どちらも、書いてあるシーンは上書きしない
-const AI_BUILD_BATCH_STEPS = {
-  script: {
-    noun: "台詞",
-    button: "Draft All Scenes",
-    target: (scene) => !SceneEdits.lines(scene).length && !(scene.elements || []).length,
-    // 始める前に知らせること(対象のシーンの一覧から)
-    notice: (targets) => {
-      const count = targets.filter(({ scene }) => !scene.synopsis).length;
-      return count ? `あらすじの無いシーンが${count}あります(Scenesの工程で先に書くことをお勧めします)。` : "";
+// (画面の言語で変わる文を含むので、使うときに作る。無い工程はundefined)
+function aiBuildBatchStep(step) {
+  const steps = {
+    script: {
+      noun: t("aiBuild.batch.scriptNoun"),
+      button: t("aiBuild.batch.scriptButton"),
+      target: (scene) => !SceneEdits.lines(scene).length && !(scene.elements || []).length,
+      // 始める前に知らせること(対象のシーンの一覧から)
+      notice: (targets) => {
+        const count = targets.filter(({ scene }) => !scene.synopsis).length;
+        return count ? t("aiBuild.batch.scriptNotice", { count }) : "";
+      },
     },
-  },
-  direction: {
-    noun: "演出",
-    button: "Draft All Directions",
-    target: (scene) => SceneEdits.lines(scene).length > 0 && !SceneEdits.dialogues(scene).size,
-    notice: () => "演出を付けたシーンの台詞は、Scriptの工程の生成AIでは書き換えられなくなります(手で直すか、Clear Directionで演出を消せます)。",
-  },
-};
+    direction: {
+      noun: t("aiBuild.batch.directionNoun"),
+      button: t("aiBuild.batch.directionButton"),
+      target: (scene) => SceneEdits.lines(scene).length > 0 && !SceneEdits.dialogues(scene).size,
+      notice: () => t("aiBuild.batch.directionNotice"),
+    },
+  };
+  return steps[step];
+}
 // Draft All Scenes: 続けてこの数だけ失敗したら止める(利用の上限・接続先の不調等、次も失敗する見込みが高い)
 const AI_BUILD_BATCH_MAX_FAILURES = 3;
-const AI_BUILD_STATUS_LABELS = { pending: "未反映", applied: "反映済み", undone: "取り消し済み" };
+function aiBuildStatusLabel(status) {
+  const labels = { pending: t("aiBuild.status.pending"), applied: t("aiBuild.status.applied"), undone: t("aiBuild.status.undone") };
+  return labels[status] || "";
+}
 
 customElements.define(
   "ai-build-panel",
@@ -93,7 +105,7 @@ customElements.define(
     connectedCallback() {
       this.innerHTML = `
         <div class="panel-header" id="ab-header"></div>
-        <div class="panel-body ab-body" id="ab-body"><p class="placeholder">読み込んでいます…</p></div>
+        <div class="panel-body ab-body" id="ab-body"><p class="placeholder">${escapeHtml(t("common.loading"))}</p></div>
       `;
     }
 
@@ -133,7 +145,7 @@ customElements.define(
       return acts.flatMap((act, a) =>
         [...(act.scenes || [])]
           .sort((x, y) => (x.order ?? 0) - (y.order ?? 0))
-          .map((scene, i) => ({ act, scene, label: `Act ${a + 1} · Scene ${i + 1}${scene.title ? ` ${scene.title}` : ""}` }))
+          .map((scene, i) => ({ act, scene, label: `${t("common.actScene", { act: a + 1, scene: i + 1 })}${scene.title ? ` ${scene.title}` : ""}` }))
       );
     }
 
@@ -171,7 +183,7 @@ customElements.define(
     // 相談相手(作品のエージェントの名前。いなければ職能の名前。サーバーはプロジェクトの既定を使う)
     partnerLabel(step) {
       const agents = ((this.dramaturgy && this.dramaturgy.agents) || {})[`${step.role_name}s`] || [];
-      return agents.length ? `${agents[0].name}(${step.role_name})` : `${step.role_name}(プロジェクトの既定)`;
+      return agents.length ? `${agents[0].name} (${step.role_name})` : t("aiBuild.projectDefaultAgent", { role: step.role_name });
     }
 
     // パネル全体を描く(作品の内容が変わったとき・工程を切り替えたとき)。右側のフォームも描き直すので、Saveしていない入力は消える
@@ -179,7 +191,7 @@ customElements.define(
       this.renderHeader();
       const body = this.querySelector("#ab-body");
       if (!this.dramaturgy) {
-        body.innerHTML = `<p class="placeholder">作品が見つかりません(下書きで削除された可能性があります)。</p>`;
+        body.innerHTML = `<p class="placeholder">${escapeHtml(t("aiBuild.dramaturgyMissing"))}</p>`;
         return;
       }
       body.innerHTML = `
@@ -207,35 +219,34 @@ customElements.define(
         .map(
           (s) =>
             `<button type="button" class="panel-tab${s.key === this.activeStep ? " active" : ""}" data-step="${escapeAttr(s.key)}"
-              ${s.available && !busy ? "" : "disabled"} title="${s.available ? "" : "準備中"}">${escapeHtml(s.label)}</button>`
+              ${s.available && !busy ? "" : "disabled"} title="${s.available ? "" : escapeAttr(t("aiBuild.notReady"))}">${escapeHtml(s.label)}</button>`
         )
         .join("");
-      const modes = AI_BUILD_MODES.map(
+      const modes = aiBuildModes().map(
         ([key, label]) =>
-          `<label class="ab-mode"><input type="radio" name="ab_mode" value="${key}" ${this.mode === key ? "checked" : ""} ${busy ? "disabled" : ""}> ${label}</label>`
+          `<label class="ab-mode"><input type="radio" name="ab_mode" value="${key}" ${this.mode === key ? "checked" : ""} ${busy ? "disabled" : ""}> ${escapeHtml(label)}</label>`
       ).join("");
       const modeHint =
-        (this.mode === "one_shot" && AI_BUILD_ONE_SHOT_HINTS[this.activeStep]) ||
-        (AI_BUILD_MODES.find(([key]) => key === this.mode) || [])[2] ||
+        (this.mode === "one_shot" && aiBuildOneShotHint(this.activeStep)) ||
+        (aiBuildModes().find(([key]) => key === this.mode) || [])[2] ||
         "";
-      const placeholder =
-        this.mode === "one_shot" ? "要望(任意。空でも、今の内容と資料から作ります)" : "相談・質問・指示(Ctrl+Enterで送信)";
+      const placeholder = this.mode === "one_shot" ? t("aiBuild.placeholder.oneShot") : t("aiBuild.placeholder.dialogue");
       left.innerHTML = `
         <div class="ab-refs">
-          <div class="panel-section-title mt-0">References</div>
+          <div class="panel-section-title mt-0">${escapeHtml(t("aiBuild.references"))}</div>
           <div class="ab-ref-list">${this.referenceListHtml()}</div>
         </div>
         <div class="ab-chat">
-          <div class="panel-section-title mt-0">Chat</div>
+          <div class="panel-section-title mt-0">${escapeHtml(t("aiBuild.chat"))}</div>
           <div class="ab-modes">${modes}</div>
           <div class="field-hint">${escapeHtml(modeHint)}</div>
-          ${step ? `<div class="field-hint">相談相手: <b>${escapeHtml(this.partnerLabel(step))}</b> · タスク: ${escapeHtml(step.task_code)} · 工程: ${escapeHtml(step.label)}</div>` : ""}
+          ${step ? `<div class="field-hint">${escapeHtml(t("aiBuild.partner"))} <b>${escapeHtml(this.partnerLabel(step))}</b> · ${escapeHtml(t("aiBuild.task", { task: step.task_code }))} · ${escapeHtml(t("aiBuild.step", { step: step.label }))}</div>` : ""}
           <div class="ab-messages" id="ab-messages">${this.messagesHtml()}</div>
           ${busy ? `<div class="field-hint ab-busy">${escapeHtml(this.busy)}</div>` : ""}
           <textarea id="ab_input" rows="3" placeholder="${escapeAttr(placeholder)}" ${busy || !step ? "disabled" : ""}>${escapeHtml(this.chatInput)}</textarea>
           <div class="panel-actions">
-            <button type="button" class="btn" id="ab_clear" ${busy || !step ? "disabled" : ""}>${iconLabel("clear", "Clear")}</button>
-            <button type="button" class="btn btn-primary" id="ab_send" ${busy || !step ? "disabled" : ""}>${iconLabel("send", "Send")}</button>
+            <button type="button" class="btn" id="ab_clear" ${busy || !step ? "disabled" : ""}>${iconLabel("clear", escapeHtml(t("aiBuild.clear")))}</button>
+            <button type="button" class="btn btn-primary" id="ab_send" ${busy || !step ? "disabled" : ""}>${iconLabel("send", escapeHtml(t("aiBuild.send")))}</button>
           </div>
         </div>`;
       this.wire(this);
@@ -249,10 +260,10 @@ customElements.define(
       const title = this.dramaturgy ? this.dramaturgy.title : "";
       header.innerHTML = `
         <div class="panel-header-row">
-          <span class="panel-header-title">AI Editor — ${escapeHtml(title)}</span>
+          <span class="panel-header-title">${escapeHtml(t("aiBuild.title", { title }))}</span>
           <div class="panel-header-actions">
             <span class="panel-header-version">${escapeHtml(this.draft ? this.draft.versionLabel() : "")}</span>
-            <button type="button" class="${this.draft ? this.draft.versionButtonClass() : "btn"}" id="ab_save_version" ${this.busy ? "disabled" : ""}>${iconLabel("version", "Save Version")}</button>
+            <button type="button" class="${this.draft ? this.draft.versionButtonClass() : "btn"}" id="ab_save_version" ${this.busy ? "disabled" : ""}>${iconLabel("version", escapeHtml(t("common.button.saveVersion")))}</button>
           </div>
         </div>
       `;
@@ -261,7 +272,7 @@ customElements.define(
 
     referenceListHtml() {
       if (!this.datasets.length) {
-        return `<p class="field-hint">資料がありません(Project OverviewのDatasetタブで追加できます)。</p>`;
+        return `<p class="field-hint">${escapeHtml(t("aiBuild.noReferences"))}</p>`;
       }
       return this.datasets
         .map(
@@ -321,7 +332,7 @@ customElements.define(
             try {
               await this.draft.edit({ dramaturgies: [{ id: this.dramaturgyId, proposal: values }] });
               await this.reloadContent();
-              showToast("下書きに保存しました(Save Versionで確定)", "ok");
+              showToast(t("draft.savedToDraft"), "ok");
               this.render();
             } catch (e) {
               showApiError(e);
@@ -330,7 +341,7 @@ customElements.define(
         }).render(this.dramaturgy.proposal);
         return;
       }
-      view.innerHTML = `<p class="placeholder">この工程はまだ用意していません。</p>`;
+      view.innerHTML = `<p class="placeholder">${escapeHtml(t("aiBuild.stepNotReady"))}</p>`;
     }
 
     // 全シーンへの操作(Script・DirectionのDraft All Scenes/DirectionsとSave All、CSV)と、一括の下書きの結果
@@ -342,39 +353,39 @@ customElements.define(
         const labels = new Map(entries.map((e) => [e.scene.id, e.label]));
         for (const option of sceneSelect.options) {
           const label = labels.get(option.value) || option.textContent;
-          option.textContent = SceneEdits.has(this.activeStep, option.value) ? `● ${label}(未保存)` : label;
+          option.textContent = SceneEdits.has(this.activeStep, option.value) ? `● ${label} ${t("aiBuild.unsavedMark")}` : label;
         }
       }
       const tools = this.querySelector("#ab-scene-tools");
       if (!tools) return;
-      const batchStep = AI_BUILD_BATCH_STEPS[this.activeStep];
+      const batchStep = aiBuildBatchStep(this.activeStep);
       const csvKind = this.activeStep === "direction" ? "direction" : "script"; // Directionは演出付きの原稿、ほかは題・あらすじと台詞
       const targets = this.batchTargets().length;
       const unsaved = SceneEdits.count(this.dramaturgyId);
       const r = this.batchResult && this.batchResult.step === this.activeStep ? this.batchResult : null;
       const list = (title, items) =>
-        items.length ? `<div>${title}</div><ul>${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>` : "";
+        items.length ? `<div>${escapeHtml(title)}</div><ul>${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>` : "";
       const batchButtons = () =>
         this.batch
-          ? `<button type="button" class="btn" id="ab_batch_stop" ${this.batch.stop ? "disabled" : ""}>${iconLabel("stop", "Stop")}</button>`
+          ? `<button type="button" class="btn" id="ab_batch_stop" ${this.batch.stop ? "disabled" : ""}>${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>`
           : `<button type="button" class="btn btn-primary" id="ab_batch" ${targets && !this.busy ? "" : "disabled"}
-              title="${batchStep.noun}の無いシーンを、1シーンずつ順に書いて下書きに保存します(左の入力欄の要望と、選んだ資料を使います)">${iconLabel("ai_all", batchStep.button)}</button>
+              title="${escapeAttr(t("aiBuild.batch.title", { noun: batchStep.noun }))}">${iconLabel("ai_all", escapeHtml(batchStep.button))}</button>
             <button type="button" class="btn btn-primary" id="ab_save_all" ${unsaved && !this.busy ? "" : "disabled"}
-              title="Saveしていない台詞・演出の入力を、すべてのシーンまとめて下書きに保存します">${iconLabel("save", `Save All${unsaved ? ` (${unsaved})` : ""}`)}</button>`;
+              title="${escapeAttr(t("aiBuild.saveAllTitle"))}">${iconLabel("save", escapeHtml(`${t("aiBuild.saveAll")}${unsaved ? ` (${unsaved})` : ""}`))}</button>`;
       tools.innerHTML = `
         ${batchStep ? batchButtons() : ""}
         ${ScriptCsv.buttonsHtml(!entries.length || !!this.busy, csvKind)}
         ${this.activeStep === "script" ? ScriptCsv.pdfButtonHtml(!entries.length || !!this.busy) : ""}
         ${
           batchStep
-            ? `<span class="field-hint">${batchStep.noun}の無いシーン: ${targets}/${entries.length} ·
-                ${unsaved ? `<b class="ab-unsaved">未保存: ${unsaved}シーン</b>` : "すべて下書きに保存済み"}</span>`
+            ? `<span class="field-hint">${escapeHtml(t("aiBuild.batch.status", { noun: batchStep.noun, targets, total: entries.length }))} ·
+                ${unsaved ? `<b class="ab-unsaved">${escapeHtml(t("aiBuild.unsavedScenes", { count: unsaved }))}</b>` : escapeHtml(t("aiBuild.allSaved"))}</span>`
             : ""
         }
         ${
           r
-            ? `<div class="ab-batch-result"><b>${r.stopped ? "途中で止めました" : "終わりました"}: ${r.done}/${r.total}シーンを下書きに保存しました(シーンごとのSaveは要りません)</b>
-                ${list(`書けなかったシーン(もう一度${AI_BUILD_BATCH_STEPS[r.step].button}を押すと、残りを書きます)`, r.failures)}${list("注意", r.warnings)}</div>`
+            ? `<div class="ab-batch-result"><b>${escapeHtml(r.stopped ? t("aiBuild.batch.stoppedResult", { done: r.done, total: r.total }) : t("aiBuild.batch.finishedResult", { done: r.done, total: r.total }))}</b>
+                ${list(t("aiBuild.batch.failures", { button: aiBuildBatchStep(r.step).button }), r.failures)}${list(t("reconcile.warnings"), r.warnings)}</div>`
             : ""
         }`;
       ScriptCsv.wire(tools, {
@@ -396,7 +407,7 @@ customElements.define(
       if (stop) {
         stop.addEventListener("click", () => {
           this.batch.stop = true;
-          this.busy = "今のシーンが終わったら止めます…";
+          this.busy = t("aiBuild.batch.stopping");
           this.refreshChat();
         });
       }
@@ -405,7 +416,7 @@ customElements.define(
     // Saveしていない入力を、すべてのシーンまとめて下書きに保存する
     async saveAll() {
       if (this.busy) return;
-      this.busy = "下書きに保存しています…";
+      this.busy = t("aiBuild.savingToDraft");
       this.refreshChat();
       try {
         SceneEdits.notify(await SceneEdits.save(this.draft, this.dramaturgyId));
@@ -420,7 +431,7 @@ customElements.define(
 
     // Draft All Scenesの対象(今の工程で、まだ書いていないシーン)
     batchTargets() {
-      const batchStep = AI_BUILD_BATCH_STEPS[this.activeStep];
+      const batchStep = aiBuildBatchStep(this.activeStep);
       return batchStep ? this.sceneEntries().filter(({ scene }) => batchStep.target(scene)) : [];
     }
 
@@ -430,11 +441,11 @@ customElements.define(
       if (this.busy) return;
       const unsaved = SceneEdits.count(this.dramaturgyId);
       if (unsaved) {
-        showToast(`Saveしていない入力が${unsaved}シーンにあります。先にSave Allで保存してください`, "error");
+        showToast(t("scriptCsv.unsavedFirst", { count: unsaved }), "error");
         return;
       }
       const step = this.activeStep;
-      const { noun, notice } = AI_BUILD_BATCH_STEPS[step];
+      const { noun, notice } = aiBuildBatchStep(step);
       try {
         await this.reloadContent(); // 別の画面で書いた台詞を上書きしないよう、今の下書きから選ぶ
       } catch (e) {
@@ -445,11 +456,13 @@ customElements.define(
       if (this.busy || !targets.length) return;
       const note = notice(targets);
       const text = this.chatInput.trim();
-      const message =
-        `${noun}の無い${targets.length}シーンを順に書き、できるごとに下書きへ保存します(生成AIを${targets.length}回呼び、課金を伴うことがあります)。\n` +
-        `要望: ${text || "(なし。左の入力欄に書くと、全シーンに使います)"}\n参照する資料: ${this.selectedRefs.size}件` +
-        (note ? `\n${note}` : "") +
-        "\nよろしいですか?";
+      const message = [
+        t("aiBuild.batch.confirm", { noun, count: targets.length }),
+        t("aiBuild.batch.request", { text: text || t("aiBuild.batch.noRequest") }),
+        t("aiBuild.batch.references", { count: this.selectedRefs.size }),
+        ...(note ? [note] : []),
+        t("aiBuild.batch.continue"),
+      ].join("\n");
       if (!confirm(message)) return;
       const batch = (this.batch = { stop: false });
       const result = { step, done: 0, total: targets.length, stopped: false, failures: [], warnings: [] };
@@ -463,7 +476,7 @@ customElements.define(
           result.stopped = true;
           break;
         }
-        const working = `${noun}を書いています… ${i + 1}/${targets.length}: ${entry.label}`;
+        const working = t("aiBuild.batch.working", { noun, index: i + 1, total: targets.length, scene: entry.label });
         this.busy = working;
         this.refreshChat();
         try {
@@ -482,7 +495,7 @@ customElements.define(
                 },
               }),
             (left) => {
-              this.busy = `${working}(生成AIの上限のため待っています… あと${left}秒)`;
+              this.busy = `${working} ${t("common.waitingRateLimit", { seconds: left })}`;
               this.refreshChat();
             },
             () => batch.stop || !this.isConnected
@@ -490,7 +503,7 @@ customElements.define(
           this.busy = working;
           if (!this.isConnected) return; // 別のパネルに移った(提案は会話に残り、後からApplyできる)
           result.warnings.push(...(reply.warnings || []).map((w) => `${entry.label}: ${w}`));
-          if (!reply.proposal) throw new ApiError(502, `反映できる${noun}がありませんでした`);
+          if (!reply.proposal) throw new ApiError(502, t("aiBuild.batch.nothingToApply", { noun }));
           await apiFetch(`/projects/${this.projectId}/ai-build/messages/${reply.id}/apply`, {
             method: "POST",
             bodyObj: { draft_id: this.draft.draftId },
@@ -518,7 +531,7 @@ customElements.define(
         showApiError(e);
       }
       this.render();
-      showToast(`${result.done}/${result.total}シーンの${noun}を下書きに保存しました(Save Versionで確定)`, result.failures.length ? "warn" : "ok");
+      showToast(t("aiBuild.batch.saved", { done: result.done, total: result.total, noun }), result.failures.length ? "warn" : "ok");
     }
 
     // シーンごとの工程の、シーンの選択(切り替えると、そのシーンの会話と内容に描き直す)
@@ -527,11 +540,11 @@ customElements.define(
       box.className = "ab-scene-select";
       const entries = this.sceneEntries();
       box.innerHTML = entries.length
-        ? `<label for="ab_scene">Scene</label>
+        ? `<label for="ab_scene">${escapeHtml(t("aiBuild.scene"))}</label>
            <select id="ab_scene" ${this.busy ? "disabled" : ""}>${entries
              .map((e) => `<option value="${escapeAttr(e.scene.id)}" ${e.scene.id === this.sceneId ? "selected" : ""}>${escapeHtml(e.label)}</option>`)
              .join("")}</select>`
-        : `<span class="field-hint">シーンがありません(Scenesの工程のInsert Scene・Dramaturgy EditorのScenesタブ・LocationsタブのMake Scenesで作れます)。</span>`;
+        : `<span class="field-hint">${escapeHtml(t("aiBuild.noScenes"))}</span>`;
       const select = box.querySelector("#ab_scene");
       if (select) {
         select.addEventListener("change", async () => {
@@ -550,15 +563,15 @@ customElements.define(
     messagesHtml() {
       const items = this.messages.map((m) => {
         const text = escapeHtml(m.text || "").replace(/\n/g, "<br>");
-        const modeLabel = m.mode === "one_shot" ? "One-shot" : "Dialogue";
+        const modeLabel = escapeHtml(m.mode === "one_shot" ? t("aiBuild.mode.oneShotBadge") : t("aiBuild.mode.dialogue"));
         if (m.role === "user") {
-          return `<div class="ab-msg ab-msg--user"><span class="ab-badge">${modeLabel}</span>${text || `<span class="field-hint">(要望なし)</span>`}</div>`;
+          return `<div class="ab-msg ab-msg--user"><span class="ab-badge">${modeLabel}</span>${text || `<span class="field-hint">${escapeHtml(t("aiBuild.noRequest"))}</span>`}</div>`;
         }
         const list = (title, arr) =>
-          arr && arr.length ? `<div class="ab-msg-list"><b>${title}</b><ul>${arr.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul></div>` : "";
+          arr && arr.length ? `<div class="ab-msg-list"><b>${escapeHtml(title)}</b><ul>${arr.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul></div>` : "";
         const evidence =
           m.evidence && m.evidence.length
-            ? `<details><summary>Evidence (${m.evidence.length})</summary>${m.evidence
+            ? `<details><summary>${escapeHtml(t("aiBuild.evidence", { count: m.evidence.length }))}</summary>${m.evidence
                 .map(
                   (e) => `<div class="ab-evidence"><span class="ab-evidence-target">${escapeHtml(e.target || "")}</span> ${escapeHtml(e.source || "")}
                     ${e.quote ? `<div class="ab-evidence-quote">“${escapeHtml(e.quote)}”</div>` : ""}</div>`
@@ -567,12 +580,12 @@ customElements.define(
             : "";
         return `<div class="ab-msg ab-msg--assistant">
             ${text}
-            ${this.proposalHtml(m)}${list("確認したいこと", m.questions)}${list("注意", m.warnings)}${evidence}
+            ${this.proposalHtml(m)}${list(t("aiBuild.questions"), m.questions)}${list(t("reconcile.warnings"), m.warnings)}${evidence}
           </div>`;
       });
       return (
         items.join("") ||
-        `<p class="field-hint">この工程の会話はまだありません。「Dialogue」で相談するか、「One-shot Draft」で下書きを作らせてください。</p>`
+        `<p class="field-hint">${escapeHtml(t("aiBuild.noMessages"))}</p>`
       );
     }
 
@@ -585,24 +598,24 @@ customElements.define(
         ? (m.changed_fields || []).map((c) => `<li>${escapeHtml(c)}</li>`).join("") + this.worldDetailsHtml(m.proposal)
         : (m.changed_fields || [])
         .map((field) => {
-          const label = PROPOSAL_FIELD_LABELS[field] || field;
+          const label = proposalFieldLabel(field);
           const value = m.proposal[field];
           if (field === "characters") {
-            const rows = (value || []).map((c) => `<li>${escapeHtml(c.name || "(No Name)")}: ${escapeHtml(c.description || "")}</li>`).join("");
-            return `<li><b>${label}</b>${rows ? `<ul>${rows}</ul>` : ` <span class="field-hint">(空にする)</span>`}</li>`;
+            const rows = (value || []).map((c) => `<li>${escapeHtml(c.name || t("common.noName"))}: ${escapeHtml(c.description || "")}</li>`).join("");
+            return `<li><b>${escapeHtml(label)}</b>${rows ? `<ul>${rows}</ul>` : ` <span class="field-hint">${escapeHtml(t("aiBuild.cleared"))}</span>`}</li>`;
           }
-          return `<li><b>${label}</b>: ${value ? escapeHtml(value).replace(/\n/g, "<br>") : `<span class="field-hint">(空にする)</span>`}</li>`;
+          return `<li><b>${escapeHtml(label)}</b>: ${value ? escapeHtml(value).replace(/\n/g, "<br>") : `<span class="field-hint">${escapeHtml(t("aiBuild.cleared"))}</span>`}</li>`;
         })
         .join("");
       const button =
         m.proposal_status === "pending"
-          ? `<button type="button" class="btn btn-primary" data-apply="${m.id}" ${busy}>${iconLabel("check", "Apply")}</button>`
+          ? `<button type="button" class="btn btn-primary" data-apply="${m.id}" ${busy}>${iconLabel("check", escapeHtml(t("common.button.apply")))}</button>`
           : m.proposal_status === "applied"
-            ? `<button type="button" class="btn" data-undo="${m.id}" ${busy}>${iconLabel("undo", "Undo")}</button>`
+            ? `<button type="button" class="btn" data-undo="${m.id}" ${busy}>${iconLabel("undo", escapeHtml(t("aiBuild.undo")))}</button>`
             : "";
       return `<div class="ab-proposal">
-          <div class="ab-proposal-head">Proposal <span class="dataset-badge">${AI_BUILD_STATUS_LABELS[m.proposal_status] || ""}</span>
-            ${m.mode === "one_shot" && isProposal ? `<span class="field-hint">丸ごと置き換え</span>` : ""} ${button}</div>
+          <div class="ab-proposal-head">${escapeHtml(t("aiBuild.proposal"))} <span class="dataset-badge">${escapeHtml(aiBuildStatusLabel(m.proposal_status))}</span>
+            ${m.mode === "one_shot" && isProposal ? `<span class="field-hint">${escapeHtml(t("aiBuild.replaceAll"))}</span>` : ""} ${button}</div>
           <ul>${fields}</ul>
         </div>`;
     }
@@ -611,35 +624,35 @@ customElements.define(
     worldDetailsHtml(proposal) {
       const rows = [];
       for (const c of proposal.characters || []) {
-        const facts = [c.gender, c.age, c.first_person && `一人称: ${c.first_person}`, c.tone && `口調: ${c.tone}`].filter(Boolean);
+        const facts = [c.gender, c.age, c.first_person && t("aiBuild.fact.firstPerson", { value: c.first_person }), c.tone && t("aiBuild.fact.tone", { value: c.tone })].filter(Boolean);
         const traits = (c.characteristics || [])
           .map((ch) => `${ch.item}: ${(ch.features || []).map((f) => (f.value ? `${f.item}=${f.value}` : f.item)).join("、")}`)
           .join(" / ");
-        rows.push(`<li><b>${escapeHtml(c.name)}</b> ${escapeHtml(facts.join("・"))}${traits ? `<div class="field-hint">${escapeHtml(traits)}</div>` : ""}</li>`);
+        rows.push(`<li><b>${escapeHtml(c.name)}</b> ${escapeHtml(facts.join(" · "))}${traits ? `<div class="field-hint">${escapeHtml(traits)}</div>` : ""}</li>`);
       }
       for (const g of proposal.groups || []) {
         rows.push(`<li><b>${escapeHtml(g.name)}</b>${g.kind ? `(${escapeHtml(g.kind)})` : ""}: ${escapeHtml((g.members || []).join("、"))}</li>`);
       }
       for (const r of proposal.relationships || []) {
-        const extra = [r.form_of_address && `呼び方: ${r.form_of_address}`, r.tone && `口調: ${r.tone}`].filter(Boolean).join("・");
+        const extra = [r.form_of_address && t("aiBuild.fact.formOfAddress", { value: r.form_of_address }), r.tone && t("aiBuild.fact.tone", { value: r.tone })].filter(Boolean).join(" · ");
         rows.push(`<li>${escapeHtml(r.source)} → ${escapeHtml(r.target)}: <b>${escapeHtml(r.label)}</b> ${escapeHtml(extra)}</li>`);
       }
-      const billing = { lead: "主役", supporting: "脇役", minor: "端役" };
+      const billing = { lead: t("cast.billing.lead"), supporting: t("cast.billing.supporting"), minor: t("cast.billing.minor") };
       for (const c of proposal.casts || []) {
-        const facts = [billing[c.billing] || c.billing, c.performance_title, c.voice_gender, c.language, c.accent, c.pace && `速さ: ${c.pace}`].filter(Boolean);
-        const voice = c.voice_id ? `<div>声: ${escapeHtml(c.voice_id)}${c.voice_reason ? ` <span class="field-hint">${escapeHtml(c.voice_reason)}</span>` : ""}</div>` : "";
-        rows.push(`<li><b>${escapeHtml(c.character)}</b> ${escapeHtml(facts.join("・"))}${c.performance_description ? `<div class="field-hint">${escapeHtml(c.performance_description)}</div>` : ""}${voice}</li>`);
+        const facts = [billing[c.billing] || c.billing, c.performance_title, c.voice_gender, c.language, c.accent, c.pace && t("aiBuild.fact.pace", { value: c.pace })].filter(Boolean);
+        const voice = c.voice_id ? `<div>${escapeHtml(t("aiBuild.fact.voice", { value: c.voice_id }))}${c.voice_reason ? ` <span class="field-hint">${escapeHtml(c.voice_reason)}</span>` : ""}</div>` : "";
+        rows.push(`<li><b>${escapeHtml(c.character)}</b> ${escapeHtml(facts.join(" · "))}${c.performance_description ? `<div class="field-hint">${escapeHtml(c.performance_description)}</div>` : ""}${voice}</li>`);
       }
       if (proposal.synopsis) {
-        rows.push(`<li><b>作品全体のあらすじ</b><div>${escapeHtml(proposal.synopsis).replace(/\n/g, "<br>")}</div></li>`);
+        rows.push(`<li><b>${escapeHtml(t("reconcile.workSynopsis"))}</b><div>${escapeHtml(proposal.synopsis).replace(/\n/g, "<br>")}</div></li>`);
       }
       for (const a of proposal.acts || []) {
         const synopsis = a.synopsis ? `<div>${escapeHtml(a.synopsis).replace(/\n/g, "<br>")}</div>` : "";
-        rows.push(`<li><b>第${escapeHtml(String(a.number))}幕</b>${a.title ? `: ${escapeHtml(a.title)}` : ""}${synopsis}</li>`);
+        rows.push(`<li><b>${escapeHtml(t("common.act", { act: a.number }))}</b>${a.title ? `: ${escapeHtml(a.title)}` : ""}${synopsis}</li>`);
       }
       for (const sc of proposal.scenes || []) {
         const synopsis = sc.synopsis ? `<div>${escapeHtml(sc.synopsis).replace(/\n/g, "<br>")}</div>` : "";
-        rows.push(`<li><b>第${escapeHtml(String(sc.act))}幕のシーン${escapeHtml(String(sc.scene))}</b>${sc.title ? `: ${escapeHtml(sc.title)}` : ""}${synopsis}</li>`);
+        rows.push(`<li><b>${escapeHtml(t("common.actScene", { act: sc.act, scene: sc.scene }))}</b>${sc.title ? `: ${escapeHtml(sc.title)}` : ""}${synopsis}</li>`);
       }
       if ((proposal.dialogues || []).length) {
         const rows = proposal.dialogues
@@ -650,13 +663,13 @@ customElements.define(
             }</li>`;
           })
           .join("");
-        return `<details open><summary>提案の原稿</summary><ul>${rows}</ul></details>`;
+        return `<details open><summary>${escapeHtml(t("aiBuild.proposedDirection"))}</summary><ul>${rows}</ul></details>`;
       }
       if ((proposal.lines || []).length) {
         const lines = proposal.lines.map((l) => `<li><b>${escapeHtml(l.speaker)}</b>: ${escapeHtml(l.text)}</li>`).join("");
-        return `<details open><summary>提案の台詞</summary><ol>${lines}</ol></details>`;
+        return `<details open><summary>${escapeHtml(t("aiBuild.proposedLines"))}</summary><ol>${lines}</ol></details>`;
       }
-      return rows.length ? `<details><summary>提案の中身</summary><ul>${rows.join("")}</ul></details>` : "";
+      return rows.length ? `<details><summary>${escapeHtml(t("aiBuild.proposalDetails"))}</summary><ul>${rows.join("")}</ul></details>` : "";
     }
 
     wire(body) {
@@ -703,10 +716,10 @@ customElements.define(
       if (this.busy) return;
       const text = this.chatInput.trim();
       if (this.mode === "dialogue" && !text) {
-        showToast("発言を入力してください", "error");
+        showToast(t("aiBuild.enterMessage"), "error");
         return;
       }
-      this.busy = "生成AIが考えています…(手元の生成AIでは数分かかることがあります)";
+      this.busy = t("aiBuild.thinking");
       this.refreshChat();
       try {
         await apiFetch(`/projects/${this.projectId}/ai-build/${this.activeStep}/messages`, {
@@ -733,8 +746,8 @@ customElements.define(
     async clear() {
       const step = this.step();
       const scene = this.perScene() ? this.sceneEntries().find((e) => e.scene.id === this.sceneId) : null;
-      const target = `${step ? step.label : ""}${scene ? `(${scene.label})` : ""}`;
-      if (!confirm(`${target}の会話を消します。よろしいですか?(作品の内容は変わりません)`)) return;
+      const target = `${step ? step.label : ""}${scene ? ` (${scene.label})` : ""}`;
+      if (!confirm(t("aiBuild.confirmClear", { target }))) return;
       try {
         const params = this.messageParams();
         await apiFetch(`/projects/${this.projectId}/ai-build/${this.activeStep}/messages?${params}`, { method: "DELETE" });
@@ -750,12 +763,12 @@ customElements.define(
       if (
         this.perScene() &&
         SceneEdits.has(this.activeStep, this.sceneId) &&
-        !confirm("このシーンには、右側にSaveしていない入力があります。続けると、その入力は消えます。よろしいですか?")
+        !confirm(t("aiBuild.confirmDiscardUnsaved"))
       ) {
         return;
       }
       if (this.perScene()) SceneEdits.discard(this.activeStep, this.sceneId);
-      this.busy = action === "apply" ? "提案を下書きに反映しています…" : "提案を取り消しています…";
+      this.busy = action === "apply" ? t("aiBuild.applying") : t("aiBuild.undoing");
       this.refreshChat();
       try {
         await apiFetch(`/projects/${this.projectId}/ai-build/messages/${messageId}/${action}`, {
@@ -766,7 +779,7 @@ customElements.define(
         await this.reloadContent();
         await this.reloadMessages();
         showToast(
-          action === "apply" ? "提案を下書きに反映しました(Save Versionで確定)" : "提案を取り消しました",
+          action === "apply" ? t("aiBuild.applied") : t("aiBuild.undone"),
           "ok"
         );
       } catch (e) {
@@ -782,10 +795,10 @@ customElements.define(
         if (!(await SceneEdits.beforeVersion(this.draft, this.dramaturgyId))) return;
         const version = await this.draft.confirm();
         if (version === null) {
-          showToast(`確定する変更はありません(${this.draft.versionLabel()}のまま)`, "info");
+          showToast(t("draft.nothingToConfirm", { version: this.draft.versionLabel() }), "info");
           return;
         }
-        showToast(`版 v${version} として確定しました`, "ok");
+        showToast(t("draft.confirmed", { version }), "ok");
         this.dispatchEvent(new CustomEvent("ai-build-saved", { bubbles: true }));
         await this.reloadContent();
         this.render();
