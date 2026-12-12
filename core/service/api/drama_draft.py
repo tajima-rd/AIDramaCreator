@@ -19,6 +19,7 @@ import tempfile
 from typing import Optional
 
 from core.gis.io.geopackage import write_feature_layers
+from core.infra.io.model_definition_patch import KeyConflict
 from core.infra.store.drama_version_store import DraftInfo, DraftNotFoundError
 from core.infra.store.project_registry_store import resolve_layout
 from core.schema import (
@@ -26,8 +27,11 @@ from core.schema import (
     DramaDraftConfirmRequest,
     DramaDraftConfirmResult,
     DramaDraftCreateRequest,
+    DramaDraftDefinitionImportRequest,
+    DramaDraftDefinitionImportResult,
     DramaDraftGeodataImportRequest,
     DramaDraftGeodataImportResult,
+    DramaDraftImportKeyConflict,
     DramaDraftImportPathRequest,
     DramaDraftInfo,
     DramaDraftListResult,
@@ -147,6 +151,36 @@ def import_path(
         _db_path(project_id), draft_id, request.path, replace=request.replace
     )
     return DramaDraftChangeResult(revision=revision)
+
+
+def import_definition(
+    project_id: str, draft_id: str, request: DramaDraftDefinitionImportRequest
+) -> DramaDraftDefinitionImportResult:
+    """
+    モデル定義YAMLの文字列(分割したものは複数)を下書きに重ねる(Import > Model Definition YAML...)。apply=falseなら、
+    keyが下書きの既存の要素と衝突する所を返すだけ。取り込むときは、衝突した要素ごとの選択(YAML優先・DB優先)を渡す
+    (選ばれていない衝突があればImportKeyConflictError。core.infra.io.model_definition_patch)。
+    """
+    if not request.texts:
+        raise ValueError("取り込むモデル定義YAMLがありません。")
+    db_path = _db_path(project_id)
+    if not request.apply:
+        conflicts = drama_draft_editor.import_conflicts(db_path, draft_id, *request.texts)
+        return DramaDraftDefinitionImportResult(conflicts=[_conflict_info(c) for c in conflicts])
+    choices = {(c.kind, c.key): c.prefer for c in request.choices}
+    revision = drama_draft_editor.import_yaml(db_path, draft_id, *request.texts, choices=choices)
+    return DramaDraftDefinitionImportResult(revision=revision)
+
+
+def _conflict_info(conflict: KeyConflict) -> DramaDraftImportKeyConflict:
+    return DramaDraftImportKeyConflict(
+        kind=conflict.kind,
+        key=conflict.key,
+        existing_id=conflict.existing_id,
+        existing_label=conflict.existing_label,
+        imported_id=conflict.imported_id,
+        imported_label=conflict.imported_label,
+    )
 
 
 MAX_GEODATA_BYTES = 30 * 1024 * 1024

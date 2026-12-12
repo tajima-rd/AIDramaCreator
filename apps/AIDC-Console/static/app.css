@@ -1029,3 +1029,11 @@ production-report-view { display: flex; flex-direction: column; flex: 1 1 0; min
 .rp-fact-table th { font-weight: normal; color: var(--text-muted); background: var(--surface); white-space: nowrap; }
 .rp-log { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; }
 
+/* ---------------- Import > Model Definition YAML(model_import.js) ---------------- */
+
+.mi-bulk { display: flex; gap: 8px; margin: 8px 0; }
+.mi-table-wrap { max-height: 50vh; overflow: auto; }
+.mi-table td code { font-size: var(--fs-xs); }
+.mi-prefer { white-space: nowrap; }
+.mi-prefer label { margin-right: 8px; }
+

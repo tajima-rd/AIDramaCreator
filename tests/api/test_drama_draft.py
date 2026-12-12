@@ -9,6 +9,8 @@
 
 from pathlib import Path
 
+import yaml
+
 from tests.conftest import REPO_ROOT, parse_yaml
 from tests.core.test_drama_draft_editor import PROJECT_MODEL
 
@@ -134,3 +136,29 @@ def test_list_drafts_by_status(client, project):
     assert [d["draft_id"] for d in listed["drafts"]] == [kept]
     listed = parse_yaml(client.get(f"/projects/{project.project_id}/drama-drafts"))
     assert len(listed["drafts"]) == 2
+
+
+def test_import_definition_checks_key_conflicts_and_applies_choices(client, project):
+    """Import > Model Definition YAML...: 調べる(apply=false)→要素ごとにYAML優先・DB優先を選んで取り込む。"""
+    draft = _create(client, project, "Dramaturgy Editor")
+    url = _drafts(project, draft["draft_id"])
+    assert client.post(f"{url}/import", content="dramaturgy: {title: 既存の作品, acts: [{order: 0, title: 第一幕}]}\n").status_code == 200
+    texts = [p.read_text(encoding="utf-8") for p in sorted(SAMPLE_DRAMA_DIR.rglob("*.yaml"))]
+
+    # 置き換えなしの取り込みでkeyが重なれば、何も変えずに409
+    assert client.post(f"{url}/import", content="\n---\n".join(texts)).status_code == 409
+
+    def post(body):
+        return client.post(f"{url}/import-definition", content=yaml.safe_dump(body, allow_unicode=True))
+
+    checked = parse_yaml(post({"texts": texts, "apply": False}))
+    assert {(c["kind"], c["key"]) for c in checked["conflicts"]} >= {("dramaturgies", "dramaturgy_001"), ("acts", "act_001")}
+    assert checked["revision"] is None
+    assert post({"texts": texts, "choices": []}).status_code == 409  # 選び残しがある
+
+    choices = [{"kind": c["kind"], "key": c["key"], "prefer": "db"} for c in checked["conflicts"]]
+    resp = post({"texts": texts, "choices": choices})
+    assert resp.status_code == 200, resp.text
+    assert parse_yaml(resp)["revision"] >= 2
+    content = parse_yaml(client.get(f"{url}/content"))
+    assert [d["title"] for d in content["dramaturgies"]] == ["既存の作品", "令和但馬道中膝栗毛〜ハチ北スキー場編〜"]

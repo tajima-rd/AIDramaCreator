@@ -24,7 +24,12 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional, Union
 
-from core.infra.io.model_definition_patch import patch_spec
+from core.infra.io.model_definition_patch import (
+    KeyConflict,
+    key_conflicts,
+    patch_spec,
+    resolve_key_conflicts,
+)
 from core.infra.io.model_definition_reader import (
     ModelDefinition,
     build_model_definition_from_spec,
@@ -150,23 +155,41 @@ def _documents(yaml_texts: tuple[str, ...]) -> list[dict]:
 
 
 def _push(
-    db_path: str, draft_id: str, operation: str, documents: list[dict], replace: bool = False
+    db_path: str,
+    draft_id: str,
+    operation: str,
+    documents: list[dict],
+    replace: bool = False,
+    choices: Optional[dict[tuple[str, str], str]] = None,
 ) -> int:
     """
     部分YAMLを下書きの今の中身に重ね(replaceなら、中身をそれで置き換え)、組み立て直して検証してから履歴に積む。
     履歴の番号を返す。複数の文書は、分割ファイルと同じ規則で1つにまとめてから重ねる(分割した文書は、属する作品・幕を
     書かないことがあるため。まとめるときnullは無視されるので、値を消すには1つの文書で渡す)。
+    choicesを渡すのは取り込みだけ(keyの衝突の扱い。model_definition_patch.resolve_key_conflicts。選ばれていない衝突が
+    あればImportKeyConflictErrorで、何も積まない)。
     """
-    patch = documents[0] if len(documents) == 1 else merge_documents(documents)
+    patch = _merged(documents)
     with _connect(db_path) as conn:
         _require_open(conn, draft_id)
         if replace:
             spec = patch or {}
         else:
-            base = load_documents(drama_version_store.read_revision_snapshot(conn, draft_id))
-            spec = patch_spec(base[0] if base else {}, [patch])
+            base = _base_spec(conn, draft_id)
+            if choices is not None:
+                patch = resolve_key_conflicts(base, patch or {}, choices)
+            spec = patch_spec(base, [patch])
         snapshot = _snapshot(build_model_definition_from_spec(spec))
         return drama_version_store.add_revision(conn, draft_id, operation, snapshot)
+
+
+def _merged(documents: list[dict]) -> dict:
+    return documents[0] if len(documents) == 1 else merge_documents(documents)
+
+
+def _base_spec(conn: sqlite3.Connection, draft_id: str) -> dict:
+    base = load_documents(drama_version_store.read_revision_snapshot(conn, draft_id))
+    return base[0] if base else {}
 
 
 def apply_to_draft(db_path: str, draft_id: str, *yaml_texts: str) -> int:
@@ -179,22 +202,41 @@ def edit_draft(db_path: str, draft_id: str, *yaml_texts: str) -> int:
     return _push(db_path, draft_id, "edit", _documents(yaml_texts))
 
 
-def import_yaml(db_path: str, draft_id: str, *yaml_texts: str, replace: bool = False) -> int:
+def import_yaml(
+    db_path: str,
+    draft_id: str,
+    *yaml_texts: str,
+    replace: bool = False,
+    choices: Optional[dict[tuple[str, str], str]] = None,
+) -> int:
     """
     モデル定義YAMLの文字列(分割したものは複数)を取り込む。既定は下書きの中身に重ね、replaceなら中身をそれで置き換える。
-    履歴の番号を返す。
+    履歴の番号を返す。keyが既存の要素と衝突すれば、choices((種類, key)→yaml/db)で選ばれた方を優先する
+    (選ばれていない衝突があればImportKeyConflictError)。
     """
-    return _push(db_path, draft_id, "import", _documents(yaml_texts), replace)
+    return _push(db_path, draft_id, "import", _documents(yaml_texts), replace, choices or {})
+
+
+def import_conflicts(db_path: str, draft_id: str, *yaml_texts: str) -> list[KeyConflict]:
+    """取り込む前に、keyの衝突を調べる(下書きは変えない)。"""
+    patch = _merged(_documents(yaml_texts))
+    with _connect(db_path) as conn:
+        _require_open(conn, draft_id)
+        return key_conflicts(_base_spec(conn, draft_id), patch or {})
 
 
 def import_definition(
-    db_path: str, draft_id: str, path: Union[str, Path], replace: bool = False
+    db_path: str,
+    draft_id: str,
+    path: Union[str, Path],
+    replace: bool = False,
+    choices: Optional[dict[tuple[str, str], str]] = None,
 ) -> int:
-    """モデル定義YAMLのファイル、または分割したファイルを置いたディレクトリを取り込む(重ね方はimport_yamlと同じ)。"""
+    """モデル定義YAMLのファイル、または分割したファイルを置いたディレクトリを取り込む(重ね方・keyの衝突はimport_yamlと同じ)。"""
     documents: list[dict] = []
     for file in definition_files(path):
         documents.extend(load_documents(file.read_text(encoding="utf-8")))
-    return _push(db_path, draft_id, "import", documents, replace)
+    return _push(db_path, draft_id, "import", documents, replace, choices or {})
 
 
 def undo(db_path: str, draft_id: str) -> int:

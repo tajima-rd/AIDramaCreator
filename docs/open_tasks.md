@@ -38,7 +38,7 @@
 - [x] エージェントの再設計(`BaseAgent`・`AgentTask`、作品が所有、DB・YAML・Agentsタブ。2026-10-01)
 - [x] エージェントの既定の2段(システム既定`core/default/agents/`・プロジェクトのユーザー既定)と、Agentsタブの既定の読み込み(2026-10-02)
 - [ ] システム既定の文面(役割・厳守事項・禁止事項・タスク)の見直し(暫定。ユーザー)
-- [ ] 作品があるプロジェクトへの取り込みで`key`が衝突する([known_issues.md](known_issues.md))
+- [x] 作品があるプロジェクトへの取り込みで`key`が衝突する(2026-12-12。Import > Model Definition YAML...で要素ごとにYAML優先・DB優先を選ぶ)
 - [x] エージェントの情報からSystemを組み立てる`core/prompt`の共通の部品(`agent_instruction.py`)と、生成AIを呼ぶ処理(`service/process/genai`)
 - [x] ~~制作の流れ(main.py)のプロンプトをエージェントの情報から組み立てる形へ移す~~(2026-12-12、旧来の制作の流れ(main.py)を削除したので不要になった)
 - [ ] SQLiteの残り: Datasetの台帳と作品の結び付け(台帳の`drama_id`は地図の補助情報のDatasetで使っている。作品ごとのDatasetの一覧等は未実装)

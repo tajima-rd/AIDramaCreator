@@ -193,6 +193,19 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   QGIS等でそのまま開ける。GISの道具からの編集は、KML・GeoPackageの取り込み・書き出しで下書きを通す(書き出しは保留)。詳細は
   [database_design.md](database_design.md)「GeoPackage」。
 
+### モデル定義YAMLの取り込み(Import > Model Definition YAML...。2026-12-12ユーザー決定・実装)
+
+- モデル定義YAMLのファイル(1つ、または分割したファイルをまとめて)を、編集用の下書き(Dramaturgy Editor等と共通)に重ねる。確定はSave Version。
+- **keyの衝突**: 下書きの中身のkeyは書き出すたびに種類と通し番号(`act_001`等)で振られるので、別の作品のYAMLのkeyと重なる
+  (以前は「Actのkey 'act_001' が2つあります」で断っていた)。取り込む前にサーバーが調べ(`apply: false`)、衝突があれば**要素ごとに**選んでもらう:
+  - **YAML優先**: YAMLの要素で、同じkeyの既存の要素を上書きする(既存のidを保つ。既存を参照している所はそのまま)。
+  - **DB優先**: 既存の要素はそのまま残し、YAMLの要素はkeyを付け替えて(`act_001_2`等)別の要素として足す(YAMLの中の参照`{ref: key}`も付け替える)。
+  - idが既存の要素と同じなら同じ要素なので聞かない(keyは既存に合わせ、YAMLの中の参照も合わせる)。種類は要素を持つ一覧の名前で見分ける。
+  - 選ばれていない衝突が残れば、何も変えずに409。本文をそのまま送る`/import`も、衝突があれば409(`import-definition`で選んで取り込む)。
+- Apply・直接編集には使わない(画面・生成AIは今の中身のkeyで要素を指すため。database_design.mdの重ね合わせの規則のまま)。
+- 実装: `core/infra/io/model_definition_patch.py`の`key_conflicts`・`resolve_key_conflicts`、`drama_draft_editor.import_conflicts`・`import_yaml(choices=)`、
+  API`POST /projects/{id}/drama-drafts/{draft_id}/import-definition`(`texts`・`apply`・`choices`)、画面`static/model_import.js`。
+
 ### 場所の地図の取り込み(2026-10-02ユーザー決定・実装)
 
 - 対象はKML(Google マイマップの書き出しの`.xml`も)・KMZ・GeoPackage。**作品ごとに取り込む**(場所・移動の実体はプロジェクトに入り、
@@ -273,7 +286,8 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   - **日付(`input[type=date]`)もプルダウンと同じ**高さ・文字の大きさ・枠・背景にする(Report Editorの報告日は段階のプルダウンと並ぶ)。
     Chromeの既定では日付だけ等幅の文字になるので、selectと同じ部品の既定の文字(`font: -webkit-small-control`)に戻す。
   - **ファイルの欄(`input[type=file]`)の「Choose File」のボタン**も、`::file-selector-button`で`.btn`と同じ高さ・文字・枠・背景にする。
-- メニュー: Project・**Edit**・**Tools**・Connection(2026-12-11ユーザー決定)。**Editは作品を開いて直す画面(○○ Editor)、Toolsは決まった手順で
+- メニュー: Project・**Edit**・**Import**・**Tools**・Connection(2026-12-11ユーザー決定。Importは2026-12-12にEditの隣に足した。ファイルから下書きへの取り込み。
+  今は`Model Definition YAML...`だけ。下の「モデル定義YAMLの取り込み」)。**Editは作品を開いて直す画面(○○ Editor)、Toolsは決まった手順で
   処理を進める道具**。Editに`New Dramaturgy...`(題・幕数・言語。空の幕を持つ作品を作り、すぐに確定する)、`Dramaturgy Editor`(Treeで選んだ作品。
   QIDMのDomain Editorにあたる)・`Location Editor`(下の「地図の上での場所の編集」)・`Character Editor`・`Report Editor`(制作報告書と変更の記録。12節)、
   `AI Editor`(生成AIと相談しながら作る。10節)。Report EditorはCharacter Editorの下(AI Editorとは役割が違う。2026-12-11ユーザー決定)。Toolsに`Reconcile from Script...`(11節)。
@@ -488,7 +502,7 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   (2026-12-11〜12、AI EditorのCharacters系のタブで「characterKey is not defined」)を見逃した。
 - テストはサーバーをテストの中で起動し(実レジストリに触れない)、インストール済みのChromeをplaywrightで動かす。台詞・原稿・配役のある作品を
   開き、Edit・Tools・Projectの主なパネルとタブ(Dramaturgy Editor・Character Editor・AI Editor・Location Editor・Report Editor・Reconcile・
-  Preferences)を順に開いて、捕まえていない例外(pageerror)とエラーの通知(showToastのerror)が無いことを確かめる。生成AIを呼ぶボタンは押さず、
+  Preferences)を順に開き、Import > Model Definition YAML...でサンプルの作品を取り込んで(衝突の表でDB優先を選ぶ)、捕まえていない例外(pageerror)とエラーの通知(showToastのerror)が無いことを確かめる。生成AIを呼ぶボタンは押さず、
   外部への通信(地図のタイル等)は止める。パネル・タブを足したら、このテストにも足す。
 - 見た目は、環境変数`AIDC_GUI_SCREENSHOT_DIR`にフォルダを指定して走らせると、開いた画面ごとの写真(PNG)が残るので、それを見て確かめる
   (1366×768。小さい画面は必要に応じて別に確かめる)。playwrightかChromeが無ければskipする。

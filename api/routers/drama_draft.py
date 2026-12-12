@@ -15,10 +15,12 @@ from api.yaml_io import parse_yaml_body, read_text_body, yaml_response
 from core.schema import (
     DramaDraftConfirmRequest,
     DramaDraftCreateRequest,
+    DramaDraftDefinitionImportRequest,
     DramaDraftGeodataImportRequest,
     DramaDraftImportPathRequest,
     DramaDraftMapSaveRequest,
 )
+from core.service.api import ImportKeyConflictError
 from core.service.api import drama_draft as drama_draft_api
 
 router = APIRouter()
@@ -73,9 +75,24 @@ async def edit_draft(project_id: str, draft_id: str, request: Request):
 
 @router.post("/projects/{project_id}/drama-drafts/{draft_id}/import")
 async def import_yaml(project_id: str, draft_id: str, request: Request, replace: bool = False):
+    """keyが既存の要素と衝突すれば409(import-definitionで要素ごとにYAML優先・DB優先を選んで取り込む)。"""
     text = await read_text_body(request)
     try:
         return yaml_response(drama_draft_api.import_yaml(project_id, draft_id, text, replace))
+    except ImportKeyConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except _INVALID as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.post("/projects/{project_id}/drama-drafts/{draft_id}/import-definition")
+async def import_definition(project_id: str, draft_id: str, request: Request):
+    """apply=falseでkeyの衝突を調べるだけ。選ばれていない衝突が残れば409。"""
+    body = await parse_yaml_body(request, DramaDraftDefinitionImportRequest)
+    try:
+        return yaml_response(drama_draft_api.import_definition(project_id, draft_id, body))
+    except ImportKeyConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except _INVALID as exc:
         raise _bad_request(exc) from exc
 
@@ -87,6 +104,8 @@ async def import_path(project_id: str, draft_id: str, request: Request):
         return yaml_response(drama_draft_api.import_path(project_id, draft_id, body))
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ImportKeyConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except _INVALID as exc:
         raise _bad_request(exc) from exc
 

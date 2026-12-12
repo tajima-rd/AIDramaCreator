@@ -21,6 +21,7 @@ import time
 
 import pytest
 
+from tests.api.test_drama_draft import SAMPLE_DRAMA_DIR
 from tests.api.test_reconcile import WORLD
 from tests.conftest import parse_yaml
 
@@ -183,6 +184,28 @@ def test_console_panels_open_without_errors(server_url, work):
         ui.shot("reconcile")
         ui.menu("Project", "Preferences")
         visited["Project"] = ui.click_tabs("#po-tabs")
+
+        # Import > Model Definition YAML...: サンプルの作品(分割したファイル)を取り込む。keyが既存の作品と重なるので、
+        # 衝突の表で要素ごとの優先を選ぶ(すべて選ぶまでImportを押せない)
+        ui.menu("Import", "Model Definition YAML")
+        page.set_input_files("#mi_files", [str(p) for p in sorted(SAMPLE_DRAMA_DIR.rglob("*.yaml"))])
+        page.locator("#modal-box .btn-primary").click()
+        ui.settle()
+        assert page.locator(".mi-table tbody tr").count() > 0
+        assert page.locator("#modal-box .modal-footer .btn-primary").is_disabled()
+        ui.shot("import_conflicts")
+        page.locator("[data-mi-all='db']").click()
+        page.locator("#modal-box .modal-footer .btn-primary").click()
+        ui.settle()
+        titles = page.evaluate(
+            """async () => {
+              const drafts = (await apiFetch(`/projects/${state.project.project_id}/drama-drafts?status=open`)).drafts;
+              const draft = drafts.find((d) => d.title === "Dramaturgy Editor");
+              const content = await apiFetch(`/projects/${state.project.project_id}/drama-drafts/${draft.draft_id}/content`);
+              return content.dramaturgies.map((d) => d.title);
+            }"""
+        )
+        assert titles == [work["title"], "令和但馬道中膝栗毛〜ハチ北スキー場編〜"], titles
 
         errors = page.evaluate("() => window.__aidcErrors")
         browser.close()

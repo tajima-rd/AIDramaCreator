@@ -962,6 +962,20 @@ async function mountCharacterEditor(projectId, { characterKey = null } = {}) {
 // 作品の追加専用の下書きを作って確定するため、Dramaturgy Editorの下書きに確定していない変更があると、
 // その下書きが確定できなくなる。そのため、変更があれば先にSave Versionを求める(変更が無ければ、
 // 次にDramaturgy Editorを開くときに作り直される)。
+// Treeの作品の一覧と、開いている編集の画面(Dramaturgy Editor・人物パネル・地図・AI Editor)を読み直す
+// (作品の作成・モデル定義YAMLの取り込みで、画面の持つ下書きの中身が古くなったとき)
+async function reloadOpenedEditors(projectId) {
+  await reloadGroupNode("dramaturgies");
+  const panel = openedPanel("dramaturgy-editor-panel");
+  if (panel) await panel.load(projectId, panel.dramaturgyId);
+  const characterPanel = openedPanel("character-editor-panel");
+  if (characterPanel) await characterPanel.load(projectId);
+  const mapPanel = openedPanel("location-map-panel");
+  if (mapPanel) await mapPanel.load(projectId, mapPanel.dramaturgyId);
+  const aiBuildPanel = openedPanel("ai-build-panel");
+  if (aiBuildPanel) await aiBuildPanel.load(projectId, aiBuildPanel.dramaturgyId);
+}
+
 async function actionNewDramaturgy() {
   if (!state.project) {
     showToast("先にプロジェクトを開いてください", "error");
@@ -1039,16 +1053,8 @@ async function actionNewDramaturgy() {
             }
             closeModal();
             showToast(`作品「${title}」を作成しました`, "ok");
-            await reloadGroupNode("dramaturgies");
             // 開いているDramaturgy Editor・人物パネル・地図・AI Editorは古い版の下書きを持っているので、新しい版から開き直す
-            const panel = openedPanel("dramaturgy-editor-panel");
-            if (panel) await panel.load(projectId, panel.dramaturgyId);
-            const characterPanel = openedPanel("character-editor-panel");
-            if (characterPanel) await characterPanel.load(projectId);
-            const mapPanel = openedPanel("location-map-panel");
-            if (mapPanel) await mapPanel.load(projectId, mapPanel.dramaturgyId);
-            const aiBuildPanel = openedPanel("ai-build-panel");
-            if (aiBuildPanel) await aiBuildPanel.load(projectId, aiBuildPanel.dramaturgyId);
+            await reloadOpenedEditors(projectId);
           } catch (e) {
             showApiError(e);
           }
@@ -1224,6 +1230,13 @@ function buildMenus() {
         { separator: true },
         { label: "AI Editor", icon: "ai_all", action: actionOpenAiBuild },
       ],
+    },
+    // Importはファイルから下書きへ取り込むもの(2026-12-12ユーザー決定。Editの隣)
+    {
+      id: "import",
+      label: "Import",
+      enabled: true,
+      items: [{ label: "Model Definition YAML...", icon: "import", action: actionImportModelDefinition }],
     },
     // Editは作品を開いて直す画面(○○ Editor)、Toolsは決まった手順で処理を進める道具(2026-12-11ユーザー決定)
     {

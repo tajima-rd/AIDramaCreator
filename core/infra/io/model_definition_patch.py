@@ -11,6 +11,15 @@
 - dramaturgy(単数)は、dramaturgiesの1要素として扱う。
 
 ここでは対応表を重ねるだけで、形の検証と参照の解決はしない(重ねた後にmodel_definition_readerで組み立てる)。
+
+取り込み(Import > Model Definition YAML...)のkeyの衝突(key_conflicts・resolve_key_conflicts。2026-12-12ユーザー決定):
+重ねる先のkeyは書き出すたびに種類と通し番号(act_001等)で振られるので、別の作品のYAMLのkeyと重なることがある。
+- idが重ねる先の要素と同じなら同じ要素。keyは重ねる先のものに合わせる(YAMLの中の参照も)。利用者には聞かない
+- idが違う(または無い)のにkeyが同じなら衝突。利用者が要素ごとに選ぶ:
+  YAML優先(yaml)=YAMLの要素で、同じkeyの既存の要素を上書きする(既存のidを保つ)。
+  DB優先(db)=既存の要素はそのまま。YAMLの要素はkeyを付け替えて別の要素として足す(YAMLの中の参照も付け替える)
+- 種類は要素を持つ一覧の名前で見分ける(エージェントは職能をまとめてagents)。Apply・直接編集には使わない
+  (画面・生成AIは今の中身のkeyで要素を指すため)
 """
 
 import copy
@@ -134,3 +143,146 @@ def _check_no_delete(value: Any, where: str) -> None:
     elif isinstance(value, list):
         for child in value:
             _check_no_delete(child, where)
+
+
+# ---------------------------------------------------------------------------
+# 取り込みのkeyの衝突
+# ---------------------------------------------------------------------------
+
+PREFER_YAML = "yaml"
+PREFER_DB = "db"
+
+
+class KeyConflict:
+    """取り込むYAMLの要素と、重ねる先の別の要素が、同じ種類で同じkeyを持つ。labelは画面に出す名前(題・名前・台詞)。"""
+
+    def __init__(self, kind: str, key: str, existing_id: Optional[str], existing_label: str, imported_id: Optional[str], imported_label: str):
+        self.kind: str = kind
+        self.key: str = key
+        self.existing_id: Optional[str] = existing_id
+        self.existing_label: str = existing_label
+        self.imported_id: Optional[str] = imported_id
+        self.imported_label: str = imported_label
+
+
+class ImportKeyConflictError(Exception):
+    """取り込むYAMLのkeyが重ねる先と衝突し、どちらを優先するかが選ばれていない(選ばれていない衝突を持つ)。"""
+
+    def __init__(self, conflicts: list[KeyConflict]):
+        super().__init__(
+            "取り込むYAMLのkeyが、下書きの既存の要素と重なっています: "
+            + "、".join(f"{c.kind} '{c.key}'" for c in conflicts)
+            + "。要素ごとにYAML優先かDB優先かを選んでください"
+        )
+        self.conflicts: list[KeyConflict] = conflicts
+
+
+def _label(node: dict[str, Any]) -> str:
+    for name in ("title", "name", "label", "text", "synopsis"):
+        if isinstance(node.get(name), str) and node[name].strip():
+            text = node[name].strip()
+            return text if len(text) <= 40 else text[:40] + "…"
+    return ""
+
+
+def _elements(value: Any, field: Optional[str] = None, in_agents: bool = False):
+    """keyを持つ要素を(種類, 要素)で返す。種類は要素を持つ一覧・属性の名前(agentsの下はまとめてagents)。"""
+    if isinstance(value, dict):
+        if field is not None and isinstance(value.get("key"), str):
+            yield ("agents" if in_agents else field), value
+        for name, child in value.items():
+            yield from _elements(child, name, in_agents or name == "agents")
+    elif isinstance(value, list):
+        for child in value:
+            if isinstance(child, dict):
+                yield from _elements(child, field, in_agents)
+
+
+def _refs(value: Any):
+    """参照({ref: key})を返す。"""
+    if isinstance(value, dict):
+        if isinstance(value.get("ref"), str) and "key" not in value:
+            yield value
+        for child in value.values():
+            yield from _refs(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _refs(child)
+
+
+def _index(base: dict[str, Any]) -> tuple[dict[tuple[str, str], dict], dict[tuple[str, str], dict]]:
+    by_key: dict[tuple[str, str], dict] = {}
+    by_id: dict[tuple[str, str], dict] = {}
+    for kind, node in _elements(base):
+        by_key[(kind, node["key"])] = node
+        if node.get("id"):
+            by_id[(kind, str(node["id"]))] = node
+    return by_key, by_id
+
+
+def key_conflicts(base: dict[str, Any], patch: dict[str, Any]) -> list[KeyConflict]:
+    """取り込むYAML(patch)を重ねる先(base)に重ねたときの、keyの衝突(YAMLの中の並び順)。"""
+    base = _with_dramaturgies(copy.deepcopy(base or {}), "重ねる先")
+    patch = _with_dramaturgies(copy.deepcopy(patch or {}), "取り込むYAML")
+    by_key, by_id = _index(base)
+    conflicts: list[KeyConflict] = []
+    for kind, node in _elements(patch):
+        same = by_key.get((kind, node["key"]))
+        if same is None:
+            continue
+        imported_id = str(node["id"]) if node.get("id") else None
+        if imported_id and (imported_id == str(same.get("id")) or (kind, imported_id) in by_id):
+            continue  # idで同じ要素と分かる(keyは重ねる先に合わせる)
+        conflicts.append(KeyConflict(kind, node["key"], same.get("id"), _label(same), imported_id, _label(node)))
+    return conflicts
+
+
+def resolve_key_conflicts(base: dict[str, Any], patch: dict[str, Any], choices: dict[tuple[str, str], str]) -> dict[str, Any]:
+    """
+    取り込むYAML(patch)のkeyを、重ねる先(base)に合わせて直したものを返す(patch_specに渡す前に使う)。
+    choicesは(種類, key)→yaml/db。選ばれていない衝突があればImportKeyConflictError(何も変えない)。
+    """
+    conflicts = key_conflicts(base, patch)
+    missing = [c for c in conflicts if choices.get((c.kind, c.key)) not in (PREFER_YAML, PREFER_DB)]
+    if missing:
+        raise ImportKeyConflictError(missing)
+    base = _with_dramaturgies(copy.deepcopy(base or {}), "重ねる先")
+    patch = _with_dramaturgies(copy.deepcopy(patch or {}), "取り込むYAML")
+    by_key, by_id = _index(base)
+    taken = {(kind, key) for kind, key in by_key} | {(kind, node["key"]) for kind, node in _elements(patch)}
+    renamed: dict[str, tuple[str, str]] = {}  # YAMLの中の古いkey→(種類, 新しいkey)
+
+    def rename(kind: str, node: dict[str, Any], new_key: str) -> None:
+        old = node["key"]
+        if old in renamed and renamed[old] != (kind, new_key):
+            raise ValueError(f"取り込むYAMLでkey '{old}' が複数の種類に使われているため、付け替えられません。YAMLのkeyを直してください")
+        renamed[old] = (kind, new_key)
+        node["key"] = new_key
+
+    for kind, node in list(_elements(patch)):
+        key = node["key"]
+        imported_id = str(node["id"]) if node.get("id") else None
+        known = by_id.get((kind, imported_id)) if imported_id else None
+        if known is not None:
+            if known["key"] != key:
+                rename(kind, node, known["key"])  # 同じ要素。keyを重ねる先に合わせる
+            continue
+        same = by_key.get((kind, key))
+        if same is None:
+            continue
+        if choices[(kind, key)] == PREFER_YAML:
+            if same.get("id"):
+                node["id"] = same["id"]  # 既存の要素に重ねる(既存のidを保つ)
+            else:
+                node.pop("id", None)
+        else:
+            number = 2
+            while (kind, f"{key}_{number}") in taken:
+                number += 1
+            taken.add((kind, f"{key}_{number}"))
+            rename(kind, node, f"{key}_{number}")
+    for ref in _refs(patch):
+        if ref["ref"] in renamed:
+            ref["ref"] = renamed[ref["ref"]][1]
+    return patch
+

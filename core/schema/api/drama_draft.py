@@ -5,7 +5,7 @@
 リクエストの本文そのものとして受け取る(docs/database_design.md「部分YAMLの重ね合わせ」)。
 """
 
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel
 
@@ -48,6 +48,38 @@ class DramaDraftImportPathRequest(BaseModel):
 
     path: str
     replace: bool = False
+
+
+class DramaDraftImportKeyConflict(BaseModel):
+    """取り込むYAMLの要素と、下書きの別の要素が、同じ種類で同じkeyを持つ(labelは題・名前等)。"""
+
+    kind: str  # 要素の種類(要素を持つ一覧の名前。acts・scenes・characters等)
+    key: str
+    existing_id: Optional[str] = None
+    existing_label: str = ""
+    imported_id: Optional[str] = None
+    imported_label: str = ""
+
+
+class DramaDraftImportKeyChoice(BaseModel):
+    """衝突した要素ごとの選択。yaml=YAMLの要素で既存の要素を上書き(既存のidを保つ)、db=既存を残しYAMLの要素は別の要素として足す。"""
+
+    kind: str
+    key: str
+    prefer: Literal["yaml", "db"]
+
+
+class DramaDraftDefinitionImportRequest(BaseModel):
+    """モデル定義YAMLの取り込み(Import > Model Definition YAML...)。apply=falseなら、keyの衝突を調べるだけ。"""
+
+    texts: list[str]  # モデル定義YAMLの文字列(分割したファイルは複数)
+    apply: bool = True
+    choices: list[DramaDraftImportKeyChoice] = []
+
+
+class DramaDraftDefinitionImportResult(BaseModel):
+    conflicts: list[DramaDraftImportKeyConflict] = []
+    revision: Optional[int] = None  # 取り込んだときの履歴の番号(調べるだけならNone)
 
 
 class DramaDraftGeodataImportRequest(BaseModel):
