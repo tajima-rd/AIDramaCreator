@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,18 +12,17 @@
 <div class="menubar" id="menubar">
   <div class="menubar-left" id="menubar-left"></div>
   <div class="menubar-right">
-    <span class="status-badge" id="server-badge">Server: not connected</span>
-    <span class="status-badge" id="project-badge">Project: none</span>
+    <select id="ui-language" class="ui-language-select"></select>
+    <span class="status-badge" id="server-badge"></span>
+    <span class="status-badge" id="project-badge"></span>
   </div>
 </div>
 
 <div class="layout">
   <aside class="sidebar">
     <section class="tree-pane">
-      <h2>Tree</h2>
-      <div id="tree-root" class="tree">
-        <p class="placeholder">プロジェクトを開くと構造が表示されます。</p>
-      </div>
+      <h2 id="tree-title"></h2>
+      <div id="tree-root" class="tree"></div>
     </section>
   </aside>
   <div class="splitter" id="tree-splitter"></div>
@@ -39,6 +38,7 @@
 <script src="static/vendor/js-yaml.min.js"></script>
 <script src="static/vendor/leaflet/leaflet.js"></script>
 <script src="static/vendor/leaflet-geoman/leaflet-geoman.min.js"></script>
+<script src="static/i18n.js"></script>
 <script src="static/app.js"></script>
 <script src="static/project_files.js"></script>
 <script src="static/data_viewer_panel.js"></script>

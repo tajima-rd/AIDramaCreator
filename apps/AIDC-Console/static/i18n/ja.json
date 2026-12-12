@@ -1,0 +1,273 @@
+{
+  "common": {
+    "button": {
+      "cancel": "キャンセル",
+      "ok": "OK",
+      "create": "作成",
+      "open": "開く",
+      "save": "保存",
+      "saveAs": "名前を付けて保存",
+      "delete": "削除",
+      "add": "追加",
+      "connect": "接続",
+      "update": "更新"
+    },
+    "loading": "読み込んでいます…",
+    "notSet": "(未設定)",
+    "sentenceSeparator": "",
+    "validation": {
+      "required": "入力してください",
+      "positiveInteger": "1以上の整数を入力してください",
+      "folderNameSlash": "フォルダ名に / や \\ は使えません"
+    },
+    "toast": {
+      "saved": "保存しました。",
+      "savedToDownloads": "ダウンロードフォルダに保存しました。",
+      "openProjectFirst": "先にプロジェクトを開いてください",
+      "selectDramaturgyFirst": "先にツリーの「作品」で作品を選んでください",
+      "noOpenProject": "開いているプロジェクトがありません",
+      "unconfirmedChangesFirst": "作品エディタ・人物エディタに確定していない変更があります。先に「版を確定」で確定してください"
+    },
+    "splitter": {
+      "width": "ドラッグで幅を変える(ダブルクリックで元に戻す)",
+      "height": "ドラッグで高さを変える(ダブルクリックで元に戻す)"
+    }
+  },
+  "api": {
+    "notConnected": "サーバーに接続していません。先に「接続 > サーバーに接続...」を実行してください。",
+    "cannotConnect": "サーバーに接続できません: {{error}}"
+  },
+  "menu": {
+    "project": {
+      "title": "プロジェクト",
+      "createNewProject": "新しいプロジェクト...",
+      "openProject": "プロジェクトを開く...",
+      "importProject": "プロジェクトを取り込む...",
+      "exportProject": "プロジェクトを書き出す...",
+      "save": "保存",
+      "saveAs": "名前を付けて保存...",
+      "closeProject": "プロジェクトを閉じる",
+      "baseFolder": "基準フォルダ...",
+      "preferences": "設定...",
+      "exit": "終了"
+    },
+    "edit": {
+      "title": "編集",
+      "newDramaturgy": "新しい作品...",
+      "dramaturgyEditor": "作品エディタ",
+      "locationEditor": "場所エディタ",
+      "characterEditor": "人物エディタ",
+      "reportEditor": "報告書エディタ",
+      "aiEditor": "AIエディタ"
+    },
+    "import": {
+      "title": "取り込み",
+      "modelDefinition": "モデル定義YAML..."
+    },
+    "tools": {
+      "title": "ツール",
+      "reconcile": "台本からの遡り修正..."
+    },
+    "connection": {
+      "title": "接続",
+      "connect": "サーバーに接続...",
+      "test": "接続を確認",
+      "disconnect": "切断"
+    }
+  },
+  "badge": {
+    "server": "サーバー: {{url}}",
+    "serverNone": "サーバー: 未接続",
+    "project": "プロジェクト: {{name}}",
+    "projectNone": "プロジェクト: なし",
+    "language": "表示言語"
+  },
+  "tree": {
+    "title": "ツリー",
+    "project": "プロジェクト",
+    "dramaturgies": "作品",
+    "datasets": "データセット",
+    "empty": "(空)",
+    "loadFailed": "(読み込みに失敗しました)",
+    "openProjectHint": "プロジェクトを開くと構造が表示されます。"
+  },
+  "connection": {
+    "dialogTitle": "サーバーに接続",
+    "baseUrl": "サーバーのURL",
+    "succeeded": "接続しました。",
+    "unexpectedResponse": "サーバーから予期しない応答がありました",
+    "disconnected": "切断しました"
+  },
+  "project": {
+    "updatePath": {
+      "title": "場所を更新",
+      "newPath": "新しい場所",
+      "hint": "project.yamlが実際に置かれているフォルダ。「参照...」で選べます。",
+      "updated": "場所を更新しました"
+    },
+    "place": {
+      "location": "作る場所",
+      "folderName": "フォルダ名",
+      "destination": "作成先: {{path}}"
+    },
+    "create": {
+      "title": "新しいプロジェクト",
+      "name": "プロジェクトの名前",
+      "locationHint": "プロジェクトのフォルダを作る場所。既定は基準フォルダ(プロジェクト > 基準フォルダ...)です。",
+      "created": "プロジェクト「{{name}}」を作成しました"
+    },
+    "open": {
+      "title": "プロジェクトを開く",
+      "directory": "フォルダ",
+      "directoryHint": "project.yamlが置かれているフォルダ。「参照...」で選べます(USBメモリ等もここから)。",
+      "recent": "最近のプロジェクト",
+      "noRecent": "(登録済みプロジェクトはありません)",
+      "openThisOne": "こちらを開く",
+      "opened": "プロジェクト「{{name}}」を開きました"
+    },
+    "saveAs": {
+      "title": "名前を付けて保存",
+      "newName": "新しいプロジェクトの名前(空なら今の名前のまま)",
+      "locationHint": "複製を作る場所。既定は基準フォルダです。",
+      "saved": "「{{name}}」として {{path}} に保存しました"
+    },
+    "closed": "プロジェクトを閉じました",
+    "exit": {
+      "title": "終了",
+      "body": "Web版のため、アプリケーションを直接終了することはできません。このタブを閉じてください。"
+    }
+  },
+  "dramaturgy": {
+    "new": {
+      "title": "新しい作品",
+      "titleField": "題",
+      "actCount": "幕の数",
+      "actCountHint": "空の幕をこの数だけ作ります(後から作品エディタの「幕」タブで追加・削除できます)",
+      "inputLanguage": "制作の言語",
+      "inputLanguageHint": "制作に使う言語(台詞を書く言語)",
+      "outputLanguage": "既定の音声の言語",
+      "outputLanguageHint": "既定の音声の言語。ほかの言語の訳文は、作品エディタの「シーン」タブで作れます",
+      "created": "作品「{{title}}」を作成しました"
+    }
+  },
+  "mapImport": {
+    "result": "{{file}}を取り込みました(場所 新規{{locationsCreated}}・更新{{locationsUpdated}}、移動 新規{{flowsCreated}}・更新{{flowsUpdated}})。",
+    "auxiliary": "補助情報{{count}}件をデータセット「{{dataset}}」に保存しました。",
+    "confirmHint": "「版を確定」で確定してください。"
+  },
+  "report": {
+    "editorTitle": "報告書エディタ",
+    "editorTitleWithWork": "報告書エディタ — {{title}}",
+    "reportName": "第{{number}}報",
+    "status": {
+      "draft": "下書き",
+      "finalized": "発行済み",
+      "finalizedOn": "発行済み({{date}})"
+    },
+    "stage": {
+      "title": "段階",
+      "selectTitle": "段階: 報告の対象の工程",
+      "proposal": "企画",
+      "characters": "人物",
+      "scenes": "シーン構成",
+      "script": "台本",
+      "direction": "演出",
+      "translation": "翻訳",
+      "recording": "録音",
+      "final": "最終報告"
+    },
+    "section": {
+      "basicInfo": "基本情報",
+      "overview": "案件概要",
+      "progress": "業務進捗状況",
+      "results": "制作工程の実施実績",
+      "consistency": "企画書との整合性",
+      "diff": "前回の報告書からの差分",
+      "consultation": "行政側への確認・協議事項"
+    },
+    "profile": {
+      "businessName": "業務名",
+      "client": "発注者",
+      "contractor": "受注者",
+      "contractPeriod": "契約期間",
+      "personInCharge": "担当者",
+      "dialogTitle": "基本情報を編集",
+      "dialogHint": "この作品の報告書すべてで使います(発行済みの報告書は、発行したときの内容のまま)。",
+      "editButton": "基本情報を編集...: 業務名・発注者など、この作品の報告書すべてで使う固定項目を入れます",
+      "saved": "基本情報を保存しました",
+      "finalizedHint": "発行済みの報告書は、発行したときの基本情報のままです。"
+    },
+    "list": {
+      "changeLogHint": "企画からの変更の理由",
+      "empty": "報告書はまだありません。",
+      "newReport": "新しい報告書: 今の作品(確定した版)から、次の報告書を作ります",
+      "newReportBlocked": "新しい報告書: 発行していない報告書があります。先に発行するか削除してください",
+      "created": "第{{number}}報(下書き)を作りました"
+    },
+    "detail": {
+      "reportDate": "報告日",
+      "factsCollected": "事実の集計: {{time}}(確定した版から)",
+      "unconfirmedWarning": "編集中の作品に未確定の変更があります(「版を確定」で確定します)。報告書の事実は確定した版から集めるので、版を確定してから「事実を再読み込み」を押してください。",
+      "draftCheckbox": "下書き",
+      "draftCheckboxTitle": "チェックした章は、「チェックした章を下書き」で生成AI(Researcher)に書かせます",
+      "textPlaceholder": "この章の文章(自分で書くか、「下書き」にチェックして生成AIに書かせる)。無ければ事実の表だけを載せます",
+      "collectedFacts": "集めた事実",
+      "collectedFactsHint": "報告書に載る表・一覧",
+      "noFacts": "(集めた事実はありません)",
+      "consultationPlaceholder": "1行に1項目。無ければこの章は報告書から省きます"
+    },
+    "action": {
+      "draftChecked": "チェックした章を下書き",
+      "draftCheckedTitle": "チェックした章の文章を、Researcherに書かせます(生成AIを呼びます。書いた文章で置き換えます)",
+      "reloadFacts": "事実を再読み込み",
+      "reloadFactsTitle": "今の作品(確定した版)から事実を集め直します(文章は残ります)",
+      "downloadPdfDraft": "PDFをダウンロード(下書き)",
+      "downloadPdf": "PDFをダウンロード",
+      "downloadMarkdown": "Markdownをダウンロード",
+      "finalize": "発行",
+      "finalizeTitle": "発行すると直せなくなり、次の報告書の比較元になります"
+    },
+    "busy": {
+      "saving": "保存しています…",
+      "reloadingFacts": "事実を集め直しています…",
+      "writing": "Researcherが書いています…({{titles}})",
+      "waitingRateLimit": "Researcherが書いています…(生成AIの上限のため待っています… あと{{seconds}}秒)",
+      "exporting": "書き出しています…",
+      "finalizing": "発行しています…"
+    },
+    "toast": {
+      "saved": "保存しました",
+      "factsReloaded": "今の作品(確定した版)から事実を集め直しました",
+      "checkChapters": "生成AIに書かせる章にチェックを入れてください",
+      "drafted": "章の文章を書かせました。内容を確かめてください",
+      "finalized": "第{{number}}報を発行しました",
+      "deleted": "第{{number}}報を削除しました"
+    },
+    "confirm": {
+      "draft": "「{{titles}}」の文章をResearcherに書かせます(生成AIを呼びます。今の文章は置き換わります)。よろしいですか?",
+      "finalize": "第{{number}}報を発行します。発行すると直せなくなり、次の報告書の「前回からの差分」の比較元になります。よろしいですか?",
+      "delete": "第{{number}}報(下書き)を削除します。よろしいですか?"
+    },
+    "titleSeparator": "・",
+    "file": {
+      "name": "制作報告書_第{{number}}報",
+      "draftSuffix": "_下書き"
+    },
+    "log": {
+      "title": "変更の記録",
+      "hint": "作品作りの途中で方針を変えたことと、その理由の記録です。報告書の「企画書との整合性」「制作工程の実施実績」に載ります。遡り修正(ツール > 台本からの遡り修正...)の「完了」で自動で足されます。",
+      "addEntry": "記録を追加",
+      "empty": "記録はまだありません。",
+      "sourceReconcile": "遡り修正",
+      "sourceManual": "手で記録",
+      "fieldTitle": "見出し",
+      "fieldIntent": "意図(なぜ変えたか)",
+      "fieldScenes": "シーン(1行に1項目)",
+      "fieldChanges": "変えた内容(1行に1項目)",
+      "fieldProposalPoints": "企画書との違い(1行に1項目)",
+      "saved": "記録を保存しました",
+      "confirmDelete": "この記録を削除します。よろしいですか?",
+      "addDialogTitle": "変更の記録を追加"
+    }
+  }
+}

@@ -13,11 +13,15 @@ APIのテスト(tests/api)は画面のJSを通らないので、画面だけの�
   フォルダを指定すると、開いた画面の写真(PNG)をそこへ残す(見た目を目で確かめるため)
 """
 
+import json
 import os
+import re
 import shutil
 import socket
 import threading
 import time
+
+from pathlib import Path
 
 import pytest
 
@@ -27,6 +31,9 @@ from tests.conftest import parse_yaml
 
 playwright_api = pytest.importorskip("playwright.sync_api")
 uvicorn = pytest.importorskip("uvicorn")
+
+I18N_DIR = Path(__file__).resolve().parents[2] / "apps" / "AIDC-Console" / "static" / "i18n"
+JAPANESE = re.compile(r"[ぁ-んァ-ヶ一-龠]")
 
 CHROME = shutil.which("google-chrome") or shutil.which("google-chrome-stable") or shutil.which("chrome")
 pytestmark = pytest.mark.skipif(CHROME is None, reason="Chromeが無い(Web GUIはChromeが前提。docs/architecture.md 8節)")
@@ -89,11 +96,20 @@ def work(client, project):
     return {"path": project.layout.root_dir, "title": "ハチ北"}
 
 
-class Console:
-    """画面の操作(メニュー・タブ)と、描き終わるまでの待ち。"""
+def _message(language: str, key: str) -> str:
+    """翻訳ファイルの文(メニュー・Treeを、画面の言語の表示名で押すため)。"""
+    node = json.loads((I18N_DIR / f"{language}.json").read_text(encoding="utf-8"))
+    for part in key.split("."):
+        node = node[part]
+    return node
 
-    def __init__(self, page):
+
+class Console:
+    """画面の操作(メニュー・タブ)と、描き終わるまでの待ち。メニューは翻訳のキーで指す。"""
+
+    def __init__(self, page, language: str):
         self.page = page
+        self.language = language
         self.shot_dir = os.environ.get("AIDC_GUI_SCREENSHOT_DIR")
         self.shots = 0
 
@@ -102,7 +118,7 @@ class Console:
         if self.shot_dir:
             os.makedirs(self.shot_dir, exist_ok=True)
             self.shots += 1
-            self.page.screenshot(path=os.path.join(self.shot_dir, f"{self.shots:02d}_{name}.png"))
+            self.page.screenshot(path=os.path.join(self.shot_dir, f"{self.language}_{self.shots:02d}_{name}.png"))
 
     def settle(self) -> None:
         self.page.wait_for_timeout(150)
@@ -110,8 +126,9 @@ class Console:
         self.page.wait_for_timeout(150)
 
     def menu(self, top: str, item: str) -> None:
-        self.page.locator(".menu-top-btn", has_text=top).click()
-        self.page.locator(".menu-item", has_text=item).first.click()
+        """topとitemは翻訳のキー(menu.edit.title等)。"""
+        self.page.locator(".menu-top-btn", has_text=_message(self.language, top)).click()
+        self.page.locator(".menu-item", has_text=_message(self.language, item)).first.click()
         self.settle()
 
     def click_tabs(self, container: str) -> list[str]:
@@ -123,15 +140,16 @@ class Console:
             names.append(tab.inner_text().strip())
             tab.click()
             self.settle()
-            self.shot(f"{container.strip('#')}_{names[-1]}".replace(" ", "_"))
+            self.shot(f"{container.strip('#')}_{i}")
         return names
 
     def close_modal(self) -> None:
-        self.page.locator("#modal-box button", has_text="Cancel").click()
+        self.page.locator("#modal-box button", has_text=_message(self.language, "common.button.cancel")).click()
         self.settle()
 
 
-def test_console_panels_open_without_errors(server_url, work):
+@pytest.mark.parametrize("language", ["en", "ja"])
+def test_console_panels_open_without_errors(server_url, work, language):
     with playwright_api.sync_playwright() as p:
         browser = p.chromium.launch(executable_path=CHROME, headless=True)
         page = browser.new_page(viewport={"width": 1366, "height": 768})
@@ -139,10 +157,18 @@ def test_console_panels_open_without_errors(server_url, work):
         page.on("pageerror", lambda exc: page_errors.append(str(exc)))
         # 外部への通信(地図のタイル等)は止める(テストをネットワークに依存させない)
         page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(server_url) else route.abort())
-        page.add_init_script(f"localStorage.setItem('aidc_server_base_url', '{server_url}')")
+        page.add_init_script(
+            f"localStorage.setItem('aidc_server_base_url', '{server_url}'); localStorage.setItem('aidc.uiLanguage', '{language}')"
+        )
         page.goto(f"{server_url}/app/")
+        page.wait_for_function("() => document.querySelectorAll('.menu-top-btn').length > 0")
         page.evaluate(WATCH_SCRIPT)
-        ui = Console(page)
+        ui = Console(page, language)
+        # メニューは選んだ言語で出る(英語なら日本語の文字が無い。右上の言語の切り替えは、各言語をその言語の名前で出す)
+        menubar = page.locator("#menubar-left").inner_text() + page.locator("#server-badge").inner_text()
+        assert _message(language, "menu.edit.title") in menubar
+        if language == "en":
+            assert not JAPANESE.search(menubar), menubar
 
         # プロジェクトを開き、Treeで作品を選ぶ(Open Project...のフォルダ選びは飛ばして、同じAPIで開く)
         page.evaluate(
@@ -150,22 +176,22 @@ def test_console_panels_open_without_errors(server_url, work):
             work["path"],
         )
         ui.settle()
-        page.locator(".tree-node-row", has_text="Dramaturgies").click()
+        page.locator(".tree-node-row", has_text=_message(language, "tree.dramaturgies")).click()
         ui.settle()
         page.locator(".tree-node-row", has_text=work["title"]).click()
         ui.settle()
 
         visited = {}
-        ui.menu("Edit", "Dramaturgy Editor")
+        ui.menu("menu.edit.title", "menu.edit.dramaturgyEditor")
         visited["Dramaturgy Editor"] = ui.click_tabs("#de-tabs")
-        ui.menu("Edit", "Character Editor")
+        ui.menu("menu.edit.title", "menu.edit.characterEditor")
         visited["Character Editor"] = ui.click_tabs("#ce-tabs")
-        ui.menu("Edit", "AI Editor")
+        ui.menu("menu.edit.title", "menu.edit.aiEditor")
         visited["AI Editor"] = ui.click_tabs("#ab-tabs")
-        ui.menu("Edit", "Location Editor")
+        ui.menu("menu.edit.title", "menu.edit.locationEditor")
         ui.shot("location_editor")
 
-        ui.menu("Edit", "Report Editor")
+        ui.menu("menu.edit.title", "menu.edit.reportEditor")
         page.locator("#rp_new").click()  # 第1報(下書き)を作って、報告書の画面を描く
         ui.settle()
         # 基本情報と集めた事実は、Markdownの文字列ではなく表で出す
@@ -173,6 +199,11 @@ def test_console_panels_open_without_errors(server_url, work):
         for summary in page.locator(".rp-facts summary").all():
             summary.click()
         assert page.locator(".rp-fact-table").count() > 0
+        # 報告書の画面の操作は選んだ言語で出る(報告書の中身は報告書の言語のまま)
+        actions = page.locator(".rp-actions").first.inner_text()
+        assert _message(language, "report.action.reloadFacts") in actions
+        if language == "en":
+            assert not JAPANESE.search(actions), actions
         ui.shot("report_editor")
         page.locator("#rp_profile").click()  # 基本情報の見出しの横の歯車
         ui.settle()
@@ -180,14 +211,14 @@ def test_console_panels_open_without_errors(server_url, work):
         page.locator("[data-report='log']").click()
         ui.settle()
 
-        ui.menu("Tools", "Reconcile from Script")
+        ui.menu("menu.tools.title", "menu.tools.reconcile")
         ui.shot("reconcile")
-        ui.menu("Project", "Preferences")
+        ui.menu("menu.project.title", "menu.project.preferences")
         visited["Project"] = ui.click_tabs("#po-tabs")
 
         # Import > Model Definition YAML...: サンプルの作品(分割したファイル)を取り込む。keyが既存の作品と重なるので、
         # 衝突の表で要素ごとの優先を選ぶ(すべて選ぶまでImportを押せない)
-        ui.menu("Import", "Model Definition YAML")
+        ui.menu("menu.import.title", "menu.import.modelDefinition")
         page.set_input_files("#mi_files", [str(p) for p in sorted(SAMPLE_DRAMA_DIR.rglob("*.yaml"))])
         page.locator("#modal-box .btn-primary").click()
         ui.settle()
@@ -210,7 +241,7 @@ def test_console_panels_open_without_errors(server_url, work):
         errors = page.evaluate("() => window.__aidcErrors")
         browser.close()
 
-    assert {"Characters", "Groups", "Relationships"} <= set(visited["AI Editor"]), visited
+    assert len(visited["AI Editor"]) >= 7, visited
     assert len(visited["Dramaturgy Editor"]) >= 5, visited
     assert page_errors == [], page_errors
     assert errors == [], errors

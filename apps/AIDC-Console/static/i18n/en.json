@@ -1,0 +1,273 @@
+{
+  "common": {
+    "button": {
+      "cancel": "Cancel",
+      "ok": "OK",
+      "create": "Create",
+      "open": "Open",
+      "save": "Save",
+      "saveAs": "Save As",
+      "delete": "Delete",
+      "add": "Add",
+      "connect": "Connect",
+      "update": "Update"
+    },
+    "loading": "Loading…",
+    "notSet": "(Not Set)",
+    "sentenceSeparator": " ",
+    "validation": {
+      "required": "Required.",
+      "positiveInteger": "Enter an integer of 1 or more.",
+      "folderNameSlash": "A folder name cannot contain / or \\."
+    },
+    "toast": {
+      "saved": "Saved.",
+      "savedToDownloads": "Saved to the Downloads folder.",
+      "openProjectFirst": "Open a project first.",
+      "selectDramaturgyFirst": "Select a dramaturgy under Dramaturgies in the Tree first.",
+      "noOpenProject": "No project is open.",
+      "unconfirmedChangesFirst": "The Dramaturgy Editor or Character Editor has unconfirmed changes. Confirm them with Save Version first."
+    },
+    "splitter": {
+      "width": "Drag to change the width (double-click to reset)",
+      "height": "Drag to change the height (double-click to reset)"
+    }
+  },
+  "api": {
+    "notConnected": "Not connected to a server. Run Connection > Connect to Server... first.",
+    "cannotConnect": "Cannot connect to the server: {{error}}"
+  },
+  "menu": {
+    "project": {
+      "title": "Project",
+      "createNewProject": "Create New Project...",
+      "openProject": "Open Project...",
+      "importProject": "Import Project...",
+      "exportProject": "Export Project...",
+      "save": "Save",
+      "saveAs": "Save As...",
+      "closeProject": "Close Project",
+      "baseFolder": "Base Folder...",
+      "preferences": "Preferences...",
+      "exit": "Exit"
+    },
+    "edit": {
+      "title": "Edit",
+      "newDramaturgy": "New Dramaturgy...",
+      "dramaturgyEditor": "Dramaturgy Editor",
+      "locationEditor": "Location Editor",
+      "characterEditor": "Character Editor",
+      "reportEditor": "Report Editor",
+      "aiEditor": "AI Editor"
+    },
+    "import": {
+      "title": "Import",
+      "modelDefinition": "Model Definition YAML..."
+    },
+    "tools": {
+      "title": "Tools",
+      "reconcile": "Reconcile from Script..."
+    },
+    "connection": {
+      "title": "Connection",
+      "connect": "Connect to Server...",
+      "test": "Test Connection",
+      "disconnect": "Disconnect"
+    }
+  },
+  "badge": {
+    "server": "Server: {{url}}",
+    "serverNone": "Server: not connected",
+    "project": "Project: {{name}}",
+    "projectNone": "Project: none",
+    "language": "Language"
+  },
+  "tree": {
+    "title": "Tree",
+    "project": "Project",
+    "dramaturgies": "Dramaturgies",
+    "datasets": "Datasets",
+    "empty": "(Empty)",
+    "loadFailed": "(Failed to load)",
+    "openProjectHint": "Open a project to show its structure."
+  },
+  "connection": {
+    "dialogTitle": "Connect to Server",
+    "baseUrl": "Server base URL",
+    "succeeded": "Connected.",
+    "unexpectedResponse": "The server returned an unexpected response.",
+    "disconnected": "Disconnected."
+  },
+  "project": {
+    "updatePath": {
+      "title": "Update Path",
+      "newPath": "New Path",
+      "hint": "The folder where project.yaml actually is. You can choose it with Browse....",
+      "updated": "Path updated."
+    },
+    "place": {
+      "location": "Location",
+      "folderName": "Folder Name",
+      "destination": "Destination: {{path}}"
+    },
+    "create": {
+      "title": "Create New Project",
+      "name": "Project Name",
+      "locationHint": "Where to create the project folder. The default is the base folder (Project > Base Folder...).",
+      "created": "Created project \"{{name}}\"."
+    },
+    "open": {
+      "title": "Open Project",
+      "directory": "Directory Path",
+      "directoryHint": "The folder where project.yaml is. You can choose it with Browse... (including USB drives).",
+      "recent": "Open Recent",
+      "noRecent": "(No registered projects)",
+      "openThisOne": "Open This One",
+      "opened": "Opened project \"{{name}}\"."
+    },
+    "saveAs": {
+      "title": "Save As",
+      "newName": "New Project Name (leave blank to keep the current name)",
+      "locationHint": "Where to make the copy. The default is the base folder.",
+      "saved": "Saved as \"{{name}}\" at {{path}}."
+    },
+    "closed": "Closed the project.",
+    "exit": {
+      "title": "Exit",
+      "body": "This is a web app, so it cannot quit by itself. Close this tab."
+    }
+  },
+  "dramaturgy": {
+    "new": {
+      "title": "New Dramaturgy",
+      "titleField": "Title",
+      "actCount": "Number of Acts",
+      "actCountHint": "Creates this many empty acts (you can add or delete acts later in the Acts tab of the Dramaturgy Editor).",
+      "inputLanguage": "Input Language",
+      "inputLanguageHint": "The language used for production (the language the lines are written in).",
+      "outputLanguage": "Output Language",
+      "outputLanguageHint": "The default language of the audio. Translations into other languages can be made in the Scenes tab of the Dramaturgy Editor.",
+      "created": "Created the dramaturgy \"{{title}}\"."
+    }
+  },
+  "mapImport": {
+    "result": "Imported {{file}} (Locations: {{locationsCreated}} new, {{locationsUpdated}} updated; Site Flows: {{flowsCreated}} new, {{flowsUpdated}} updated).",
+    "auxiliary": "Saved {{count}} auxiliary features to the dataset \"{{dataset}}\".",
+    "confirmHint": "Confirm with Save Version."
+  },
+  "report": {
+    "editorTitle": "Report Editor",
+    "editorTitleWithWork": "Report Editor — {{title}}",
+    "reportName": "Report {{number}}",
+    "status": {
+      "draft": "Draft",
+      "finalized": "Finalized",
+      "finalizedOn": "Finalized {{date}}"
+    },
+    "stage": {
+      "title": "Stage",
+      "selectTitle": "Stage: the production stage the report covers",
+      "proposal": "Proposal",
+      "characters": "Characters",
+      "scenes": "Scenes",
+      "script": "Script",
+      "direction": "Direction",
+      "translation": "Translation",
+      "recording": "Recording",
+      "final": "Final Report"
+    },
+    "section": {
+      "basicInfo": "Basic Info",
+      "overview": "Overview",
+      "progress": "Progress",
+      "results": "Production Results",
+      "consistency": "Consistency with Proposal",
+      "diff": "Changes since Last Report",
+      "consultation": "Consultation Items"
+    },
+    "profile": {
+      "businessName": "Business Name",
+      "client": "Client",
+      "contractor": "Contractor",
+      "contractPeriod": "Contract Period",
+      "personInCharge": "Person in Charge",
+      "dialogTitle": "Edit Basic Info",
+      "dialogHint": "Used in all reports of this dramaturgy (finalized reports keep the values at the time of finalizing).",
+      "editButton": "Edit Basic Info...: enter fixed items used in all reports of this dramaturgy, such as the business name and client.",
+      "saved": "Basic info saved.",
+      "finalizedHint": "A finalized report keeps the basic info at the time of finalizing."
+    },
+    "list": {
+      "changeLogHint": "Reasons for changes from the proposal",
+      "empty": "No reports yet.",
+      "newReport": "New Report: create the next report from the current dramaturgy (confirmed version).",
+      "newReportBlocked": "New Report: there is a report that is not finalized. Finalize or delete it first.",
+      "created": "Created Report {{number}} (draft)."
+    },
+    "detail": {
+      "reportDate": "Report Date",
+      "factsCollected": "Facts collected: {{time}} (from the confirmed version)",
+      "unconfirmedWarning": "The dramaturgy being edited has unconfirmed changes (confirmed with Save Version). Facts are collected from the confirmed version, so use Save Version and then Reload Facts.",
+      "draftCheckbox": "Draft",
+      "draftCheckboxTitle": "Checked chapters are written by the generative AI (Researcher) with Draft Checked.",
+      "textPlaceholder": "The text of this chapter (write it yourself, or check Draft to have the AI write it). If empty, only the fact tables are included.",
+      "collectedFacts": "Collected Facts",
+      "collectedFactsHint": "Tables and lists in the report",
+      "noFacts": "(No collected facts)",
+      "consultationPlaceholder": "One item per line. If empty, this chapter is left out of the report."
+    },
+    "action": {
+      "draftChecked": "Draft Checked",
+      "draftCheckedTitle": "Have the Researcher write the checked chapters (calls the generative AI and replaces their text).",
+      "reloadFacts": "Reload Facts",
+      "reloadFactsTitle": "Collect the facts again from the current dramaturgy (confirmed version). The text is kept.",
+      "downloadPdfDraft": "Download PDF (Draft)",
+      "downloadPdf": "Download PDF",
+      "downloadMarkdown": "Download Markdown",
+      "finalize": "Finalize",
+      "finalizeTitle": "A finalized report cannot be edited and becomes the base of comparison for the next report."
+    },
+    "busy": {
+      "saving": "Saving…",
+      "reloadingFacts": "Collecting facts again…",
+      "writing": "The Researcher is writing… ({{titles}})",
+      "waitingRateLimit": "The Researcher is writing… (waiting for the generative AI limit… {{seconds}} s left)",
+      "exporting": "Exporting…",
+      "finalizing": "Finalizing…"
+    },
+    "toast": {
+      "saved": "Saved.",
+      "factsReloaded": "Collected the facts again from the current dramaturgy (confirmed version).",
+      "checkChapters": "Check the chapters to have the generative AI write.",
+      "drafted": "The chapters were written. Check their contents.",
+      "finalized": "Finalized Report {{number}}.",
+      "deleted": "Deleted Report {{number}}."
+    },
+    "confirm": {
+      "draft": "The Researcher will write \"{{titles}}\" (calls the generative AI; the current text will be replaced). Continue?",
+      "finalize": "Finalize Report {{number}}? A finalized report cannot be edited and becomes the base for \"Changes since Last Report\" in the next report.",
+      "delete": "Delete Report {{number}} (draft)?"
+    },
+    "titleSeparator": ", ",
+    "file": {
+      "name": "Production_Report_{{number}}",
+      "draftSuffix": "_Draft"
+    },
+    "log": {
+      "title": "Change Log",
+      "hint": "A record of changes of direction made during production and their reasons. It appears in \"Consistency with Proposal\" and \"Production Results\" of the reports. Entries are added automatically by Done in Tools > Reconcile from Script....",
+      "addEntry": "Add Entry",
+      "empty": "No entries yet.",
+      "sourceReconcile": "Reconcile",
+      "sourceManual": "Manual",
+      "fieldTitle": "Title",
+      "fieldIntent": "Intent (why it was changed)",
+      "fieldScenes": "Scenes (one item per line)",
+      "fieldChanges": "Changes (what was changed; one item per line)",
+      "fieldProposalPoints": "Changes from Proposal (differences from the proposal; one item per line)",
+      "saved": "Entry saved.",
+      "confirmDelete": "Delete this entry?",
+      "addDialogTitle": "Add Change Log Entry"
+    }
+  }
+}

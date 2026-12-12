@@ -49,8 +49,7 @@
 - [x] 文章生成の設定を作品作り用(`creative_llm`)と作業補助用(`assistive_llm`)に分ける(2026-10-02)
 - [x] GUI: 人物パネル(Characters・Groups・Relationships。プロジェクト全体)と企画書の登場人物の取り込み(2026-10-02)。[architecture.md](architecture.md) 9節
 - [ ] 企画書の取り込みの矛盾の理由の保存・再確認(仕組みは保留)
-- [ ] 新しい声の一覧の識別子(例: `ja-jp-advisor-1`)で音声合成できるかを、実際に1回呼んで確かめる(課金を伴うのでユーザーに確認してから)。
-  [architecture.md](architecture.md) 9節
+- [x] 新しい声の一覧の識別子(例: `ja-jp-advisor-1`)で音声合成できるかを確かめる(2026-12-12、ユーザーがRecordingタブで音声を作って確認)
 - [x] 企画書のモデル(`Proposal`)とモデル定義YAML、Dramaturgy EditorのProposalタブ(2026-10-01)
 - [x] GUI: AI Editor(生成AIと相談しながら作るパネル。Proposalの工程、対話とワンショット下書き。2026-10-02)
 - [x] AI Editorを本物の生成AIで確かめる(Gemma`gemma-4-31b-it`で、ワンショット・対話・質問。1回に約50秒。2026-10-02)
@@ -61,9 +60,9 @@
 - [x] AI EditorのScenesの工程(シーンの題・あらすじ。2026-10-05)
 - [x] AI EditorのScriptの工程(読み上げ台本。1シーンずつ台詞を書く。2026-10-05)
 - [x] AI EditorのDirectionの工程(演出付きの原稿・訳文。1シーンずつ。2026-10-05)
-- [ ] AI EditorのSynopsis・Scenes・Script・Directionを本物の生成AIで確かめる(課金を伴うのでユーザーに確認してから)
+- [x] AI EditorのSynopsis・Scenes・Script・Directionを本物の生成AIで確かめる(2026-12-12、ユーザーが実際に使って問題なしと確認)
 - [x] 作品のモデルの演出付きの原稿から音声を作る処理(Dramaturgy EditorのRecordingタブ。2026-10-05)
-- [ ] Recordingタブを本物の音声合成で確かめる(新しい声の一覧の識別子で読めるか、感情タグ・演出の効き方、訳文の読み上げ。課金を伴うのでユーザーに確認してから)
+- [x] Recordingタブを本物の音声合成で確かめる(2026-12-12、ユーザーが実際に使って問題なしと確認)
 - [x] Dramaturgy EditorのScenesタブで台詞の編集と訳文の作成(Plot・Script・Translation。2026-10-05)
 - [x] 訳文を作る担当の整理(Directionは訳さず、ScenesタブのTranslation(StageManager)で言語ごとに作る。2026-10-06)
 - [x] 作品の言語のプルダウンと、言語ごとの訳文(いくつでも。2026-10-06)

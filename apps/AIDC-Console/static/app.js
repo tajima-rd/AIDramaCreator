@@ -41,7 +41,7 @@ class ApiError extends Error {
 
 async function apiFetch(path, { method = "GET", bodyObj = null } = {}) {
   if (!state.serverBaseUrl) {
-    throw new ApiError(0, "サーバーに接続していません。Connection > Connect to Server... を先に実行してください。");
+    throw new ApiError(0, t("api.notConnected"));
   }
   const hasBody = bodyObj !== null;
   const requestText = hasBody ? jsyaml.dump(bodyObj, { sortKeys: false }) : undefined;
@@ -53,7 +53,7 @@ async function apiFetch(path, { method = "GET", bodyObj = null } = {}) {
       body: requestText,
     });
   } catch (e) {
-    throw new ApiError(0, `サーバーに接続できません: ${e.message}`);
+    throw new ApiError(0, t("api.cannotConnect", { error: e.message }));
   }
   const text = await res.text();
   let parsed = null;
@@ -169,14 +169,14 @@ function openModal({ title, bodyHtml, onMount, buttons }) {
 // ブラウザの既定ダウンロード先への保存にフォールバックする。pickerTypeはshowSaveFilePickerの
 // types要素({description, accept})。noteを渡すと、保存後のトーストに添える(例: 次に何をするか)。
 async function saveBlobToFile(blob, filename, pickerType, note = "") {
-  const suffix = note ? `。${note}` : "";
+  const suffix = note ? `${t("common.sentenceSeparator")}${note}` : "";
   if (window.showSaveFilePicker) {
     try {
       const handle = await window.showSaveFilePicker({ suggestedName: filename, types: [pickerType] });
       const writable = await handle.createWritable();
       await writable.write(blob);
       await writable.close();
-      showToast(`保存しました${suffix}`, "ok");
+      showToast(`${t("common.toast.saved")}${suffix}`, "ok");
       return;
     } catch (e) {
       if (e && e.name === "AbortError") return; // ユーザーによるキャンセル
@@ -189,7 +189,7 @@ async function saveBlobToFile(blob, filename, pickerType, note = "") {
 
   try {
     downloadBlob(blob, filename);
-    showToast(`ダウンロードフォルダに保存しました${suffix}`, "ok");
+    showToast(`${t("common.toast.savedToDownloads")}${suffix}`, "ok");
   } catch (e) {
     showApiError(e);
   }
@@ -338,11 +338,18 @@ async function importMapFile(projectId, draftId, dramaturgyId, file) {
     bodyObj: { dramaturgy_id: dramaturgyId, filename: file.name, content_base64: content },
   });
   const auxiliary = Object.values(result.auxiliary_layers || {}).reduce((a, b) => a + b, 0);
+  const separator = t("common.sentenceSeparator");
   showToast(
-    `${file.name}を取り込みました(Location 新規${result.locations_created}・更新${result.locations_updated}、` +
-      `SiteFlow 新規${result.site_flows_created}・更新${result.site_flows_updated}` +
-      (result.auxiliary_filename ? `、補助情報${auxiliary}件をDataset「${result.auxiliary_filename}」に保存` : "") +
-      ")。Save Versionで確定してください",
+    t("mapImport.result", {
+      file: file.name,
+      locationsCreated: result.locations_created,
+      locationsUpdated: result.locations_updated,
+      flowsCreated: result.site_flows_created,
+      flowsUpdated: result.site_flows_updated,
+    }) +
+      (result.auxiliary_filename ? separator + t("mapImport.auxiliary", { count: auxiliary, dataset: result.auxiliary_filename }) : "") +
+      separator +
+      t("mapImport.confirmHint"),
     "ok"
   );
   return result;
@@ -366,37 +373,37 @@ function buttonLabel(button) {
 function renderBadges() {
   const serverBadge = document.getElementById("server-badge");
   if (state.serverBaseUrl) {
-    serverBadge.innerHTML = iconLabel("connected", escapeHtml(`Server: ${state.serverBaseUrl}`));
+    serverBadge.innerHTML = iconLabel("connected", escapeHtml(t("badge.server", { url: state.serverBaseUrl })));
     serverBadge.classList.add("set");
   } else {
-    serverBadge.innerHTML = iconLabel("disconnected", "Server: not connected");
+    serverBadge.innerHTML = iconLabel("disconnected", escapeHtml(t("badge.serverNone")));
     serverBadge.classList.remove("set");
   }
 
   const projectBadge = document.getElementById("project-badge");
   if (state.project) {
-    projectBadge.textContent = `Project: ${state.project.name}`;
+    projectBadge.textContent = t("badge.project", { name: state.project.name });
     projectBadge.classList.add("set");
   } else {
-    projectBadge.textContent = "Project: none";
+    projectBadge.textContent = t("badge.projectNone");
     projectBadge.classList.remove("set");
   }
 }
 
 function actionConnectToServer() {
   openModal({
-    title: "Connect to Server",
-    bodyHtml: textField("f_base_url", "Server base URL", state.serverBaseUrl || defaultServerBaseUrl()),
+    title: escapeHtml(t("connection.dialogTitle")),
+    bodyHtml: textField("f_base_url", escapeHtml(t("connection.baseUrl")), state.serverBaseUrl || defaultServerBaseUrl()),
     buttons: [
-      { label: "Cancel", onClick: closeModal },
+      { label: escapeHtml(t("common.button.cancel")), onClick: closeModal },
       {
-        label: "Connect", icon: "connected",
+        label: escapeHtml(t("common.button.connect")), icon: "connected",
         primary: true,
         onClick: async () => {
           const box = document.getElementById("modal-box");
           const value = box.querySelector("#f_base_url").value.trim();
           if (!value) {
-            fieldError(box, "f_base_url", "入力してください");
+            fieldError(box, "f_base_url", t("common.validation.required"));
             return;
           }
           state.serverBaseUrl = value.replace(/\/$/, "");
@@ -414,9 +421,9 @@ async function actionTestConnection() {
   try {
     const result = await apiFetch("/health");
     if (result && result.status === "ok") {
-      showToast("接続成功", "ok");
+      showToast(t("connection.succeeded"), "ok");
     } else {
-      showToast("サーバーから予期しない応答がありました", "error");
+      showToast(t("connection.unexpectedResponse"), "error");
     }
   } catch (e) {
     showApiError(e);
@@ -441,7 +448,7 @@ async function testServerHealth(baseUrl) {
 // ProjectパネルのOverviewタブのUpdate Path...が呼ぶ。付け替えたらonUpdated(新しいProjectInfo)
 async function updateProjectPath(onUpdated) {
   if (!state.project) {
-    showToast("先にプロジェクトを開いてください", "error");
+    showToast(t("common.toast.openProjectFirst"), "error");
     return;
   }
   let workspace;
@@ -452,19 +459,19 @@ async function updateProjectPath(onUpdated) {
     return;
   }
   openModal({
-    title: "Update Path",
-    bodyHtml: folderFieldHtml("f_path", "New Path", state.project.path, "project.yamlが実際に置かれているフォルダ。Browse...で選べます。"),
+    title: escapeHtml(t("project.updatePath.title")),
+    bodyHtml: folderFieldHtml("f_path", escapeHtml(t("project.updatePath.newPath")), state.project.path, escapeHtml(t("project.updatePath.hint"))),
     onMount: (box) => wireFolderField(box, "f_path", { mode: "project", workspace }),
     buttons: [
-      { label: "Cancel", onClick: closeModal },
+      { label: escapeHtml(t("common.button.cancel")), onClick: closeModal },
       {
-        label: "Update", icon: "folder",
+        label: escapeHtml(t("common.button.update")), icon: "folder",
         primary: true,
         onClick: async () => {
           const box = document.getElementById("modal-box");
           const value = box.querySelector("#f_path").value.trim();
           if (!value) {
-            fieldError(box, "f_path", "入力してください");
+            fieldError(box, "f_path", t("common.validation.required"));
             return;
           }
           try {
@@ -474,7 +481,7 @@ async function updateProjectPath(onUpdated) {
             });
             setCurrentProject(info);
             closeModal();
-            showToast("パスを更新しました", "ok");
+            showToast(t("project.updatePath.updated"), "ok");
             if (onUpdated) onUpdated(info);
           } catch (e) {
             showApiError(e);
@@ -490,7 +497,7 @@ function actionDisconnect() {
   localStorage.removeItem(SERVER_STORAGE_KEY);
   setCurrentProject(null);
   renderBadges();
-  showToast("切断しました", "info");
+  showToast(t("connection.disconnected"), "info");
 }
 
 // ---------------------------------------------------------------------------
@@ -515,8 +522,8 @@ function setCurrentProject(info) {
 // 作る場所(フォルダ)とフォルダ名を分けて入れる(場所はBrowse...で選べる)。名前を打つと、フォルダ名も合わせる(フォルダ名を直すまで)
 function projectPlaceHtml(workspace, folderName, hint) {
   return (
-    folderFieldHtml("f_parent", "Location", workspace.base_dir, hint) +
-    textField("f_folder", "Folder Name", folderName) +
+    folderFieldHtml("f_parent", escapeHtml(t("project.place.location")), workspace.base_dir, hint) +
+    textField("f_folder", escapeHtml(t("project.place.folderName")), folderName) +
     `<div class="field-hint" id="f_dest_hint"></div>`
   );
 }
@@ -528,7 +535,7 @@ function wireProjectPlace(box, workspace) {
   const update = () => {
     const dir = parent.value.trim();
     const name = folder.value.trim();
-    hint.textContent = dir && name ? `作成先: ${joinServerPath(workspace, dir, name)}` : "";
+    hint.textContent = dir && name ? t("project.place.destination", { path: joinServerPath(workspace, dir, name) }) : "";
   };
   wireFolderField(box, "f_parent", { workspace, onChange: update });
   parent.addEventListener("input", update);
@@ -550,8 +557,8 @@ function wireProjectPlace(box, workspace) {
 function projectPlacePath(box, workspace) {
   const dir = box.querySelector("#f_parent").value.trim();
   const name = box.querySelector("#f_folder").value.trim();
-  fieldError(box, "f_parent", dir ? "" : "入力してください");
-  fieldError(box, "f_folder", name ? (/[\\/]/.test(name) ? "フォルダ名に / や \\ は使えません" : "") : "入力してください");
+  fieldError(box, "f_parent", dir ? "" : t("common.validation.required"));
+  fieldError(box, "f_folder", name ? (/[\\/]/.test(name) ? t("common.validation.folderNameSlash") : "") : t("common.validation.required"));
   return dir && name && !/[\\/]/.test(name) ? joinServerPath(workspace, dir, name) : null;
 }
 
@@ -564,27 +571,27 @@ async function actionCreateNewProject() {
     return;
   }
   openModal({
-    title: "Create New Project",
+    title: escapeHtml(t("project.create.title")),
     bodyHtml:
-      textField("f_name", "Project Name", "") +
-      projectPlaceHtml(workspace, "", "プロジェクトのフォルダを作る場所。既定は基準フォルダ(Project > Base Folder...)です。"),
+      textField("f_name", escapeHtml(t("project.create.name")), "") +
+      projectPlaceHtml(workspace, "", escapeHtml(t("project.create.locationHint"))),
     onMount: (box) => wireProjectPlace(box, workspace),
     buttons: [
-      { label: "Cancel", onClick: closeModal },
+      { label: escapeHtml(t("common.button.cancel")), onClick: closeModal },
       {
-        label: "Create", icon: "new",
+        label: escapeHtml(t("common.button.create")), icon: "new",
         primary: true,
         onClick: async () => {
           const box = document.getElementById("modal-box");
           const name = box.querySelector("#f_name").value.trim();
-          fieldError(box, "f_name", name ? "" : "入力してください");
+          fieldError(box, "f_name", name ? "" : t("common.validation.required"));
           const path = projectPlacePath(box, workspace);
           if (!name || !path) return;
           try {
             const info = await apiFetch("/projects", { method: "POST", bodyObj: { path, name } });
             setCurrentProject(info);
             closeModal();
-            showToast(`プロジェクト「${info.name}」を作成しました`, "ok");
+            showToast(t("project.create.created", { name: info.name }), "ok");
           } catch (e) {
             showApiError(e);
           }
@@ -608,19 +615,19 @@ async function actionOpenProject() {
 
   const recentHtml = recentProjects.length
     ? recentProjects.map((p) => `<li data-path="${escapeAttr(p.path)}">${escapeHtml(p.name)} <span class="field-hint">${escapeHtml(p.path)}</span></li>`).join("")
-    : `<li class="recent-empty">(登録済みプロジェクトはありません)</li>`;
+    : `<li class="recent-empty">${escapeHtml(t("project.open.noRecent"))}</li>`;
 
   const open = async (path, replace) => {
     try {
       const info = await apiFetch("/projects/open", { method: "POST", bodyObj: replace ? { path, replace } : { path } });
       setCurrentProject(info);
       closeModal();
-      showToast(`プロジェクト「${info.name}」を開きました`, "ok");
+      showToast(t("project.open.opened", { name: info.name }), "ok");
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
-        openConflictModal("Open Project", e.detail, [
+        openConflictModal(escapeHtml(t("project.open.title")), e.detail, [
           {
-            label: "Open This One", icon: "folder_open",
+            label: escapeHtml(t("project.open.openThisOne")), icon: "folder_open",
             primary: true,
             onClick: () => open(path, true),
           },
@@ -632,11 +639,11 @@ async function actionOpenProject() {
   };
 
   openModal({
-    title: "Open Project",
+    title: escapeHtml(t("project.open.title")),
     bodyHtml: `
-      ${folderFieldHtml("f_path", "Directory Path", "", "project.yamlが置かれているフォルダ。Browse...で選べます(USBメモリ等もここから)。")}
+      ${folderFieldHtml("f_path", escapeHtml(t("project.open.directory")), "", escapeHtml(t("project.open.directoryHint")))}
       <div class="field">
-        <label>Open Recent</label>
+        <label>${escapeHtml(t("project.open.recent"))}</label>
         <ul class="recent-list" id="recent-list">${recentHtml}</ul>
       </div>
     `,
@@ -649,15 +656,15 @@ async function actionOpenProject() {
       });
     },
     buttons: [
-      { label: "Cancel", onClick: closeModal },
+      { label: escapeHtml(t("common.button.cancel")), onClick: closeModal },
       {
-        label: "Open", icon: "folder_open",
+        label: escapeHtml(t("common.button.open")), icon: "folder_open",
         primary: true,
         onClick: () => {
           const box = document.getElementById("modal-box");
           const path = box.querySelector("#f_path").value.trim();
           if (!path) {
-            fieldError(box, "f_path", "入力してください");
+            fieldError(box, "f_path", t("common.validation.required"));
             return;
           }
           open(path, false);
@@ -669,13 +676,13 @@ async function actionOpenProject() {
 
 async function actionSave() {
   if (!state.project) {
-    showToast("開いているプロジェクトがありません", "error");
+    showToast(t("common.toast.noOpenProject"), "error");
     return;
   }
   try {
     const info = await apiFetch(`/projects/${state.project.project_id}/save`, { method: "POST" });
     setCurrentProject(info);
-    showToast("保存しました", "ok");
+    showToast(t("common.toast.saved"), "ok");
   } catch (e) {
     showApiError(e);
   }
@@ -683,7 +690,7 @@ async function actionSave() {
 
 async function actionSaveAs() {
   if (!state.project) {
-    showToast("開いているプロジェクトがありません", "error");
+    showToast(t("common.toast.noOpenProject"), "error");
     return;
   }
   let workspace;
@@ -695,15 +702,15 @@ async function actionSaveAs() {
   }
   const folder = (state.project.path.split(/[\\/]/).filter(Boolean).pop() || "project") + "_copy";
   openModal({
-    title: "Save As",
+    title: escapeHtml(t("project.saveAs.title")),
     bodyHtml:
-      textField("f_name", "New Project Name (leave blank to keep current name)") +
-      projectPlaceHtml(workspace, folder, "複製を作る場所。既定は基準フォルダです。"),
+      textField("f_name", escapeHtml(t("project.saveAs.newName"))) +
+      projectPlaceHtml(workspace, folder, escapeHtml(t("project.saveAs.locationHint"))),
     onMount: (box) => wireProjectPlace(box, workspace),
     buttons: [
-      { label: "Cancel", onClick: closeModal },
+      { label: escapeHtml(t("common.button.cancel")), onClick: closeModal },
       {
-        label: "Save As", icon: "save",
+        label: escapeHtml(t("common.button.saveAs")), icon: "save",
         primary: true,
         onClick: async () => {
           const box = document.getElementById("modal-box");
@@ -717,7 +724,7 @@ async function actionSaveAs() {
             });
             setCurrentProject(info);
             closeModal();
-            showToast(`「${info.name}」として ${info.path} に保存しました`, "ok");
+            showToast(t("project.saveAs.saved", { name: info.name, path: info.path }), "ok");
           } catch (e) {
             showApiError(e);
           }
@@ -729,18 +736,18 @@ async function actionSaveAs() {
 
 function actionCloseProject() {
   if (!state.project) {
-    showToast("開いているプロジェクトがありません", "error");
+    showToast(t("common.toast.noOpenProject"), "error");
     return;
   }
   setCurrentProject(null);
-  showToast("プロジェクトを閉じました", "info");
+  showToast(t("project.closed"), "info");
 }
 
 // Project > Preferences...: Project OverviewパネルのGenerative AIタブ(生成AIの接続先・APIキー、
 // project_genai_tab.js)を開く。
 function actionOpenPreferences() {
   if (!state.project) {
-    showToast("開いているプロジェクトがありません", "error");
+    showToast(t("common.toast.noOpenProject"), "error");
     return;
   }
   openProjectOverview(state.project.project_id, "overview");
@@ -748,9 +755,9 @@ function actionOpenPreferences() {
 
 function actionExit() {
   openModal({
-    title: "Exit",
-    bodyHtml: `<p>Web版のため、アプリケーションを直接終了することはできません。このタブを閉じてください。</p>`,
-    buttons: [{ label: "OK", icon: "check", primary: true, onClick: closeModal }],
+    title: escapeHtml(t("project.exit.title")),
+    bodyHtml: `<p>${escapeHtml(t("project.exit.body"))}</p>`,
+    buttons: [{ label: escapeHtml(t("common.button.ok")), icon: "check", primary: true, onClick: closeModal }],
   });
 }
 
@@ -764,9 +771,9 @@ const EXPANDABLE_TREE_KINDS = ["group"];
 
 function makeTreeRoots() {
   return [
-    { id: "project", label: "Project", kind: "project" },
-    { id: "dramaturgies", label: "Dramaturgies", kind: "group", expanded: false, children: null },
-    { id: "datasets", label: "Datasets", kind: "group", expanded: false, children: null },
+    { id: "project", labelFn: () => t("tree.project"), kind: "project" },
+    { id: "dramaturgies", labelFn: () => t("tree.dramaturgies"), kind: "group", expanded: false, children: null },
+    { id: "datasets", labelFn: () => t("tree.datasets"), kind: "group", expanded: false, children: null },
   ];
 }
 
@@ -784,7 +791,7 @@ function renderTreeRoot() {
   const container = document.getElementById("tree-root");
   container.innerHTML = "";
   if (!state.project) {
-    container.innerHTML = '<p class="placeholder">プロジェクトを開くと構造が表示されます。</p>';
+    container.innerHTML = `<p class="placeholder">${escapeHtml(t("tree.openProjectHint"))}</p>`;
     return;
   }
   if (state.treeRoots.length === 0) {
@@ -807,7 +814,8 @@ function renderTreeNode(node) {
     caret.textContent = node.expanded ? "▾" : "▸";
   }
   const label = document.createElement("span");
-  label.textContent = node.label;
+  // 表示名が画面の言語で変わるもの(最上位・空の印)はlabelFnで、作品・Dataset等のデータの名前はlabelで持つ
+  label.textContent = node.labelFn ? node.labelFn() : node.label;
   row.appendChild(caret);
   row.appendChild(label);
   wrapper.appendChild(row);
@@ -859,11 +867,11 @@ async function loadGroupChildren(node) {
       }));
     }
     if (node.children.length === 0) {
-      node.children = [{ id: `${node.id}:empty`, label: "(Empty)", kind: "empty" }];
+      node.children = [{ id: `${node.id}:empty`, labelFn: () => t("tree.empty"), kind: "empty" }];
     }
   } catch (e) {
     showApiError(e);
-    node.children = [{ id: `${node.id}:error`, label: "(読み込みに失敗しました)", kind: "empty" }];
+    node.children = [{ id: `${node.id}:error`, labelFn: () => t("tree.loadFailed"), kind: "empty" }];
   }
 }
 
@@ -978,7 +986,7 @@ async function reloadOpenedEditors(projectId) {
 
 async function actionNewDramaturgy() {
   if (!state.project) {
-    showToast("先にプロジェクトを開いてください", "error");
+    showToast(t("common.toast.openProjectFirst"), "error");
     return;
   }
   let languages;
@@ -990,22 +998,22 @@ async function actionNewDramaturgy() {
   }
   const languageSelect = (id, label, selected, hint) =>
     `<div class="field"><label for="${id}">${label}</label><select id="${id}">
-      <option value="">(Not Set)</option>
+      <option value="">${escapeHtml(t("common.notSet"))}</option>
       ${languages
-        .map((l) => `<option value="${escapeAttr(l.code)}" ${l.code === selected ? "selected" : ""}>${escapeHtml(`${l.label}・${l.name}(${l.code})`)}</option>`)
+        .map((l) => `<option value="${escapeAttr(l.code)}" ${l.code === selected ? "selected" : ""}>${escapeHtml(languageOptionLabel(l.code, l.name))}</option>`)
         .join("")}
     </select><div class="field-hint">${hint}</div></div>`;
   openModal({
-    title: "New Dramaturgy",
+    title: escapeHtml(t("dramaturgy.new.title")),
     bodyHtml:
-      textField("f_title", "Title") +
-      textField("f_act_count", "Number of Acts", "1", "空の幕をこの数だけ作ります(後からDramaturgy EditorのActsタブで追加・削除できます)") +
-      languageSelect("f_input_language", "Input Language", "ja", "制作に使う言語(台詞を書く言語)") +
-      languageSelect("f_output_language", "Output Language", "ja", "既定の音声の言語。ほかの言語の訳文は、Dramaturgy EditorのScenesタブで作れます"),
+      textField("f_title", escapeHtml(t("dramaturgy.new.titleField"))) +
+      textField("f_act_count", escapeHtml(t("dramaturgy.new.actCount")), "1", escapeHtml(t("dramaturgy.new.actCountHint"))) +
+      languageSelect("f_input_language", escapeHtml(t("dramaturgy.new.inputLanguage")), "ja", escapeHtml(t("dramaturgy.new.inputLanguageHint"))) +
+      languageSelect("f_output_language", escapeHtml(t("dramaturgy.new.outputLanguage")), "ja", escapeHtml(t("dramaturgy.new.outputLanguageHint"))),
     buttons: [
-      { label: "Cancel", onClick: closeModal },
+      { label: escapeHtml(t("common.button.cancel")), onClick: closeModal },
       {
-        label: "Create", icon: "new",
+        label: escapeHtml(t("common.button.create")), icon: "new",
         primary: true,
         onClick: async () => {
           const box = document.getElementById("modal-box");
@@ -1015,14 +1023,14 @@ async function actionNewDramaturgy() {
           let ok = true;
           fieldError(box, "f_title", "");
           fieldError(box, "f_act_count", "");
-          if (!title) { fieldError(box, "f_title", "入力してください"); ok = false; }
-          if (!/^\d+$/.test(actCountText) || actCount < 1) { fieldError(box, "f_act_count", "1以上の整数を入力してください"); ok = false; }
+          if (!title) { fieldError(box, "f_title", t("common.validation.required")); ok = false; }
+          if (!/^\d+$/.test(actCountText) || actCount < 1) { fieldError(box, "f_act_count", t("common.validation.positiveInteger")); ok = false; }
           if (!ok) return;
           const projectId = state.project.project_id;
           try {
             const editor = await findEditorDraft(projectId);
             if (editor.changeCount > 0) {
-              showToast("Dramaturgy Editor・Character Editorに確定していない変更があります。先にSave Versionで確定してください", "error");
+              showToast(t("common.toast.unconfirmedChangesFirst"), "error");
               return;
             }
             const draft = await apiFetch(`/projects/${projectId}/drama-drafts`, {
@@ -1052,7 +1060,7 @@ async function actionNewDramaturgy() {
               await apiFetch(`/projects/${projectId}/drama-drafts/${editor.draft.draft_id}/discard`, { method: "POST" });
             }
             closeModal();
-            showToast(`作品「${title}」を作成しました`, "ok");
+            showToast(t("dramaturgy.new.created", { title }), "ok");
             // 開いているDramaturgy Editor・人物パネル・地図・AI Editorは古い版の下書きを持っているので、新しい版から開き直す
             await reloadOpenedEditors(projectId);
           } catch (e) {
@@ -1067,7 +1075,7 @@ async function actionNewDramaturgy() {
 // Edit > Character Editor: プロジェクトの人物・まとまり・人物関係を編集する(作品の選択は要らない)。
 function actionOpenCharacterEditor() {
   if (!state.project) {
-    showToast("先にプロジェクトを開いてください", "error");
+    showToast(t("common.toast.openProjectFirst"), "error");
     return;
   }
   mountCharacterEditor(state.project.project_id);
@@ -1076,11 +1084,11 @@ function actionOpenCharacterEditor() {
 // Edit > AI Editor: Treeで選んだ作品を、生成AIと相談しながら作るパネル(ai_build_panel.js)を開く。
 async function actionOpenAiBuild() {
   if (!state.project) {
-    showToast("先にプロジェクトを開いてください", "error");
+    showToast(t("common.toast.openProjectFirst"), "error");
     return;
   }
   if (!state.selectedDramaturgyId) {
-    showToast("先にTreeのDramaturgiesで作品を選択してください", "error");
+    showToast(t("common.toast.selectDramaturgyFirst"), "error");
     return;
   }
   const mainArea = document.getElementById("main-area");
@@ -1097,11 +1105,11 @@ async function actionOpenAiBuild() {
 // Tools > Reconcile from Script...: 手で直した台本に、上の工程(あらすじ・配役・人物・企画書)を合わせる(reconcile_panel.js)。
 async function actionOpenReconcile() {
   if (!state.project) {
-    showToast("先にプロジェクトを開いてください", "error");
+    showToast(t("common.toast.openProjectFirst"), "error");
     return;
   }
   if (!state.selectedDramaturgyId) {
-    showToast("先にTreeのDramaturgiesで作品を選択してください", "error");
+    showToast(t("common.toast.selectDramaturgyFirst"), "error");
     return;
   }
   const mainArea = document.getElementById("main-area");
@@ -1118,11 +1126,11 @@ async function actionOpenReconcile() {
 // Edit > Report Editor: Treeで選んだ作品の制作報告書と変更の記録のパネル(report_editor_panel.js)を開く。
 async function actionOpenReportEditor() {
   if (!state.project) {
-    showToast("先にプロジェクトを開いてください", "error");
+    showToast(t("common.toast.openProjectFirst"), "error");
     return;
   }
   if (!state.selectedDramaturgyId) {
-    showToast("先にTreeのDramaturgiesで作品を選択してください", "error");
+    showToast(t("common.toast.selectDramaturgyFirst"), "error");
     return;
   }
   const projectId = state.project.project_id;
@@ -1151,11 +1159,11 @@ function dramaturgyTitle(dramaturgyId) {
 // Edit > Dramaturgy Editor: Treeで選んだ作品を開く。
 function actionOpenDramaturgyEditor() {
   if (!state.project) {
-    showToast("先にプロジェクトを開いてください", "error");
+    showToast(t("common.toast.openProjectFirst"), "error");
     return;
   }
   if (!state.selectedDramaturgyId) {
-    showToast("先にTreeのDramaturgiesで作品を選択してください", "error");
+    showToast(t("common.toast.selectDramaturgyFirst"), "error");
     return;
   }
   mountOrUpdateDramaturgyEditor(state.project.project_id, state.selectedDramaturgyId);
@@ -1165,11 +1173,11 @@ function actionOpenDramaturgyEditor() {
 // 既に同じ作品の地図が開いていれば、そのまま(保存していない変更を保つ)。
 async function actionOpenLocationMap() {
   if (!state.project) {
-    showToast("先にプロジェクトを開いてください", "error");
+    showToast(t("common.toast.openProjectFirst"), "error");
     return;
   }
   if (!state.selectedDramaturgyId) {
-    showToast("先にTreeのDramaturgiesで作品を選択してください", "error");
+    showToast(t("common.toast.selectDramaturgyFirst"), "error");
     return;
   }
   const projectId = state.project.project_id;
@@ -1197,63 +1205,63 @@ function buildMenus() {
   return [
     {
       id: "project",
-      label: "Project",
+      label: t("menu.project.title"),
       enabled: true,
       items: [
-        { label: "Create New Project...", icon: "new", action: actionCreateNewProject },
-        { label: "Open Project...", icon: "folder_open", action: actionOpenProject },
-        { label: "Import Project...", icon: "import", action: actionImportProject },
-        { label: "Export Project...", icon: "export", action: actionExportProject },
+        { label: t("menu.project.createNewProject"), icon: "new", action: actionCreateNewProject },
+        { label: t("menu.project.openProject"), icon: "folder_open", action: actionOpenProject },
+        { label: t("menu.project.importProject"), icon: "import", action: actionImportProject },
+        { label: t("menu.project.exportProject"), icon: "export", action: actionExportProject },
         { separator: true },
-        { label: "Save", icon: "save", action: actionSave },
-        { label: "Save As...", icon: "save", action: actionSaveAs },
-        { label: "Close Project", icon: "folder_close", action: actionCloseProject },
+        { label: t("menu.project.save"), icon: "save", action: actionSave },
+        { label: t("menu.project.saveAs"), icon: "save", action: actionSaveAs },
+        { label: t("menu.project.closeProject"), icon: "folder_close", action: actionCloseProject },
         { separator: true },
-        { label: "Base Folder...", icon: "folder", action: actionBaseFolder },
-        { label: "Preferences...", icon: "setting", action: actionOpenPreferences },
+        { label: t("menu.project.baseFolder"), icon: "folder", action: actionBaseFolder },
+        { label: t("menu.project.preferences"), icon: "setting", action: actionOpenPreferences },
         { separator: true },
-        { label: "Exit", icon: "exit", action: actionExit },
+        { label: t("menu.project.exit"), icon: "exit", action: actionExit },
       ],
     },
     {
       id: "edit",
-      label: "Edit",
+      label: t("menu.edit.title"),
       enabled: true,
       items: [
         // 作品を作る・開くを並べ、区切り線の下に場所・人物・報告書の画面を置く
-        { label: "New Dramaturgy...", icon: "new", action: actionNewDramaturgy },
-        { label: "Dramaturgy Editor", icon: "edit", action: actionOpenDramaturgyEditor },
+        { label: t("menu.edit.newDramaturgy"), icon: "new", action: actionNewDramaturgy },
+        { label: t("menu.edit.dramaturgyEditor"), icon: "edit", action: actionOpenDramaturgyEditor },
         { separator: true },
-        { label: "Location Editor", icon: "map", action: actionOpenLocationMap },
-        { label: "Character Editor", icon: "edit", action: actionOpenCharacterEditor },
-        { label: "Report Editor", icon: "file", action: actionOpenReportEditor },
+        { label: t("menu.edit.locationEditor"), icon: "map", action: actionOpenLocationMap },
+        { label: t("menu.edit.characterEditor"), icon: "edit", action: actionOpenCharacterEditor },
+        { label: t("menu.edit.reportEditor"), icon: "file", action: actionOpenReportEditor },
         { separator: true },
-        { label: "AI Editor", icon: "ai_all", action: actionOpenAiBuild },
+        { label: t("menu.edit.aiEditor"), icon: "ai_all", action: actionOpenAiBuild },
       ],
     },
     // Importはファイルから下書きへ取り込むもの(2026-12-12ユーザー決定。Editの隣)
     {
       id: "import",
-      label: "Import",
+      label: t("menu.import.title"),
       enabled: true,
-      items: [{ label: "Model Definition YAML...", icon: "import", action: actionImportModelDefinition }],
+      items: [{ label: t("menu.import.modelDefinition"), icon: "import", action: actionImportModelDefinition }],
     },
     // Editは作品を開いて直す画面(○○ Editor)、Toolsは決まった手順で処理を進める道具(2026-12-11ユーザー決定)
     {
       id: "tools",
-      label: "Tools",
+      label: t("menu.tools.title"),
       enabled: true,
-      items: [{ label: "Reconcile from Script...", icon: "replace_all", action: actionOpenReconcile }],
+      items: [{ label: t("menu.tools.reconcile"), icon: "replace_all", action: actionOpenReconcile }],
     },
     {
       id: "connection",
-      label: "Connection",
+      label: t("menu.connection.title"),
       enabled: true,
       items: [
-        { label: "Connect to Server...", icon: "connected", action: actionConnectToServer },
-        { label: "Test Connection", icon: "connected", action: actionTestConnection },
+        { label: t("menu.connection.connect"), icon: "connected", action: actionConnectToServer },
+        { label: t("menu.connection.test"), icon: "connected", action: actionTestConnection },
         { separator: true },
-        { label: "Disconnect", icon: "disconnected", action: actionDisconnect },
+        { label: t("menu.connection.disconnect"), icon: "disconnected", action: actionDisconnect },
       ],
     },
   ];
@@ -1322,7 +1330,11 @@ function renderMenuBar() {
     container.appendChild(top);
   }
 
-  document.addEventListener("click", closeAllMenus);
+  // メニューの外のクリックで閉じる(言語を変えて描き直しても、1回だけ登録する)
+  if (!renderMenuBar.closeOnClick) {
+    document.addEventListener("click", closeAllMenus);
+    renderMenuBar.closeOnClick = true;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1350,7 +1362,7 @@ function attachSplitter(handle, variable, toValue, axis = "x") {
   handle.tabIndex = 0;
   handle.setAttribute("role", "separator");
   handle.setAttribute("aria-orientation", vertical ? "horizontal" : "vertical");
-  handle.title = vertical ? "ドラッグで高さを変える(ダブルクリックで元に戻す)" : "ドラッグで幅を変える(ダブルクリックで元に戻す)";
+  handle.title = vertical ? t("common.splitter.height") : t("common.splitter.width");
   const moveTo = (position) => {
     const box = handle.parentElement.getBoundingClientRect();
     if (vertical) set(toValue(Math.max(0, position - box.top), box.height));
@@ -1377,10 +1389,49 @@ function attachSplitter(handle, variable, toValue, axis = "x") {
   });
 }
 
-function init() {
+// 画面の言語の切り替え(右上のプルダウン。i18n.js)。言語の一覧はstatic/i18n/index.json
+function renderLanguageSelect() {
+  const select = document.getElementById("ui-language");
+  select.title = t("badge.language");
+  select.setAttribute("aria-label", t("badge.language"));
+  select.innerHTML = I18N.languages
+    .map((l) => `<option value="${escapeAttr(l.code)}" ${l.code === I18N.language ? "selected" : ""}>${escapeHtml(l.name)}</option>`)
+    .join("");
+}
+
+// index.htmlに書いてある固定の文字列(Treeの見出し)
+function renderStaticTexts() {
+  document.getElementById("tree-title").textContent = t("tree.title");
+}
+
+// 画面の言語を変えたら、メニュー・右上・Treeと、開いている画面を描き直す
+async function changeUiLanguage(code) {
+  await setUiLanguage(code);
+  closeAllMenus();
+  renderMenuBar();
+  renderLanguageSelect();
+  renderStaticTexts();
+  renderBadges();
+  renderTreeRoot();
+  if (!state.project) return;
+  const projectId = state.project.project_id;
+  await reloadOpenedEditors(projectId);
+  const report = openedPanel("report-editor-panel");
+  if (report) await report.load(projectId, report.dramaturgyId, dramaturgyTitle(report.dramaturgyId));
+}
+
+async function init() {
+  try {
+    await loadUiLanguage();
+  } catch (e) {
+    console.error(e); // 翻訳を読めなくても、キーのまま画面を出す
+  }
   // Treeは細くしきると隠れる(境目は残るので、引き出せる)
   attachSplitter(document.getElementById("tree-splitter"), "--tree-width", (left) => `${left < 80 ? 0 : Math.round(left)}px`);
   renderMenuBar();
+  renderLanguageSelect();
+  document.getElementById("ui-language").addEventListener("change", (ev) => changeUiLanguage(ev.target.value).catch(showApiError));
+  renderStaticTexts();
   renderBadges();
   renderTreeRoot();
 }

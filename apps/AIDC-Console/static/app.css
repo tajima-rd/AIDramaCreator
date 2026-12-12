@@ -67,6 +67,9 @@
    常に優先させる。そうしないと非表示のはずの要素がクリックを奪ってしまう。 */
 [hidden] { display: none !important; }
 
+/* ボタンは本文の書体を受け継がない(Chromeは画面の言語の既定の書体を使い、英語ではセリフ体になる)ので、明示する */
+button { font-family: inherit; }
+
 body {
   margin: 0;
   font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
@@ -1036,4 +1039,7 @@ production-report-view { display: flex; flex-direction: column; flex: 1 1 0; min
 .mi-table td code { font-size: var(--fs-xs); }
 .mi-prefer { white-space: nowrap; }
 .mi-prefer label { margin-right: 8px; }
+
+/* 画面の言語の切り替え(右上。i18n.js)。小さいボタンの行と同じ高さ */
+.menubar-right .ui-language-select { height: var(--control-height-sm); font-size: var(--fs-sm); padding: 0 6px; }
 
