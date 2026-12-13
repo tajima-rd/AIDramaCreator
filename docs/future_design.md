@@ -78,6 +78,66 @@
 - 2026-09-30、ユーザーがUMLクラス図で再整理した(正本。[model_design.md](model_design.md))。上の経緯の名前との対応: Period→TemporalNode、
   TemporalRelation→TemporalEdge(Historyが束ねる)、Casting→Cast。`input_language`・`output_language`はActからDramaturgyへ移った。
 
+## ProjectとDramaturgyの情報の整理(2026-12-12〜13ユーザーと協議。実装は指示があるまで保留)
+
+概念では「人物と場所はProjectのもの、作品はそこから使う」としていたのに、UIがそれに対応していない(Dramaturgy Editorで
+場所の中身を作り、直し、消している等)。そのため矛盾が生じていた。Project側とDramaturgy側の情報を整理し直す。
+
+### 決まった方向(ユーザー承認)
+
+- **Projectは、物語に登場する可能性のある要素のPoolを持つ**(Character Pool・Location Pool)。人物・場所の中身を作り、直し、
+  消すのはProject側の画面だけで行う。どの作品からも使われない要素がPoolにあるのは普通のこと(人物と同じく、場所も消さない)。
+- **Dramaturgyは、Poolから要素を選んで登録する(グルーピングする)だけ**。人物・場所の中身はDramaturgy Editorに置かない。
+- **世界はDramaturgyが決める。別の世界(もしもの筋)は、別のDramaturgyとして定義する**(別のProjectにしない)。世界線の分岐や、
+  要素ごとの見える範囲の状態(「作品が確定するまでその作品の中だけで見せる」等)は持たせない(システムが膨張して破綻するため)。
+  試作中の要素は、今ある下書きと版(Save Version)で足りる。
+- **Tree**: Projectの下にCharacter Pool・Location Poolの枝を置き、選ぶとCharacter Editor・Location Editorを開く(Datasetsの枝が
+  Projectパネルのデータセットのタブを開くのと同じ作り方)。Poolの枝の下に人物・場所を1件ずつは並べない(各Editorに一覧がある)。
+  ```
+  Project              … Projectパネル(基本設定)
+   ├ Character Pool    … Character Editor
+   └ Location Pool     … Location Editor
+  Dramaturgies         … 作品の一覧(Dramaturgy Editor)
+  Datasets
+  ```
+- **Location EditorをProjectの画面にする**(今は「Treeで選んだ作品」が対象)。Poolのすべての場所・移動を出す。
+  Dramaturgy EditorのLocationsタブの、場所の属性(名前・住所・案内・事実)と移動の向きの編集、場所の削除、KML・GeoPackageの
+  取り込みはここへ移す。
+  - 取り込みは「Poolに場所を足す・更新する」だけになる(今の「作品の参照をファイルの内容で置き換える」はやめる)。地図の
+    補助情報は作品ではなくProjectの資料にする。
+  - 2026-12-12に入れた「どこからも参照されなくなればプロジェクトからも消す」場所の削除の規則はやめる。
+- **Dramaturgy Editorに残すもの**: 場所の登録・解除、Make Scenes(登録した場所からシーンを作る)。Location Editorの左の一覧の
+  うち、シーンの順に並べる部分(「シーンと場所」)も作品の側。人物は、登場人物の登録・解除を新しく置く(今は、作品に人物を
+  加える方法がCharacter Editorの企画書の取り込みとAI Editorにしかない)。配役(Casts)は今のまま、登録した人物から作る。
+- **EditメニューのCharacter Editor・Location Editorは残す**。作品の画面(Dramaturgy Editor等)とは区切り線で分ける。
+
+### 見つかったUIの食い違い(直し方は未決定)
+
+- AI Editor(作品の画面)のCharacters・Groups・Relationshipsの工程が、Character Poolの人物を作り、直している(作品のエージェント・
+  作品の会話を使う)。
+- 企画書からの人物の取り込みが、Pool側の画面(Character Editor)にあり、その中で作品を選ばせている(作品からPoolへの流れ)。
+- 編集用の下書きと版はプロジェクト全体(世界観とすべての作品)のものなのに、「Dramaturgy Editor」の下書きと呼ばれている。
+- 変更の記録が作品ごと(`reports/<作品のid>/`)にしかなく、Poolの変更を記録する置き場所が無い。
+- 概念はあるのに画面が無い: 時点(作れるのはモデル定義YAMLの取り込みだけ)、エージェントのユーザー既定(全作品の規則を
+  変えるには作品ごとにAgentsタブを直すしかない)、Premise。
+- 同じ画面で保存の時機が2つある(地図の取り込みで、場所は下書きへ、補助情報のDatasetはすぐ保存)。資料(Dataset)と作品の
+  結び付きがまちまち(地図の補助情報だけが作品に割り当てられ、`drama_id`はほかは未割当)。
+
+### 未決定(簡単には整理できない)
+
+- **人物関係**: Project側に置くかDramaturgy側に置くかは微妙(例: 同じ世界線で、前作の主人公が今作で通行人Aとしてちょい役で
+  出る場合、前作の関係を今作に持ち込むべきでない)。可能性の1つ: 関係そのものはPoolに置き、どの関係がその作品で成り立つかと、
+  作品での見え方(呼び名・正体を伏せる等)をDramaturgyが持つ(この場合`Dramaturgy.relationships`の参照は「選んだ関係」の意味で残る)。
+- **経歴**: 経歴はProjectで先に作るとは限らず、作品の中で必要になって作られ、Projectへ戻る(例: 後半の作品で初めて掘り下げられた
+  人物の生まれ)。後から足す経歴は、前の作品で描いた過去とも矛盾できない。戻した経歴を後の作品にどう効かせるか(その人物の経歴
+  としてすぐ効くか、各作品が選ぶか)。今の画面では経歴を書けるのはCharacter Editorだけで、作品の制作の流れ(AI Editorの人物の
+  工程・遡り修正)は経歴を扱わない。
+- **時系列**: 作られた順(作品の順)と物語の中の時間の順が逆になる場合(後の作品が前の時代を描く、公開順と時系列が違う等)。
+  時系列の前後関係(History)は今は作品が所有している。経歴と切り離せない。
+- 作品ごとに変わるかもしれない場所の属性(案内すること・再生エリアの形)の置き場所。
+- Premise(前提の知識)を世界観の知識とするか、作品の前提とするか。
+- 登場人物の登録を解除するとき、配役・台詞が使っている人物の扱い。
+
 ## Projectの作り直し
 
 - 決まったこと([architecture.md](architecture.md) 5節・7節、2026-10-01): 旧来の`Project`は削除した。`Project`はメタ情報と設定だけを持ち、
@@ -132,6 +192,7 @@
 モデル・YAML・project.db(GeoPackage)・Dramaturgy EditorのLocations・Scenesタブは決まって実装した
 ([model_design.md](model_design.md)・[database_design.md](database_design.md)「GeoPackage」・[architecture.md](architecture.md) 7・8節)。
 KML・GeoPackageの雛形は`apps/AIDC-Console/templates/`(Location・SiteFlowのフォルダ/層、それ以外はすべて補助情報。補助情報の仕様は決めない)。
+Locationsタブ・Location Editor・取り込みをProject側(Location Pool)へ移す方向が決まった(上の「ProjectとDramaturgyの情報の整理」。実装は保留)。
 
 - 取り込み(Import)は実装した([architecture.md](architecture.md) 7節「場所の地図の取り込み」)。保留: **書き出し(Export)**。
 - 地図の上での編集(Location Editor)は決めて実装した([architecture.md](architecture.md) 8節)。保留: **補助情報の地図の上での編集**(今は表示だけ)。
