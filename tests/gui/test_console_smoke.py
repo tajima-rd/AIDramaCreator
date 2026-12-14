@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 
+from core.service.process.genai import term_extractor
 from tests.api.test_drama_draft import SAMPLE_DRAMA_DIR
 from tests.api.test_reconcile import WORLD
 from tests.conftest import parse_yaml
@@ -58,6 +59,15 @@ WATCH_SCRIPT = """
   };
 }
 """
+
+
+class _SpeakerTermGenerator:
+    """台本からの収集の偽の生成AI。送られたシーンの最初の台詞の話者の名前を、人名の候補として返す。"""
+
+    def generate_structured(self, prompt, schema, system_instruction=None, attachments=None):
+        script = prompt[0].text.split("\n# 台本\n", 1)[1]
+        line = next(x for x in script.splitlines() if x and not x.startswith("#"))
+        return schema(terms=[{"text": line.split(": ", 1)[0], "kind": "person", "reading": "", "description": ""}])
 
 
 def _free_port() -> int:
@@ -209,7 +219,8 @@ class Console:
 
 
 @pytest.mark.parametrize("language", ["en", "ja"])
-def test_console_panels_open_without_errors(server_url, work, language):
+def test_console_panels_open_without_errors(server_url, work, language, monkeypatch):
+    monkeypatch.setattr(term_extractor, "build_task_text_generator", lambda project, task, config=None: _SpeakerTermGenerator())
     with playwright_api.sync_playwright() as p:
         browser = p.chromium.launch(executable_path=CHROME, headless=True)
         page = browser.new_page(viewport={"width": 1366, "height": 768})
@@ -256,6 +267,32 @@ def test_console_panels_open_without_errors(server_url, work, language):
         assert page.locator("#main-area > character-editor-panel").count() == 1
         ui.menu("menu.edit.title", "menu.edit.characterEditor")
         visited["Character Editor"] = ui.click_tabs("#ce-tabs")
+        # TreeのProjectの下のTerm DictionaryでTerm Editorを開き、見出しを1つ作る(表記と読み)
+        page.locator(".tree-node-row", has_text=_message(language, "tree.termDictionary")).click()
+        ui.settle()
+        assert page.locator("#main-area > term-editor-panel").count() == 1
+        page.locator("#te-master-bar .btn").click()
+        page.locator(".te-form .te-f-text").first.fill("Tajima" if language == "en" else "但馬")
+        page.locator(".te-form [data-action='add-reading']").first.click()
+        page.locator(".te-reading .te-r-text").first.fill("tajima" if language == "en" else "たじま")
+        ui.check_english("Term Editor")
+        ui.shot("term_editor")
+        page.locator("#te-detail [data-action='save']").click()
+        ui.settle()
+        assert page.locator("#te-master-list .panel-master-item").count() == 1
+        # Collect from Script: シーンごとに台本から候補を集め(生成AIは偽物。シーンの最初の話者の名前を返す)、Apply Allで取り込む
+        page.locator("#te_collect").click()
+        page.locator("#modal-box .modal-footer .btn-primary").click()
+        page.locator(".te-candidates tr.te-cand").first.wait_for()
+        ui.check_english("Collect from Script")
+        ui.shot("term_collect")
+        candidates = page.locator(".te-candidates tr.te-cand").count()
+        page.locator("#modal-box .modal-footer .btn-primary").click()
+        page.locator(".te-cand-state").first.wait_for()
+        page.locator("#modal-box .modal-footer .btn:not(.btn-primary)").click()
+        ui.settle()
+        assert page.locator("#te-master-list .panel-master-item").count() == 1 + candidates
+        ui.menu("menu.edit.title", "menu.edit.termEditor")
         ui.menu("menu.edit.title", "menu.edit.aiEditor")
         visited["AI Editor"] = ui.click_tabs("#ab-tabs")
         ui.menu("menu.edit.title", "menu.edit.locationEditor")

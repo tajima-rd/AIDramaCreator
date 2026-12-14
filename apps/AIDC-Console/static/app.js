@@ -765,7 +765,7 @@ function actionExit() {
 // Tree
 // ---------------------------------------------------------------------------
 
-// Treeの最上位は「Project」(Project Overviewを開く。子に「Character Pool」=Character Editorを開く)・
+// Treeの最上位は「Project」(Project Overviewを開く。子に「Character Pool」=Character Editor・「Term Dictionary」=Term Editorを開く)・
 // 「Dramaturgies」(子に正本の作品の一覧。選ぶとDramaturgy Editor)・「Datasets」(子にDatasetの一覧)。
 // Poolの枝の下に人物ごとの子は置かない。作品の中(Act→Scene・人物等)の並びもまだ置かない。
 const EXPANDABLE_TREE_KINDS = ["group", "project"];
@@ -777,7 +777,10 @@ function makeTreeRoots() {
       labelFn: () => t("tree.project"),
       kind: "project",
       expanded: true,
-      children: [{ id: "characterPool", labelFn: () => t("tree.characterPool"), kind: "characterPool" }],
+      children: [
+        { id: "characterPool", labelFn: () => t("tree.characterPool"), kind: "characterPool" },
+        { id: "termDictionary", labelFn: () => t("tree.termDictionary"), kind: "termDictionary" },
+      ],
     },
     { id: "dramaturgies", labelFn: () => t("tree.dramaturgies"), kind: "group", expanded: false, children: null },
     { id: "datasets", labelFn: () => t("tree.datasets"), kind: "group", expanded: false, children: null },
@@ -890,6 +893,8 @@ async function selectTreeNode(node) {
     await openProjectOverview(state.project.project_id, "general");
   } else if (node.kind === "characterPool") {
     await mountCharacterEditor(state.project.project_id);
+  } else if (node.kind === "termDictionary") {
+    await mountTermEditor(state.project.project_id);
   } else if (node.kind === "group" && node.id === "datasets") {
     await openProjectOverview(state.project.project_id, "datasets");
   } else if (node.kind === "dataset") {
@@ -968,6 +973,17 @@ async function mountCharacterEditor(projectId, { characterKey = null } = {}) {
   });
   mainArea.appendChild(panel);
   await panel.load(projectId, { characterKey });
+}
+
+// 用語辞書のパネル(プロジェクト全体。作品を選ばなくても開ける。term_editor_panel.js)。既に開いていればそのまま
+async function mountTermEditor(projectId) {
+  const mainArea = document.getElementById("main-area");
+  let panel = openedPanel("term-editor-panel");
+  if (panel && panel.projectId === projectId) return;
+  mainArea.innerHTML = "";
+  panel = document.createElement("term-editor-panel");
+  mainArea.appendChild(panel);
+  await panel.load(projectId);
 }
 
 // ---------------------------------------------------------------------------
@@ -1088,6 +1104,15 @@ function actionOpenCharacterEditor() {
     return;
   }
   mountCharacterEditor(state.project.project_id);
+}
+
+// Edit > Term Editor: プロジェクトの用語辞書を編集する(作品の選択は要らない)。
+function actionOpenTermEditor() {
+  if (!state.project) {
+    showToast(t("common.toast.openProjectFirst"), "error");
+    return;
+  }
+  mountTermEditor(state.project.project_id);
 }
 
 // Edit > AI Editor: Treeで選んだ作品を、生成AIと相談しながら作るパネル(ai_build_panel.js)を開く。
@@ -1237,8 +1262,9 @@ function buildMenus() {
       label: t("menu.edit.title"),
       enabled: true,
       items: [
-        // プロジェクトのPoolの画面(Character Editor)を先に置き、区切り線の下に作品の画面を置く
+        // プロジェクトのPoolの画面(Character Editor・Term Editor)を先に置き、区切り線の下に作品の画面を置く
         { label: t("menu.edit.characterEditor"), icon: "edit", action: actionOpenCharacterEditor },
+        { label: t("menu.edit.termEditor"), icon: "edit", action: actionOpenTermEditor },
         { separator: true },
         { label: t("menu.edit.newDramaturgy"), icon: "new", action: actionNewDramaturgy },
         { label: t("menu.edit.dramaturgyEditor"), icon: "edit", action: actionOpenDramaturgyEditor },

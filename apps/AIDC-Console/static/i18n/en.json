@@ -84,6 +84,7 @@
       "dramaturgyEditor": "Dramaturgy Editor",
       "locationEditor": "Location Editor",
       "characterEditor": "Character Editor",
+      "termEditor": "Term Editor",
       "reportEditor": "Report Editor",
       "aiEditor": "AI Editor"
     },
@@ -113,6 +114,7 @@
     "title": "Tree",
     "project": "Project",
     "characterPool": "Character Pool",
+    "termDictionary": "Term Dictionary",
     "dramaturgies": "Dramaturgies",
     "datasets": "Datasets",
     "empty": "(Empty)",
@@ -1358,5 +1360,135 @@
     "otherJob": "Making audio for another dramaturgy ({{title}}): {{status}}",
     "readsText": "Reads Direction Text",
     "readsTranslation": "Reads Translation"
+  },
+  "term": {
+    "title": "Term Editor",
+    "exportCsv": "Export CSV",
+    "importCsv": "Import CSV",
+    "importFromProject": "Import from Project",
+    "allKinds": "(All Kinds)",
+    "searchPlaceholder": "Search forms and readings",
+    "addTerm": "Add Term",
+    "noTerms": "No terms yet.",
+    "noMatch": "No terms match the filter.",
+    "noName": "(No Name)",
+    "newTerm": "New Term",
+    "selectHint": "Select a term on the left, or add one.",
+    "confirmDelete": "Delete the term \"{{name}}\"? This cannot be undone.",
+    "deleted": "Deleted the term.",
+    "kind": {
+      "place": "Place",
+      "person": "Person",
+      "organization": "Organization",
+      "item": "Item",
+      "creature": "Creature",
+      "event": "Event",
+      "concept": "Concept",
+      "other": "Other"
+    },
+    "scheme": {
+      "kana": "Kana",
+      "romaji": "Romaji",
+      "ipa": "IPA",
+      "pinyin": "Pinyin",
+      "jyutping": "Jyutping",
+      "hangul": "Hangul",
+      "respelling": "Respelling"
+    },
+    "field": {
+      "kind": "Kind",
+      "description": "Description",
+      "descriptionHint": "What it is. Given to generative AI when writing and translating.",
+      "note": "Note",
+      "noteHint": "Notes for editors. Not given to generative AI."
+    },
+    "form": {
+      "title": "Forms",
+      "hint": "How the term is written in each language. Mark one form per language as preferred; the others are variant spellings used to find the term in text.",
+      "none": "No forms yet.",
+      "add": "Add Form",
+      "remove": "Remove this form",
+      "language": "Language",
+      "text": "Form",
+      "preferred": "Preferred",
+      "homograph": "{{count}} other term(s) use the same form ({{kinds}})."
+    },
+    "reading": {
+      "add": "Add Reading",
+      "remove": "Remove this reading",
+      "scheme": "Scheme",
+      "text": "Reading",
+      "default": "Default",
+      "context": "Context",
+      "contextPlaceholder": "When this reading is used (optional)"
+    },
+    "import": {
+      "title": "Import Terms",
+      "sourceProject": "Source Project",
+      "sourceProjectHint": "All terms of the selected project are compared with this project's terms before importing.",
+      "noOtherProjects": "There is no other project to import from.",
+      "nothing": "Nothing to import from {{source}}.",
+      "summary": "{{source}}: {{add}} new, {{update}} updated, {{conflict}} with the same form, {{unchanged}} unchanged.",
+      "conflictHint": "Some terms have the same preferred form as an existing term. Choose how to handle each of them.",
+      "applied": "Imported terms: {{added}} added, {{updated}} updated, {{skipped}} skipped.",
+      "status": {
+        "add": "New",
+        "update": "Update",
+        "unchanged": "Unchanged",
+        "conflict": "Same Form"
+      },
+      "resolution": {
+        "incoming": "Use Imported",
+        "existing": "Keep Existing",
+        "both": "Keep Both"
+      },
+      "column": {
+        "status": "Status",
+        "imported": "Imported",
+        "existing": "Existing",
+        "resolution": "Handling"
+      }
+    },
+    "barHint": "The dictionary applies to every work in the project. Saving a term takes effect immediately (no Save Version).",
+    "collect": {
+      "button": "Collect from Script",
+      "buttonTitle": "Use generative AI to pick up place names, personal names, product names and other proper nouns from a work's script, and list them as candidates",
+      "title": "Collect Terms from Script",
+      "work": "Work",
+      "fromDraft": "Reads the script in the Dramaturgy Editor's draft, including changes not yet saved as a version.",
+      "fromVersion": "Reads the script of the latest saved version.",
+      "aiHint": "Uses the generative AI for work assistance (Project > Preferences). Words already in the dictionary are left out.",
+      "run": "Collect",
+      "noWorks": "There are no works in this project yet.",
+      "none": "No new terms found in \"{{title}}\" ({{registered}} already in the dictionary).",
+      "summary_one": "{{count}} candidate from \"{{title}}\" ({{registered}} already in the dictionary were left out). Edit a row and Apply it, or Apply All.",
+      "summary_other": "{{count}} candidates from \"{{title}}\" ({{registered}} already in the dictionary were left out). Edit a row and Apply it, or Apply All.",
+      "registered": "Already in the dictionary: {{terms}}",
+      "where_one": "{{count}} time · {{scenes}}",
+      "where_other": "{{count}} times · {{scenes}}",
+      "column": {
+        "term": "Term",
+        "reading": "Reading ({{scheme}})"
+      },
+      "applied": "Added",
+      "dismiss": "Leave this candidate out",
+      "restore": "Restore",
+      "applyAll": "Apply All",
+      "appliedAll_one": "Added {{count}} term.",
+      "appliedAll_other": "Added {{count}} terms.",
+      "range": "Range",
+      "allActs": "All acts",
+      "actOption": "Act {{act}}",
+      "sceneCount_one": "Reads {{count}} scene with dialogue, one request to the generative AI per scene.",
+      "sceneCount_other": "Reads {{count}} scenes with dialogue, one request to the generative AI per scene.",
+      "progress": "Reading scene {{done}} of {{total}}: {{label}}",
+      "found_one": "{{count}} candidate so far.",
+      "found_other": "{{count}} candidates so far.",
+      "stopping": "Stopping...",
+      "partial": "Stopped after {{done}} of {{total}} scenes. The candidates are from the scenes read so far.",
+      "sceneFailed": "Scene {{label}}: {{detail}}",
+      "aborted": "Stopped because the generative AI could not be used (usage limit or connection).",
+      "moreScenes": "{{scenes}} and {{rest}} more"
+    }
   }
 }

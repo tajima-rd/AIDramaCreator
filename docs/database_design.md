@@ -136,6 +136,19 @@ QGIS等でそのまま開ける(GDALは拡張子が`.gpkg`でないという警�
 - `Dialogue.line_id`・`cast_id`はモデルでID参照なので、外部キーの制約を付けない。
 - `Dialogue.situation`は省略できるので、`has_situation`で「省略」と「空の状況」を区別する。
 
+## C. 用語辞書(2026-12-14。版の外)
+
+作品モデルの正本・版とは別の表で、Term Editorから直接書く(`core/infra/store/term_store.py`。見出しごとに表記・読みを消して入れ直す)。
+方針は[architecture.md](architecture.md) 13節。
+
+| テーブル | 列 |
+| --- | --- |
+| `term` | id・sort_order・kind・description・note・created_at・updated_at |
+| `term_form` ⊂term | id・term_id・language(BCP 47)・sort_order・text・is_preferred(言語ごとに1つ) |
+| `term_reading` ⊂term_form | form_id・sort_order・scheme・text・is_default(表記ごとに1つ)・context・accent(将来用。今は使わない)。主キーはform_idとsort_order |
+
+`term_form`は(language, text)に索引を持つ(本文の表記から引くため)。
+
 ## 公開API・HTTP(2026-10-01)
 
 方針は [architecture.md](architecture.md) 7節「作品モデルの公開API」。作品の中身はモデル定義YAMLの形(`DramaturgyDefinition`。

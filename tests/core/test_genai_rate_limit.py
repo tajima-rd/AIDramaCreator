@@ -111,7 +111,7 @@ def test_gemini_generator_retries_and_logs_usage(caplog):
     response = SimpleNamespace(
         text='{"value": "はい"}',
         candidates=[],
-        usage_metadata=SimpleNamespace(prompt_token_count=1234, candidates_token_count=56),
+        usage_metadata=SimpleNamespace(prompt_token_count=1234, candidates_token_count=56, thoughts_token_count=789),
     )
     call, state = _flaky(1, _quota_error("GenerateContentInputTokensPerModelPerMinute", delay="0s"))
 
@@ -125,4 +125,4 @@ def test_gemini_generator_retries_and_logs_usage(caplog):
     assert state["calls"] == 2
     text = caplog.text
     assert "kind=tpm" in text and "task=write_dialogue" in text
-    assert "input_tokens=1234 output_tokens=56" in text
+    assert "input_tokens=1234 output_tokens=56 thinking_tokens=789" in text

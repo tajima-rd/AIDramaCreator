@@ -73,18 +73,29 @@ def classify_error(exc: Exception) -> Optional[Exception]:
     return None
 
 
-def _usage(response: Any) -> tuple[Optional[int], Optional[int]]:
+Usage = tuple[Optional[int], Optional[int], Optional[int]]
+
+
+def _usage(response: Any) -> Usage:
+    """(入力, 返事の本文, 推論)のトークン数。推論(thoughts)も出力の上限(max_output_tokens)に数えられる。"""
     meta = getattr(response, "usage_metadata", None)
     if meta is None:
-        return None, None
-    return getattr(meta, "prompt_token_count", None), getattr(meta, "candidates_token_count", None)
+        return None, None, None
+    return (
+        getattr(meta, "prompt_token_count", None),
+        getattr(meta, "candidates_token_count", None),
+        getattr(meta, "thoughts_token_count", None),
+    )
 
 
-def _send[T](generator: Any, call: Callable[[], T], usage_of: Callable[[T], tuple[Optional[int], Optional[int]]]) -> T:
+def _send[T](generator: Any, call: Callable[[], T], usage_of: Callable[[T], Usage]) -> T:
     """最小間隔を空けて送り、上限なら待って送り直す。送った量を記録する。"""
     started = time.monotonic()
     result = call_with_policy((PROVIDER, generator.model_name), call, classify_error, generator.policy, generator.label)
-    log_usage(PROVIDER, generator.model_name, generator.label, *usage_of(result), time.monotonic() - started)
+    input_tokens, output_tokens, thinking_tokens = usage_of(result)
+    log_usage(
+        PROVIDER, generator.model_name, generator.label, input_tokens, output_tokens, time.monotonic() - started, thinking_tokens
+    )
     return result
 # 声の一覧(2026-10-02に、言語ごとの声を含めて約2,000件をページに分けて返すことを確かめた)
 VOICES_URL = "https://generativelanguage.googleapis.com/v1beta/voices"
@@ -303,7 +314,7 @@ class GeminiEmbeddingGenerator(EmbeddingGenerator):
         response = _send(
             self,
             lambda: self.client.models.embed_content(model=self.model_name, contents=contents, config=config),
-            lambda _: (None, None),
+            lambda _: (None, None, None),
         )
         return [list(e.values or []) for e in response.embeddings or []]
 

@@ -34,6 +34,7 @@ from core.model.drama.temporal import (
     TemporalNode,
     TemporalRelationKind,
 )
+from core.model.drama.term import ReadingScheme, Term, TermForm, TermKind, TermReading
 
 __all__ = [
     "Act",
@@ -56,6 +57,7 @@ __all__ = [
     "Music",
     "Performance",
     "Premise",
+    "ReadingScheme",
     "Proposal",
     "ProposalCharacter",
     "Relationship",
@@ -73,5 +75,9 @@ __all__ = [
     "TemporalEdge",
     "TemporalNode",
     "TemporalRelationKind",
+    "Term",
+    "TermForm",
+    "TermKind",
+    "TermReading",
     "VoiceGender",
 ]

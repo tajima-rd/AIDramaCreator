@@ -88,6 +88,7 @@ store(台帳)の側で持つ。
 | | `TemporalRelationKind` | before・meets・overlaps・during・starts・finishes・equals(Allenの区間代数) |
 | | `StringDateType` | datetime・date・year・month・day・time・hour・minutes・seconds・string_expression |
 | `history.py` | `History` | `edges`(TemporalEdge) |
+| `term.py` | `Term`・`TermForm`・`TermReading`・`TermKind`・`ReadingScheme` | 用語辞書(2026-12-14)。`Term`=`id`・`kind`・`description`・`note`・`forms`、`TermForm`=`id`・`language`・`text`・`is_preferred`・`readings`、`TermReading`=`scheme`・`text`・`is_default`・`context`・`accent`(将来用)。持ち主はProjectで、作品モデルの版(モデル定義YAML)には入れない([architecture.md](architecture.md) 13節) |
 
 規則(機能の段階で守らせる): どのTemporalNodeも、ほかのTemporalNodeとの関係を少なくとも1つ持つ。
 時間の位相は1つにつながっている必要はない(2026-09-30ユーザー): 互いを知らない人物は別々の時間のネットワークにあり、出会った時点で

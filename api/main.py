@@ -23,7 +23,7 @@ HTTPステータスへの共通の対応付けのみを担う。Web GUI(apps/AID
 
 システム(core/service/api)はHTTPを知らず、エラーを例外で返す。プロジェクト・Dataset・作品モデルの下書きと版の不在は
 専用の例外(ProjectNotFoundError・DatasetNotFoundError・DatasetMetadataNotFoundError・DraftNotFoundError・
-VersionNotFoundError)なので、
+VersionNotFoundError・TermNotFoundError)なので、
 ここで一律に404へ対応付ける。それ以外(KeyError/ValueError→400等)は、エンドポイントごとの
 意味に応じて各routerで対応付ける。
 """
@@ -53,6 +53,7 @@ from api.routers import (
     scene_translation,
     script_csv,
     script_pdf,
+    term,
     voice,
     workspace,
 )
@@ -63,6 +64,7 @@ from core.service.api import (
     DraftNotFoundError,
     ProjectNotFoundError,
     RateLimitError,
+    TermNotFoundError,
     VersionNotFoundError,
 )
 
@@ -94,6 +96,7 @@ app.include_router(workspace.router)
 app.include_router(reconcile.router)
 app.include_router(change_log.router)
 app.include_router(production_report.router)
+app.include_router(term.router)
 
 
 @app.exception_handler(RateLimitError)
@@ -129,6 +132,11 @@ async def draft_not_found(_request: Request, exc: DraftNotFoundError):
 
 @app.exception_handler(VersionNotFoundError)
 async def version_not_found(_request: Request, exc: VersionNotFoundError):
+    return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+
+@app.exception_handler(TermNotFoundError)
+async def term_not_found(_request: Request, exc: TermNotFoundError):
     return JSONResponse(status_code=404, content={"detail": str(exc)})
 
 

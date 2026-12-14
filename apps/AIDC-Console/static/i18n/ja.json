@@ -84,6 +84,7 @@
       "dramaturgyEditor": "作品エディタ",
       "locationEditor": "場所エディタ",
       "characterEditor": "人物エディタ",
+      "termEditor": "用語辞書エディタ",
       "reportEditor": "報告書エディタ",
       "aiEditor": "AIエディタ"
     },
@@ -113,6 +114,7 @@
     "title": "ツリー",
     "project": "プロジェクト",
     "characterPool": "人物プール",
+    "termDictionary": "用語辞書",
     "dramaturgies": "作品",
     "datasets": "データセット",
     "empty": "(空)",
@@ -1358,5 +1360,135 @@
     "otherJob": "別の作品({{title}})の音声を生成中です: {{status}}",
     "readsText": "原稿の音声にする文を読む",
     "readsTranslation": "原稿の訳文を読む"
+  },
+  "term": {
+    "title": "用語辞書エディタ",
+    "exportCsv": "CSVを書き出す",
+    "importCsv": "CSVを取り込む",
+    "importFromProject": "プロジェクトから取り込む",
+    "allKinds": "(すべての種類)",
+    "searchPlaceholder": "表記・読みで探す",
+    "addTerm": "見出しを追加",
+    "noTerms": "見出しはまだありません。",
+    "noMatch": "絞り込みに合う見出しはありません。",
+    "noName": "(名前なし)",
+    "newTerm": "新しい見出し",
+    "selectHint": "左の一覧から見出しを選ぶか、追加してください。",
+    "confirmDelete": "見出し「{{name}}」を削除しますか?元に戻せません。",
+    "deleted": "見出しを削除しました。",
+    "kind": {
+      "place": "地名",
+      "person": "人名",
+      "organization": "組織・団体",
+      "item": "物・道具",
+      "creature": "生き物・架空の存在",
+      "event": "出来事・行事",
+      "concept": "用語・概念",
+      "other": "その他"
+    },
+    "scheme": {
+      "kana": "かな",
+      "romaji": "ローマ字",
+      "ipa": "IPA(国際音声記号)",
+      "pinyin": "ピンイン",
+      "jyutping": "粤拼",
+      "hangul": "ハングル",
+      "respelling": "発音の綴り直し"
+    },
+    "field": {
+      "kind": "種類",
+      "description": "説明",
+      "descriptionHint": "それが何か。執筆・翻訳のときに生成AIに渡します。",
+      "note": "メモ",
+      "noteHint": "編集者のためのメモ。生成AIには渡しません。"
+    },
+    "form": {
+      "title": "表記",
+      "hint": "言語ごとの書き方。言語ごとに1つを代表にします。ほかは異表記で、本文から語を探すときに使います。",
+      "none": "表記はまだありません。",
+      "add": "表記を追加",
+      "remove": "この表記を消す",
+      "language": "言語",
+      "text": "表記",
+      "preferred": "代表",
+      "homograph": "同じ表記の見出しがほかに{{count}}件あります({{kinds}})。"
+    },
+    "reading": {
+      "add": "読みを追加",
+      "remove": "この読みを消す",
+      "scheme": "書き方",
+      "text": "読み",
+      "default": "既定",
+      "context": "文脈",
+      "contextPlaceholder": "どういう時の読みか(任意)"
+    },
+    "import": {
+      "title": "用語の取り込み",
+      "sourceProject": "取り込み元のプロジェクト",
+      "sourceProjectHint": "選んだプロジェクトのすべての見出しを、このプロジェクトの見出しと照らし合わせてから取り込みます。",
+      "noOtherProjects": "取り込み元にできるプロジェクトがありません。",
+      "nothing": "{{source}}から取り込むものはありません。",
+      "summary": "{{source}}: 新規{{add}}件、更新{{update}}件、表記が同じ{{conflict}}件、変更なし{{unchanged}}件。",
+      "conflictHint": "代表の表記が今の見出しと同じものがあります。それぞれの扱いを選んでください。",
+      "applied": "用語を取り込みました(追加{{added}}件、更新{{updated}}件、見送り{{skipped}}件)。",
+      "status": {
+        "add": "新規",
+        "update": "更新",
+        "unchanged": "変更なし",
+        "conflict": "表記が同じ"
+      },
+      "resolution": {
+        "incoming": "取り込む側",
+        "existing": "今のまま",
+        "both": "両方残す"
+      },
+      "column": {
+        "status": "状態",
+        "imported": "取り込む見出し",
+        "existing": "今の見出し",
+        "resolution": "扱い"
+      }
+    },
+    "barHint": "用語辞書はプロジェクトの全作品に効きます。見出しのSaveですぐに保存されます(Save Versionはありません)。",
+    "collect": {
+      "button": "台本から収集",
+      "buttonTitle": "作品の台本から、地名・人名・商品名等の固有名詞と思われる言葉を生成AIで拾い、取り込みの候補として一覧にします",
+      "title": "台本から用語を収集",
+      "work": "作品",
+      "fromDraft": "Dramaturgy Editorの下書きの台本を読みます(まだ版にしていない変更も含みます)。",
+      "fromVersion": "確定した最新の版の台本を読みます。",
+      "aiHint": "作業補助の生成AI(Project > Preferences)を使います。用語辞書に載っている言葉は候補から外します。",
+      "run": "収集",
+      "noWorks": "このプロジェクトにはまだ作品がありません。",
+      "none": "「{{title}}」の台本に新しい用語はありませんでした(辞書に載っている言葉 {{registered}} 件)。",
+      "summary_one": "「{{title}}」の台本から {{count}} 件の候補を見つけました(辞書に載っている {{registered}} 件は外しました)。行を直して「反映」、または「すべて反映」で取り込みます。",
+      "summary_other": "「{{title}}」の台本から {{count}} 件の候補を見つけました(辞書に載っている {{registered}} 件は外しました)。行を直して「反映」、または「すべて反映」で取り込みます。",
+      "registered": "辞書に載っている言葉: {{terms}}",
+      "where_one": "{{count}}回 · {{scenes}}",
+      "where_other": "{{count}}回 · {{scenes}}",
+      "column": {
+        "term": "用語",
+        "reading": "読み({{scheme}})"
+      },
+      "applied": "追加しました",
+      "dismiss": "この候補を外す",
+      "restore": "戻す",
+      "applyAll": "すべて反映",
+      "appliedAll_one": "{{count}} 件の用語を追加しました。",
+      "appliedAll_other": "{{count}} 件の用語を追加しました。",
+      "range": "範囲",
+      "allActs": "すべての幕",
+      "actOption": "第{{act}}幕",
+      "sceneCount_one": "台詞のある {{count}} シーンを読みます(1シーンにつき生成AIへの依頼を1回)。",
+      "sceneCount_other": "台詞のある {{count}} シーンを読みます(1シーンにつき生成AIへの依頼を1回)。",
+      "progress": "シーン {{done}}/{{total}} を読んでいます: {{label}}",
+      "found_one": "ここまでの候補: {{count}} 件",
+      "found_other": "ここまでの候補: {{count}} 件",
+      "stopping": "停止しています...",
+      "partial": "{{total}} シーンのうち {{done}} シーンで止めました。候補は読み終えたシーンまでのものです。",
+      "sceneFailed": "シーン{{label}}: {{detail}}",
+      "aborted": "生成AIを使えなくなったので止めました(利用の上限か接続)。",
+      "moreScenes": "{{scenes}} ほか{{rest}}シーン"
+    }
   }
 }

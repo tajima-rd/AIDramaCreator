@@ -45,6 +45,8 @@ TASK_LLM_ROLES: dict[str, LlmRole] = {
     "translate": LlmRole.CREATIVE,
     # SoundEngineer
     "design_sound": LlmRole.CREATIVE,
+    # エージェントに属さない処理
+    "extract_terms": LlmRole.ASSISTIVE,  # 台本からの用語の収集(Term Editor。2026-12-14)
 }
 
 

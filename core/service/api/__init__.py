@@ -25,6 +25,7 @@ docs/architecture.md 1.1節参照。
 from core.genai.rate_limit import LIMIT_LABELS, RateLimitError
 from core.infra.io.model_definition_patch import ImportKeyConflictError
 from core.infra.store.drama_version_store import DraftNotFoundError, VersionNotFoundError
+from core.infra.store.term_store import TermNotFoundError
 from core.project.dataset import DatasetMetadataNotFoundError, DatasetNotFoundError
 from core.project.project import ProjectConflictError, ProjectNotFoundError
 
@@ -37,5 +38,6 @@ __all__ = [
     "ProjectConflictError",
     "ProjectNotFoundError",
     "RateLimitError",
+    "TermNotFoundError",
     "VersionNotFoundError",
 ]

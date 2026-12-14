@@ -312,10 +312,10 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   処理を進める道具**。Editに`New Dramaturgy...`(題・幕数・言語。空の幕を持つ作品を作り、すぐに確定する)、`Dramaturgy Editor`(Treeで選んだ作品。
   QIDMのDomain Editorにあたる)・`Location Editor`(下の「地図の上での場所の編集」)・`Character Editor`・`Report Editor`(制作報告書と変更の記録。12節)、
   `AI Editor`(生成AIと相談しながら作る。10節)。Toolsに`Reconcile from Script...`(11節)。
-  - **Editの並び(2026-12-14ユーザー決定・実装)**: 先頭にプロジェクトのPoolの画面`Character Editor`、区切り線の下に作品の画面(`New Dramaturgy...`・
+  - **Editの並び(2026-12-14ユーザー決定・実装)**: 先頭にプロジェクトのPoolの画面`Character Editor`・`Term Editor`(13節)、区切り線の下に作品の画面(`New Dramaturgy...`・
     `Dramaturgy Editor`|`Location Editor`・`Report Editor`|`AI Editor`)。Location Editorは、場所の扱いが決まるまで作品の画面に置く
     ([future_design.md](future_design.md)「ProjectとDramaturgyの情報の整理」)。
-- **Tree(2026-12-14ユーザー決定・実装)**: `Project`(Projectパネル)の下に`Character Pool`(Character Editorを開く)の枝、`Dramaturgies`・`Datasets`。
+- **Tree(2026-12-14ユーザー決定・実装)**: `Project`(Projectパネル)の下に`Character Pool`(Character Editorを開く)・`Term Dictionary`(Term Editorを開く。13節)の枝、`Dramaturgies`・`Datasets`。
   Poolの枝の下に人物を1件ずつは並べない(Character Editorに一覧がある)。`Location Pool`の枝は、場所の扱いが決まるまで置かない。
   - プロジェクトの設定はProjectパネル(General(基本設定)・Generative AI(生成AI)・Datasets(データセット)のタブ)に集める。
     `Project > Project Settings...`(プロジェクトの設定...)はGeneralタブを開く。プロジェクトのフォルダの付け替え(Update Path...)はGeneralタブの
@@ -865,3 +865,49 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
     画面の文字列は翻訳ファイルのキー`report.*`(8節「画面の言語」。2026-12-12に多言語化の最初のパネルとして移した)。章を生成AIに書かせる
     チェックは、生成AIのアイコン+Draft(日本語は「下書き」)。報告書の中身(基本情報の表の行・事実・章の文章・出力)は報告書の言語(日本語)の
     まま。章の見出しが報告書での章の名前と違えば(英語の画面)、報告書での名前を説明として横に添える。
+
+## 13. 用語辞書(2026-12-14ユーザー決定・実装)
+
+目的は2つ: 架空のアイテム・地名等を作品をまたいで使い回すことと、表記の読み(特に日本語の漢字の読み)の基礎情報を集めること。
+多言語で、表記と呼び方が違うものを扱えるようにする(日本語を念頭に置く)。
+
+- **持ち主はProjectで、全作品に一律で効く**(作品ごとの参照・上書きは持たない)。
+- **作品モデルの版(下書き→版)には入れない**。`project.db`の独立した表で、Term Editorから直接保存する(Saveですぐに確定)。
+- **見出し(`Term`。言語に依存しない概念)→ 言語ごとの表記(`TermForm`)→ 表記の読み(`TermReading`)の3層**
+  (`core/model/drama/term.py`。表は`term`・`term_form`・`term_reading`、[database_design.md](database_design.md) C節)。
+  - 読みは表記に付ける(ルビと同じ考え方。「但馬」という文字列に対して決まる)。異表記には読みが無くてもよい。
+  - 言語ごとに代表の表記(`is_preferred`)を1つ、表記ごとに既定の読み(`is_default`)を1つ。保存の前に整える(無ければ最初、複数なら最初)。
+  - 読みは文脈で変わるもの(「日本」=にほん/にっぽん)のため複数持てる(`context`)。読みの書き方(`scheme`。かな・ローマ字・IPA・ピンイン・
+    粤拼・ハングル・発音の綴り直し)を持ち、音声合成の提供元に合わせて置き換え・指示・SSMLのphoneme等を使い分けられるようにする。
+  - 同じ表記の別の見出し(同形異義語。「上手」=じょうず/かみて)は許し、エディタで知らせる。本文から自動では決めない。
+  - 見出しの種類(`kind`)は固定の一覧(`TermKind`: place・person・organization・item・creature・event・concept・other)。
+  - **アクセントは見送り**(2026-12-14ユーザー)。将来に備えて`term_reading.accent`(TEXT)の列だけ持つ(言語ごとに記法が違うのでTEXT。
+    使い始めるときに`scheme`と組で解釈を決める)。画面には出さない。
+  - 説明(`description`)は生成AIに渡す、メモ(`note`)は渡さない。
+- **読みは辞書に集める。人物・場所とはidで結ばず、文字で照合する**(2026-12-14ユーザー了承)。辞書は版の外、人物・場所は版の中にあるため、
+  idで結ぶと下書きで消した人物への参照が宙に浮く。`Character.reading`はモデルから外して辞書へ移す(未実装。[open_tasks.md](open_tasks.md))。
+- **プロジェクトをまたいだ共有はしない**。CSVの書き出し・取り込み(`core/infra/io/term_csv_converter.py`)と、レジストリにある別のプロジェクトの
+  辞書の取り込みで受け渡す。
+  - CSVは1行=1つの読み(読みの無い表記は読みの列を空にして1行)。列は`term_id`・`kind`・`description`・`note`・`language`・`form`・
+    `is_preferred`・`scheme`・`reading`・`is_default`・`context`・`accent`。見出しの列は見出しの最初の行に書く。`term_id`が同じ行は1つの見出し、
+    `term_id`が空で`kind`のある行は新しい見出し、どちらも空の行はすぐ上の見出しの続き。BOM付きUTF-8で書き出し、UTF-8とCP932を読む。
+  - 取り込みは、見出しごとの状態(新規・更新(同じid)・変更なし・**表記が同じ**(idは違うが、ある言語の代表の表記が同じ))を見せてから反映する。
+    表記が同じ見出しは、取り込む側で上書き(今のidを保つ)・今のまま・両方残すから選ぶ(選ぶまで反映しない)。表記のidは取り込むたびに付け直す。
+- **台本からの収集(Collect from Script)**(2026-12-14ユーザー): 作品の台本を作業補助の生成AI(タスク`extract_terms`。エージェントに
+  属さない処理)に読ませ、固有名詞と思われる言葉を種類・読み・短い説明つきの候補にする(`core/prompt/term_extraction.py`・
+  `core/service/process/genai/term_extractor.py`)。辞書は変えず、候補を見た利用者が行ごとに直してApply(1つ)・Apply All(外していない残り全部)
+  で見出しにする(台本の言語の代表の表記と、読みがあれば既定の読み)。
+  - **1回の依頼で読むのは1シーン**(シーンの題と「人物: 台詞」。`POST /terms/extract`は`scene_id`を取る)。作品全体は画面がシーンを1つずつ
+    順に頼み、進み具合を見せ、Stopで止められる(読み終えたシーンまでの候補を見せる)。範囲は作品全体か幕を選ぶ。シーンが1000を超えても
+    1回の依頼は長くならない。同じ言葉は画面で1つにまとめ、出てくるシーン・回数を足し合わせる。失敗したシーンは注意に残して先へ進み、
+    生成AIの上限(429)・接続の失敗では止める。
+  - 読むのはDramaturgy Editorの編集用の下書き(あれば。まだ版にしていない台詞も拾う)、無ければ確定した作品モデル。
+  - 台本に無い言葉(生成AIの作り事)は外して注意にし、辞書にその言語の表記で載っている言葉は外して名前を返す。種類が一覧に無ければother。
+  - 読みの書き方は台本の言語で決める(ja=かな、zh=ピンイン(広東語=粤拼)、ko=ハングル、ほか=発音の綴り)。
+  - 2026-12-14: 作品の台本(約9千トークン)を1回で送ると、**推論(thinking)が出力の上限8192トークンを使い切り**、本文が0トークンのまま
+    切れた(Geminiは推論も出力の上限に数える)。シーン単位にしたうえで、それでも出力が切れたら台詞を半分に分けて送り直し、1行でも切れれば
+    400で断る。送った量の記録(`GENAI usage`)に推論のトークン数(`thinking_tokens`。Geminiのみ)を足した。温度は0.2。
+- 画面: Edit > Term Editor(Character Editorの下)と、TreeのProject > Term Dictionary(`term_editor_panel.js`)。操作のボタン
+  (Collect from Script...・Export CSV・Import CSV...・Import from Project...)は、Dramaturgy EditorのScenesタブと同じく本文の上の行に並べる。
+  HTTPは`/projects/{id}/terms`(GET一覧・POST作成・PUT/DELETE `/{term_id}`・GET `/csv`・POST `/import`・POST `/extract`)。
+- 辞書の使い道(音声合成の前の読みの置き換え・執筆と翻訳の指示への用語の受け渡し)は未実装([open_tasks.md](open_tasks.md))。

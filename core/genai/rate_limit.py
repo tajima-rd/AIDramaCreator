@@ -121,8 +121,17 @@ def call_with_policy[T](
             attempt += 1
 
 
-def log_usage(provider: str, model: str, label: str, input_tokens: Optional[int], output_tokens: Optional[int], seconds: float) -> None:
+def log_usage(
+    provider: str,
+    model: str,
+    label: str,
+    input_tokens: Optional[int],
+    output_tokens: Optional[int],
+    seconds: float,
+    thinking_tokens: Optional[int] = None,
+) -> None:
+    """送った量の記録。output_tokensは返事の本文、thinking_tokensは推論に使った量(分かる提供元だけ。出力の上限に数える提供元がある)。"""
     usage_logger.info(
-        "usage provider=%s model=%s task=%s input_tokens=%s output_tokens=%s seconds=%.1f",
-        provider, model, label or "-", input_tokens, output_tokens, seconds,
+        "usage provider=%s model=%s task=%s input_tokens=%s output_tokens=%s thinking_tokens=%s seconds=%.1f",
+        provider, model, label or "-", input_tokens, output_tokens, thinking_tokens, seconds,
     )  # fmt: skip
