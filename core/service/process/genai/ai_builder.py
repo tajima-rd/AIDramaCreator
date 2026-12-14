@@ -28,6 +28,7 @@ from core.model.agent.base_agent import BaseAgent
 from core.model.agent.factory import AGENT_ROLES
 from core.model.drama import Dramaturgy
 from core.project.project import Project
+from core.prompt import scene_translation as translation_prompts
 from core.prompt.ai_build import casting as casting_prompts
 from core.prompt.ai_build import characters as world_prompts
 from core.prompt.ai_build import direction as direction_prompts
@@ -47,6 +48,7 @@ from core.service.process.genai.ai_build_patch import (
     scene_synopsis_patch,
     script_patch,
     synopsis_patch,
+    translation_patch,
     world_patch,
 )
 from core.service.process.genai.generator_builder import build_task_text_generator
@@ -76,10 +78,15 @@ def send_message(
     mode: BuildMode,
     text: str,
     references: list[ReferenceFile],
+    language: Optional[str] = None,
 ) -> StoredMessage:
-    """利用者の発言を生成AIに送り、返事(と提案)を記録して返す。下書きは変えない。scene_idはシーンごとの工程の対象のシーン。"""
+    """利用者の発言を生成AIに送り、返事(と提案)を記録して返す。下書きは変えない。scene_idはシーンごとの工程の対象のシーン、
+    languageは言語ごとの工程(Translation)の訳す言語。"""
     step = find_step(step_key)
     scene_id = _scene_id(step, scene_id)
+    language = _language(step, language)
+    scope = {"language": language} if step.per_language else {}
+    record_key = _record_key(step, language)
     db_path = project.layout.project_db_path
     text = (text or "").strip()
     if mode is BuildMode.DIALOGUE and not text:
@@ -91,7 +98,7 @@ def send_message(
     agent = _agent(project, dramaturgy, step)
     handler = _HANDLERS[step.key]
 
-    history = ai_build_store.list_messages(db_path, dramaturgy_id, step.key, scene_id)
+    history = ai_build_store.list_messages(db_path, dramaturgy_id, record_key, scene_id)
     generator = build_task_text_generator(project, step.task_code, TextConfig(max_output_tokens=MAX_OUTPUT_TOKENS))
     attachments = [
         Attachment.from_file(r.path, r.media_type)
@@ -100,7 +107,7 @@ def send_message(
     ]
     reference_text = _reference_text(references, generator)
 
-    request = _request_text(handler.context(project, model, dramaturgy, scene_id), reference_text, mode, text)
+    request = _request_text(handler.context(project, model, dramaturgy, scene_id, **scope), reference_text, mode, text)
     messages = [*_history_messages(step.key, history), Message(role="user", text=request)]
     reply = generator.generate_structured(
         messages,
@@ -109,7 +116,7 @@ def send_message(
         attachments=attachments,
     )
     content = _draft_content(db_path, draft_id)
-    outcome = handler.patch(project, content, dramaturgy, scene_id, step.task_code, reply, mode)
+    outcome = handler.patch(project, content, dramaturgy, scene_id, step.task_code, reply, mode, **scope)
     stored_reply: dict[str, Any] = {
         "proposal": (outcome.shown or handler.display(reply)) if outcome.patch else None,
         "changed_fields": outcome.changes,
@@ -122,7 +129,7 @@ def send_message(
     return ai_build_store.add_exchange(
         db_path,
         dramaturgy_id,
-        step.key,
+        record_key,
         scene_id,
         mode.value,
         text,
@@ -166,15 +173,36 @@ def undo_message(project: Project, draft_id: str, message_id: int) -> StoredMess
 
 
 def list_messages(
-    project: Project, dramaturgy_id: str, step_key: str, scene_id: Optional[str] = None
+    project: Project, dramaturgy_id: str, step_key: str, scene_id: Optional[str] = None, language: Optional[str] = None
 ) -> list[StoredMessage]:
-    scene_id = _scene_id(find_step(step_key), scene_id)
-    return ai_build_store.list_messages(project.layout.project_db_path, dramaturgy_id, step_key, scene_id)
+    step = find_step(step_key)
+    scene_id = _scene_id(step, scene_id)
+    key = _record_key(step, _language(step, language))
+    return ai_build_store.list_messages(project.layout.project_db_path, dramaturgy_id, key, scene_id)
 
 
-def clear_messages(project: Project, dramaturgy_id: str, step_key: str, scene_id: Optional[str] = None) -> int:
-    scene_id = _scene_id(find_step(step_key), scene_id)
-    return ai_build_store.clear_messages(project.layout.project_db_path, dramaturgy_id, step_key, scene_id)
+def clear_messages(
+    project: Project, dramaturgy_id: str, step_key: str, scene_id: Optional[str] = None, language: Optional[str] = None
+) -> int:
+    step = find_step(step_key)
+    scene_id = _scene_id(step, scene_id)
+    key = _record_key(step, _language(step, language))
+    return ai_build_store.clear_messages(project.layout.project_db_path, dramaturgy_id, key, scene_id)
+
+
+def _language(step: BuildStep, language: Optional[str]) -> Optional[str]:
+    """言語ごとの工程の訳す言語(言語ごとの工程では必須、ほかの工程ではNone)。"""
+    if not step.per_language:
+        return None
+    language = (language or "").strip()
+    if not language:
+        raise ValueError(f"工程 '{step.label}' は訳す言語を選んでください。")
+    return language
+
+
+def _record_key(step: BuildStep, language: Optional[str]) -> str:
+    """会話の記録の工程の名前(言語ごとの工程では「key:言語」。DBの表の形を変えずに、会話を言語ごとに分ける)。"""
+    return f"{step.key}:{language}" if step.per_language else step.key
 
 
 def _scene_id(step: BuildStep, scene_id: Optional[str]) -> Optional[str]:
@@ -262,6 +290,8 @@ def _history_messages(step_key: str, history: list[StoredMessage]) -> list[Messa
                 summary = script_prompts.script_summary(reply["proposal"])
             elif step_key == "direction":
                 summary = direction_prompts.direction_summary(reply["proposal"])
+            elif step_key == "translation":
+                summary = translation_prompts.translation_summary(reply["proposal"])
             else:
                 summary = "\n".join(f"* {c}" for c in reply.get("changed_fields") or [])
             text = f"{text}\n\n[提案した内容]\n{summary}"
@@ -405,7 +435,46 @@ _HANDLERS: dict[str, _StepHandler] = {
         ),
         lambda reply: {"dialogues": [d.model_dump() for d in reply.dialogues]},
     ),
+    "translation": _StepHandler(
+        translation_prompts.TranslationBuildReply,
+        lambda agent, code, mode: translation_prompts.translation_build_prompt(agent, mode),
+        lambda project, model, dramaturgy, scene_id, language: _translation_context(project, model, dramaturgy, scene_id, language),
+        lambda project, content, dramaturgy, scene_id, code, reply, mode, language: (
+            PatchOutcome(None, [], [])
+            if mode is BuildMode.DIALOGUE and not reply.has_proposal
+            else translation_patch(content, dramaturgy.id, scene_id, language, reply.translations)
+        ),
+        lambda reply: {"lines": [t.model_dump() for t in reply.translations]},
+    ),
 }
+
+
+def _translation_context(project, model, dramaturgy, scene_id, language: str) -> str:
+    """Translationの工程の今の内容(訳す台詞・今の訳文・その言語の翻訳の方針)。制作の言語が無い・同じ言語・台詞が無ければValueError。"""
+    if not dramaturgy.input_language:
+        raise ValueError("作品の制作の言語(Input Language)を、Propertiesタブで設定してください。")
+    if language == dramaturgy.input_language:
+        raise ValueError(f"「{language}」は制作の言語です。ほかの言語を選んでください。")
+    _, scene_number, entries = script_prompts.scene_position(dramaturgy, scene_id)
+    scene = next(s for _, _, s in entries if s.id == scene_id)
+    lines = direction_prompts.ordered_lines(scene)
+    if not lines:
+        raise ValueError("このシーンには台詞がありません。")
+    current = {}
+    for number, line in enumerate(lines, start=1):
+        dialogue = direction_prompts.dialogue_of(scene, line)
+        text = next((t.text for t in (dialogue.translations if dialogue else []) if t.language == language), "")
+        if text:
+            current[number] = text
+    return translation_prompts.translation_context(
+        dramaturgy,
+        scene,
+        scene_number,
+        translation_prompts.language_name(dramaturgy.input_language),
+        translation_prompts.language_name(language),
+        translation_prompts.translation_note(dramaturgy, language),
+        current,
+    )
 
 
 def casting_voices(project: Project, dramaturgy: Dramaturgy) -> tuple[list[VoiceInfo], Optional[str], Optional[str]]:

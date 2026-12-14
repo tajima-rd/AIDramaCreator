@@ -34,6 +34,7 @@ const AI_BUILD_DRAMATURGY_TABS = {
   casting: "casts",
   script: "script",
   direction: "direction",
+  translation: "translation",
 };
 // ワンショット下書きの案内(工程ごと。無い工程はaiBuildModesの案内)
 function aiBuildOneShotHint(step) {
@@ -47,6 +48,7 @@ function aiBuildOneShotHint(step) {
     casting: updateOnly,
     script: t("aiBuild.oneShot.script"),
     direction: t("aiBuild.oneShot.direction"),
+    translation: t("aiBuild.oneShot.translation"),
   };
   return hints[step];
 }
@@ -70,8 +72,24 @@ function aiBuildBatchStep(step) {
       target: (scene) => SceneEdits.lines(scene).length > 0 && !SceneEdits.dialogues(scene).size,
       notice: () => t("aiBuild.batch.directionNotice"),
     },
+    // 訳文: 選んだ言語の訳文の無い台詞があるシーン(ctx.languageは訳す言語)
+    translation: {
+      noun: t("aiBuild.batch.translationNoun"),
+      button: t("aiBuild.batch.translationButton"),
+      target: (scene, ctx) => {
+        const dialogues = SceneEdits.dialogues(scene);
+        const lines = SceneEdits.lines(scene);
+        return lines.length > 0 && lines.some((line) => !aiBuildTranslationOf(dialogues.get(line.key), ctx.language));
+      },
+      notice: (targets, ctx) => t("aiBuild.batch.translationNotice", { language: ctx.language }),
+    },
   };
   return steps[step];
+}
+// 原稿(演出付きの台詞)の、その言語の訳文(無ければ空文字)
+function aiBuildTranslationOf(dialogue, language) {
+  const found = ((dialogue && dialogue.translations) || []).find((x) => x.language === language);
+  return found ? found.text : "";
 }
 // Draft All Scenes: 続けてこの数だけ失敗したら止める(利用の上限・接続先の不調等、次も失敗する見込みが高い)
 const AI_BUILD_BATCH_MAX_FAILURES = 3;
@@ -96,6 +114,8 @@ customElements.define(
       this.selectedRefs = new Set(); // 選んだ資料のfile_id
       this.messages = []; // 今の工程(シーンごとの工程では今のシーン)の会話(AiBuildMessageInfo[])
       this.sceneId = null; // シーンごとの工程で選んだシーン
+      this.translationLanguage = null; // 言語ごとの工程(Translation)で訳す言語(右側の欄で選ぶ)
+      this.checkResult = null; // Check All Scenesの結果({language, text, total, done, stopped, items: [{label, message}], failures})
       this.busy = null; // 生成AIの応答待ち等の説明(null=待っていない)
       this.chatInput = "";
       this.batch = null; // Draft All Scenesの進行中の状態({stop})
@@ -153,7 +173,19 @@ customElements.define(
     messageParams() {
       const params = new URLSearchParams({ dramaturgy_id: this.dramaturgyId });
       if (this.perScene() && this.sceneId) params.set("scene_id", this.sceneId);
+      if (this.perLanguage() && this.translationLanguage) params.set("language", this.translationLanguage);
       return params;
+    }
+
+    perLanguage() {
+      const step = this.step();
+      return !!(step && step.per_language);
+    }
+
+    // 訳す言語の既定: 作品のOutput Language(制作の言語と違えば)。右側の欄で選び直せる
+    defaultTranslationLanguage() {
+      const d = this.dramaturgy || {};
+      return d.output_language && d.output_language !== d.input_language ? d.output_language : null;
     }
 
     perScene() {
@@ -167,6 +199,13 @@ customElements.define(
         const entries = this.sceneEntries();
         if (!entries.some((e) => e.scene.id === this.sceneId)) this.sceneId = entries.length ? entries[0].scene.id : null;
         if (!this.sceneId) {
+          this.messages = [];
+          return;
+        }
+      }
+      if (this.perLanguage()) {
+        this.translationLanguage = this.translationLanguage || this.defaultTranslationLanguage();
+        if (!this.translationLanguage) {
           this.messages = [];
           return;
         }
@@ -289,7 +328,7 @@ customElements.define(
     renderView(view) {
       const dramaturgyTab = AI_BUILD_DRAMATURGY_TABS[this.activeStep];
       view.classList.toggle("ab-view--embed", !!dramaturgyTab || AI_BUILD_WORLD_STEPS.includes(this.activeStep));
-      if (["scenes", "script", "direction"].includes(this.activeStep)) {
+      if (["scenes", "script", "direction", "translation"].includes(this.activeStep)) {
         const tools = document.createElement("div");
         tools.className = "ab-scene-tools";
         tools.id = "ab-scene-tools";
@@ -308,6 +347,19 @@ customElements.define(
           }
         });
         panel.addEventListener("scene-edits-changed", () => this.drawSceneTools()); // 未保存のシーンの数
+        // Translation: 右側の欄で選んだ言語に、会話と一括処理を合わせる
+        panel.addEventListener("translation-language-changed", async (ev) => {
+          if (ev.detail.language === this.translationLanguage) return;
+          this.translationLanguage = ev.detail.language || null;
+          try {
+            await this.reloadMessages();
+          } catch (e) {
+            showApiError(e);
+          }
+          this.refreshChat();
+          this.drawSceneTools();
+        });
+        if (this.activeStep === "translation") panel.translationLanguage = this.translationLanguage || "";
         view.appendChild(panel);
         panel.loadEmbedded(this.projectId, this.dramaturgyId, this.draft, dramaturgyTab, this.sceneId);
         return;
@@ -360,6 +412,7 @@ customElements.define(
       if (!tools) return;
       const batchStep = aiBuildBatchStep(this.activeStep);
       const csvKind = this.activeStep === "direction" ? "direction" : "script"; // Directionは演出付きの原稿、ほかは題・あらすじと台詞
+      const withCsv = this.activeStep !== "translation";
       const targets = this.batchTargets().length;
       const unsaved = SceneEdits.count(this.dramaturgyId);
       const r = this.batchResult && this.batchResult.step === this.activeStep ? this.batchResult : null;
@@ -374,11 +427,12 @@ customElements.define(
               title="${escapeAttr(t("aiBuild.saveAllTitle"))}">${iconLabel("save", escapeHtml(`${t("aiBuild.saveAll")}${unsaved ? ` (${unsaved})` : ""}`))}</button>`;
       tools.innerHTML = `
         ${batchStep ? batchButtons() : ""}
-        ${ScriptCsv.buttonsHtml(!entries.length || !!this.busy, csvKind)}
+        ${this.activeStep === "translation" && !this.batch ? this.checkButtonHtml() : ""}
+        ${withCsv ? ScriptCsv.buttonsHtml(!entries.length || !!this.busy, csvKind) : ""}
         ${this.activeStep === "script" ? ScriptCsv.pdfButtonHtml(!entries.length || !!this.busy) : ""}
         ${
           batchStep
-            ? `<span class="field-hint">${escapeHtml(t("aiBuild.batch.status", { noun: batchStep.noun, targets, total: entries.length }))} ·
+            ? `<span class="field-hint">${this.perLanguage() ? `${escapeHtml(t("aiBuild.translationLanguage", { language: this.translationLanguage || "-" }))} · ` : ""}${escapeHtml(t("aiBuild.batch.status", { noun: batchStep.noun, targets, total: entries.length }))} ·
                 ${unsaved ? `<b class="ab-unsaved">${escapeHtml(t("aiBuild.unsavedScenes", { count: unsaved }))}</b>` : escapeHtml(t("aiBuild.allSaved"))}</span>`
             : ""
         }
@@ -387,8 +441,10 @@ customElements.define(
             ? `<div class="ab-batch-result"><b>${escapeHtml(r.stopped ? t("aiBuild.batch.stoppedResult", { done: r.done, total: r.total }) : t("aiBuild.batch.finishedResult", { done: r.done, total: r.total }))}</b>
                 ${list(t("aiBuild.batch.failures", { button: aiBuildBatchStep(r.step).button }), r.failures)}${list(t("reconcile.warnings"), r.warnings)}</div>`
             : ""
-        }`;
-      ScriptCsv.wire(tools, {
+        }
+        ${this.activeStep === "translation" ? this.checkResultHtml() : ""}`;
+      if (this.activeStep === "translation") this.wireCheck(tools);
+      if (withCsv) ScriptCsv.wire(tools, {
         projectId: this.projectId,
         draft: this.draft,
         dramaturgy: this.dramaturgy,
@@ -413,6 +469,165 @@ customElements.define(
       }
     }
 
+    // -------------------------------------------------------------------
+    // Translation: Check All Scenes(1つのカスタム指示を、訳文のあるすべてのシーンに順に当て、直す案を集める。反映はシーンごとに確かめてから)
+    // -------------------------------------------------------------------
+
+    checkTargets() {
+      const language = this.translationLanguage;
+      if (!language) return [];
+      return this.sceneEntries().filter(({ scene }) => {
+        const dialogues = SceneEdits.dialogues(scene);
+        return SceneEdits.lines(scene).some((line) => aiBuildTranslationOf(dialogues.get(line.key), language));
+      });
+    }
+
+    checkButtonHtml() {
+      const count = this.checkTargets().length;
+      return `<button type="button" class="btn" id="ab_check_all" ${count && !this.busy ? "" : "disabled"}
+        title="${escapeAttr(t("aiBuild.check.title"))}">${iconLabel("check", escapeHtml(`${t("aiBuild.check.button")} (${count})`))}</button>`;
+    }
+
+    checkResultHtml() {
+      const r = this.checkResult;
+      if (!r || r.language !== this.translationLanguage) return "";
+      const pending = r.items.filter((i) => i.message.proposal && i.message.proposal_status === "pending");
+      const rows = r.items
+        .map((i) => {
+          const m = i.message;
+          const status = !m.proposal ? t("aiBuild.check.noChange") : aiBuildStatusLabel(m.proposal_status);
+          const button =
+            m.proposal && m.proposal_status === "pending"
+              ? `<button type="button" class="btn" data-check-apply="${m.id}" ${this.busy ? "disabled" : ""}>${escapeHtml(t("common.button.apply"))}</button>`
+              : "";
+          const lines = m.proposal ? m.proposal.lines.map((l) => `${l.number}. ${l.translated_text}`).join(" / ") : m.text;
+          return `<li><b>${escapeHtml(i.label)}</b> <span class="dataset-badge">${escapeHtml(status)}</span> ${button}<div class="field-hint">${escapeHtml(lines || "")}</div></li>`;
+        })
+        .join("");
+      const failures = r.failures.length ? `<div>${escapeHtml(t("aiBuild.check.failures"))}</div><ul>${r.failures.map((f) => `<li>${escapeHtml(f)}</li>`).join("")}</ul>` : "";
+      const head = r.stopped
+        ? t("aiBuild.check.stopped", { done: r.done, total: r.total, count: r.items.filter((i) => i.message.proposal).length })
+        : t("aiBuild.check.result", { total: r.total, count: r.items.filter((i) => i.message.proposal).length });
+      return `<div class="ab-batch-result"><b>${escapeHtml(head)}</b> <span class="field-hint">${escapeHtml(t("aiBuild.check.instruction", { text: r.text }))}</span>
+        ${pending.length ? `<button type="button" class="btn btn-primary" id="ab_check_apply_all" ${this.busy ? "disabled" : ""}>${escapeHtml(t("aiBuild.check.applyAll", { count: pending.length }))}</button>` : ""}
+        <ul>${rows}</ul>${failures}</div>`;
+    }
+
+    wireCheck(tools) {
+      const start = tools.querySelector("#ab_check_all");
+      if (start) start.addEventListener("click", () => this.checkAllScenes());
+      tools.querySelectorAll("[data-check-apply]").forEach((b) =>
+        b.addEventListener("click", () => this.applyChecked([Number(b.dataset.checkApply)]))
+      );
+      const all = tools.querySelector("#ab_check_apply_all");
+      if (all) {
+        all.addEventListener("click", () =>
+          this.applyChecked(this.checkResult.items.filter((i) => i.message.proposal && i.message.proposal_status === "pending").map((i) => i.message.id))
+        );
+      }
+    }
+
+    async checkAllScenes() {
+      if (this.busy) return;
+      const text = this.chatInput.trim();
+      if (!text) {
+        showToast(t("aiBuild.check.needInstruction"), "error");
+        return;
+      }
+      const unsaved = SceneEdits.count(this.dramaturgyId);
+      if (unsaved) {
+        showToast(t("scriptCsv.unsavedFirst", { count: unsaved }), "error");
+        return;
+      }
+      try {
+        await this.reloadContent();
+      } catch (e) {
+        showApiError(e);
+        return;
+      }
+      const language = this.translationLanguage;
+      const targets = this.checkTargets();
+      if (!targets.length || !confirm(t("aiBuild.check.confirm", { language, count: targets.length, text }))) return;
+      const batch = (this.batch = { stop: false });
+      const result = { language, text, total: targets.length, done: 0, stopped: false, items: [], failures: [] };
+      this.checkResult = result;
+      let failuresInRow = 0;
+      for (const [i, entry] of targets.entries()) {
+        if (batch.stop || !this.isConnected) {
+          result.stopped = true;
+          break;
+        }
+        const working = t("aiBuild.check.working", { index: i + 1, total: targets.length, scene: entry.label });
+        this.busy = working;
+        this.refreshChat();
+        try {
+          const message = await withRateLimitRetry(
+            () =>
+              apiFetch(`/projects/${this.projectId}/ai-build/translation/messages`, {
+                method: "POST",
+                bodyObj: { draft_id: this.draft.draftId, dramaturgy_id: this.dramaturgyId, scene_id: entry.scene.id, language, mode: "dialogue", text, reference_file_ids: [] },
+              }),
+            (left) => {
+              this.busy = `${working} ${t("common.waitingRateLimit", { seconds: left })}`;
+              this.refreshChat();
+            },
+            () => batch.stop || !this.isConnected
+          );
+          result.items.push({ label: entry.label, sceneId: entry.scene.id, message });
+          result.done += 1;
+          failuresInRow = 0;
+        } catch (e) {
+          result.failures.push(`${entry.label}: ${e.detail || e.message}`);
+          failuresInRow += 1;
+          if ((e.status !== 502 && e.status !== 429) || e.limit === "rpd" || failuresInRow >= AI_BUILD_BATCH_MAX_FAILURES) {
+            result.stopped = i + 1 < targets.length;
+            break;
+          }
+        }
+      }
+      this.batch = null;
+      this.busy = null;
+      if (!this.isConnected) return;
+      try {
+        await this.reloadMessages();
+      } catch (e) {
+        showApiError(e);
+      }
+      this.render();
+    }
+
+    // Check All Scenesで集めた直す案を反映する(下書きに入る。Undoは各シーンの会話から)
+    async applyChecked(messageIds) {
+      if (this.busy || !messageIds.length) return;
+      this.busy = t("aiBuild.applying");
+      this.refreshChat();
+      let applied = 0;
+      for (const id of messageIds) {
+        try {
+          const message = await apiFetch(`/projects/${this.projectId}/ai-build/messages/${id}/apply`, {
+            method: "POST",
+            bodyObj: { draft_id: this.draft.draftId },
+          });
+          const item = this.checkResult.items.find((i) => i.message.id === id);
+          if (item) item.message = message;
+          this.draft.noteChange();
+          applied += 1;
+        } catch (e) {
+          showApiError(e);
+          break;
+        }
+      }
+      this.busy = null;
+      try {
+        await this.reloadContent();
+        await this.reloadMessages();
+      } catch (e) {
+        showApiError(e);
+      }
+      this.render();
+      if (applied) showToast(t("aiBuild.check.applied", { count: applied }), "ok");
+    }
+
     // Saveしていない入力を、すべてのシーンまとめて下書きに保存する
     async saveAll() {
       if (this.busy) return;
@@ -432,7 +647,8 @@ customElements.define(
     // Draft All Scenesの対象(今の工程で、まだ書いていないシーン)
     batchTargets() {
       const batchStep = aiBuildBatchStep(this.activeStep);
-      return batchStep ? this.sceneEntries().filter(({ scene }) => batchStep.target(scene)) : [];
+      if (batchStep && this.perLanguage() && !this.translationLanguage) return [];
+      return batchStep ? this.sceneEntries().filter(({ scene }) => batchStep.target(scene, { language: this.translationLanguage })) : [];
     }
 
     // まだ書いていないシーンを順に、1シーンずつワンショットで書かせて下書きに反映する(1シーンに1回の呼び出しなので、応答の長さの
@@ -454,7 +670,7 @@ customElements.define(
       }
       const targets = this.batchTargets();
       if (this.busy || !targets.length) return;
-      const note = notice(targets);
+      const note = notice(targets, { language: this.translationLanguage });
       const text = this.chatInput.trim();
       const message = [
         t("aiBuild.batch.confirm", { noun, count: targets.length }),
@@ -492,6 +708,7 @@ customElements.define(
                   mode: "one_shot",
                   text,
                   reference_file_ids: references,
+                  ...(this.perLanguage() ? { language: this.translationLanguage } : {}),
                 },
               }),
             (left) => {
@@ -665,6 +882,12 @@ customElements.define(
           .join("");
         return `<details open><summary>${escapeHtml(t("aiBuild.proposedDirection"))}</summary><ul>${rows}</ul></details>`;
       }
+      if (proposal.language && (proposal.lines || []).length) {
+        const lines = proposal.lines
+          .map((l) => `<li><b>${escapeHtml(String(l.number))}.</b> ${escapeHtml(l.translated_text)}<div class="field-hint">${escapeHtml(l.source || "")}</div></li>`)
+          .join("");
+        return `<details open><summary>${escapeHtml(t("aiBuild.proposedTranslation", { language: proposal.language }))}</summary><ul>${lines}</ul></details>`;
+      }
       if ((proposal.lines || []).length) {
         const lines = proposal.lines.map((l) => `<li><b>${escapeHtml(l.speaker)}</b>: ${escapeHtml(l.text)}</li>`).join("");
         return `<details open><summary>${escapeHtml(t("aiBuild.proposedLines"))}</summary><ol>${lines}</ol></details>`;
@@ -728,6 +951,7 @@ customElements.define(
             draft_id: this.draft.draftId,
             dramaturgy_id: this.dramaturgyId,
             ...(this.perScene() ? { scene_id: this.sceneId } : {}),
+            ...(this.perLanguage() ? { language: this.translationLanguage } : {}),
             mode: this.mode,
             text,
             reference_file_ids: [...this.selectedRefs],

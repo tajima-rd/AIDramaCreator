@@ -35,6 +35,7 @@ from core.prompt.ai_build.proposal import ProposalReply
 from core.prompt.ai_build.scene_synopsis import SceneSynopsisReply
 from core.prompt.ai_build.script import LineDraft
 from core.prompt.ai_build.synopsis import SynopsisReply, ordered_acts, ordered_scenes
+from core.prompt.scene_translation import LineTranslation
 from core.service.process.genai.voice_catalog import matches_language
 
 # 提案の中で新しい要素を参照するためのkeyの接頭辞(下書きのkeyは種類と通し番号なので重ならない)
@@ -280,6 +281,76 @@ def direction_patch(
     created = sum(1 for e in elements if "id" not in e)
     change = f"{changed}行の台詞に演出を付ける" + (f"(新しく{created}行)" if created else "")
     return PatchOutcome(patch, [change], warnings, {"dialogues": shown})
+
+
+# ---------------------------------------------------------------------------
+# 訳文(AI EditorのTranslation)
+# ---------------------------------------------------------------------------
+
+
+def translation_patch(
+    content: dict[str, Any],
+    dramaturgy_id: str,
+    scene_id: str,
+    language: str,
+    drafts: list[LineTranslation],
+) -> PatchOutcome:
+    """シーンの訳文の提案を部分YAMLにする(ScenesタブのTranslationのSaveと同じ: 原稿のある台詞は訳文の一覧のその言語だけを書き換え、
+    原稿の無い台詞は台詞のままの原稿を作って訳文を付ける。ほかの言語の訳文は残す)。空の訳文・今と同じ訳文は変えない。"""
+    dramaturgy = _dramaturgy_spec(content, dramaturgy_id)
+    act, scene = next(
+        (a, sc) for a in dramaturgy.get("acts", []) for sc in a.get("scenes", []) if sc.get("id") == scene_id
+    )
+    lines = sorted((scene.get("script") or {}).get("lines") or [], key=lambda line: line.get("order", 0))
+    existing = {
+        e["line"]["ref"]: e for e in scene.get("elements") or [] if e.get("type") == "dialogue" and e.get("line")
+    }
+    warnings: list[str] = []
+    by_number: dict[int, str] = {}
+    for draft in drafts:
+        if not 1 <= draft.number <= len(lines):
+            warnings.append(f"台詞{draft.number}はありません(台詞は{len(lines)}行)。その訳を外しました。")
+            continue
+        text = _known_tags((draft.translated_text or "").strip(), f"台詞{draft.number}の訳文", warnings)
+        if text:
+            by_number[draft.number] = text
+    elements: list[dict[str, Any]] = []
+    shown: list[dict[str, Any]] = []
+    for number, line in enumerate(lines, start=1):
+        text = by_number.get(number)
+        if text is None:
+            continue
+        current = existing.get(line["key"])
+        if current is not None:
+            translations = [dict(t) for t in current.get("translations") or []]
+            index = next((i for i, t in enumerate(translations) if t.get("language") == language), None)
+            if index is not None and translations[index].get("text") == text:
+                continue
+            if index is None:
+                translations.append({"language": language, "text": text})
+            else:
+                translations[index] = {"language": language, "text": text}
+            elements.append({"id": current["id"], "translations": translations})  # 訳文の一覧は丸ごと置き換える
+        else:
+            elements.append(
+                {
+                    "type": "dialogue",
+                    "order": line.get("order", number - 1),
+                    "line": {"ref": line["key"]},
+                    "cast": {"ref": line["cast"]["ref"]},
+                    "text": line["text"],
+                    "translations": [{"language": language, "text": text}],
+                }
+            )
+        shown.append({"number": number, "source": line["text"], "translated_text": text})
+    if not elements:
+        return PatchOutcome(None, [], warnings)
+    patch = {
+        "dramaturgies": [
+            {"id": dramaturgy_id, "acts": [{"id": act["id"], "scenes": [{"id": scene_id, "elements": elements}]}]}
+        ]
+    }
+    return PatchOutcome(patch, [f"{len(shown)}行の台詞の訳文({language})"], warnings, {"language": language, "lines": shown})
 
 
 # ---------------------------------------------------------------------------

@@ -26,7 +26,7 @@ import copy
 from typing import Any, Optional
 
 # idもkeyも持たない要素の一覧(書いた一覧で丸ごと置き換える)。rules・prohibitions・tasksはエージェントとそのタスクの
-# 一覧(タスクはcodeで特定するが、一覧ごと送る)。translationsは原稿の台詞の言語ごとの訳文、voicesは演者の言語ごとの声(どちらも言語で特定するが、一覧ごと送る)
+# 一覧(タスクはcodeで特定するが、一覧ごと送る)。translationsは原稿の台詞の言語ごとの訳文、translation_notesは作品の言語ごとの翻訳の方針、voicesは演者の言語ごとの声(どちらも言語で特定するが、一覧ごと送る)
 _REPLACED_LISTS = frozenset(
     {
         "members",
@@ -39,6 +39,7 @@ _REPLACED_LISTS = frozenset(
         "prohibitions",
         "tasks",
         "translations",
+        "translation_notes",
         "voices",
     }
 )

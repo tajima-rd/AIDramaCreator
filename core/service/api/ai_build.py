@@ -65,6 +65,7 @@ def list_steps(project_id: str) -> AiBuildStepListResult:
                 task_code=s.task_code,
                 available=s.available,
                 per_scene=s.per_scene,
+                per_language=s.per_language,
             )
             for s in BUILD_STEPS
         ]
@@ -72,9 +73,9 @@ def list_steps(project_id: str) -> AiBuildStepListResult:
 
 
 def list_messages(
-    project_id: str, step: str, dramaturgy_id: str, scene_id: Optional[str] = None
+    project_id: str, step: str, dramaturgy_id: str, scene_id: Optional[str] = None, language: Optional[str] = None
 ) -> AiBuildMessageListResult:
-    messages = ai_builder.list_messages(_project(project_id), dramaturgy_id, step, scene_id)
+    messages = ai_builder.list_messages(_project(project_id), dramaturgy_id, step, scene_id, language)
     return AiBuildMessageListResult(messages=[_info(m) for m in messages])
 
 
@@ -102,6 +103,7 @@ def send_message(project_id: str, step: str, request: AiBuildSendRequest) -> AiB
         BuildMode(request.mode),
         request.text,
         references,
+        request.language,
     )
     return _info(message)
 
@@ -119,8 +121,8 @@ def undo_proposal(
 
 
 def clear_messages(
-    project_id: str, step: str, dramaturgy_id: str, scene_id: Optional[str] = None
+    project_id: str, step: str, dramaturgy_id: str, scene_id: Optional[str] = None, language: Optional[str] = None
 ) -> AiBuildClearResult:
     return AiBuildClearResult(
-        deleted=ai_builder.clear_messages(_project(project_id), dramaturgy_id, step, scene_id)
+        deleted=ai_builder.clear_messages(_project(project_id), dramaturgy_id, step, scene_id, language)
     )

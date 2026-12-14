@@ -16,6 +16,7 @@ class AiBuildStepInfo(BaseModel):
     task_code: str
     available: bool  # Falseの工程はタブを並べるが選べない
     per_scene: bool = False  # シーンごとの工程(送る・見せる・消すときにscene_idが要る)
+    per_language: bool = False  # 言語ごとの工程(Translation。送る・見せる・消すときにlanguageが要る)
 
 
 class AiBuildStepListResult(BaseModel):
@@ -47,6 +48,7 @@ class AiBuildSendRequest(BaseModel):
     draft_id: str  # 編集用の下書き(今の内容を読む)
     dramaturgy_id: str
     scene_id: Optional[str] = None  # シーンごとの工程(Script)で対象にするシーン
+    language: Optional[str] = None  # 言語ごとの工程(Translation)の訳す言語
     mode: Literal["one_shot", "dialogue"]
     text: str = ""  # ワンショット下書きでは空でもよい
     reference_file_ids: list[str] = []  # 参照する資料(Dataset)

@@ -544,6 +544,7 @@ customElements.define(
       else if (this.activeTab === "scene_synopsis") this.renderSceneSynopsisTab(body);
       else if (this.activeTab === "script") this.renderScriptTab(body);
       else if (this.activeTab === "direction") this.renderDirectionTab(body);
+      else if (this.activeTab === "translation") this.renderTranslationTab(body);
     }
 
     // -------------------------------------------------------------------
@@ -1010,6 +1011,16 @@ customElements.define(
     // direction(埋め込み専用。AI EditorのDirectionの工程。選んだシーンの演出付きの原稿)
     // -------------------------------------------------------------------
 
+    // 埋め込み専用のtranslation(AI EditorのTranslationの工程。選んだシーンの訳文と、言語ごとの翻訳の方針)
+    renderTranslationTab(body) {
+      const entry = this.sceneEntries().find(({ scene }) => scene.id === this.selectedSceneId);
+      if (!entry) {
+        body.innerHTML = `<p class="placeholder">${escapeHtml(t("dramaturgyEditor.chooseScene"))}</p>`;
+        return;
+      }
+      this.renderTranslationEditor(body, entry);
+    }
+
     renderDirectionTab(body) {
       const entry = this.sceneEntries().find(({ scene }) => scene.id === this.selectedSceneId);
       if (!entry) {
@@ -1114,6 +1125,9 @@ customElements.define(
         this.translationLanguage = candidates.includes(d.output_language) ? d.output_language : candidates[0] || "";
       }
       const language = this.translationLanguage;
+      // 埋め込み(AI EditorのTranslation)では、言語を埋め込む側に知らせる(会話・一括処理は言語ごと)
+      if (this.embedded) this.dispatchEvent(new CustomEvent("translation-language-changed", { bubbles: true, detail: { language } }));
+      const note = ((d.translation_notes || []).find((n) => n.language === language) || {}).text || "";
       const countOf = (code) => lines.filter((line) => translationOf(dialogues.get(line.key), code)).length;
       const castCharacter = new Map((d.casts || []).map((c) => [c.key, this.characterName(c.character.ref)]));
       const bare = (text) => (text || "").replace(/\[[^\]]*\]/g, "").replace(/\s/g, "");
@@ -1130,6 +1144,14 @@ customElements.define(
               },
             })}</select>
             <div class="field-hint">${escapeHtml(t("dramaturgyEditor.translation.hint", { language: this.languageLabel(d.input_language) }))}</div>
+          </div>
+          <div class="field">
+            <label for="dtr_notes">${escapeHtml(t("dramaturgyEditor.translation.notes", { language: this.languageLabel(language) }))}</label>
+            <textarea id="dtr_notes" rows="2">${escapeHtml(note)}</textarea>
+            <div class="field-row field-row--hint">
+              <div class="field-hint">${escapeHtml(t("dramaturgyEditor.translation.notesHint"))}</div>
+              <button type="button" class="btn" id="dtr_notes_save">${iconLabel("save", escapeHtml(t("dramaturgyEditor.translation.notesSave")))}</button>
+            </div>
           </div>
           <div id="dt-warnings"></div>
           ${lines
@@ -1149,7 +1171,7 @@ customElements.define(
             })
             .join("")}
           <div class="panel-actions panel-actions--sticky">
-            <button type="button" class="btn" id="dtr_translate">${iconLabel("languages", escapeHtml(t("dramaturgyEditor.translation.translate")))}</button>
+            ${this.embedded ? "" : `<button type="button" class="btn" id="dtr_translate">${iconLabel("languages", escapeHtml(t("dramaturgyEditor.translation.translate")))}</button>`}
             <button type="button" class="btn btn-primary" id="dtr_save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
           </div>
         </div>
@@ -1158,8 +1180,14 @@ customElements.define(
         this.translationLanguage = ev.target.value;
         this.renderTranslationEditor(body, entry);
       });
-      body.querySelector("#dtr_translate").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, t("dramaturgyEditor.translating"), () => this.translateScene(body, entry, lines, language))
+      const translate = body.querySelector("#dtr_translate");
+      if (translate) {
+        translate.addEventListener("click", (ev) =>
+          this.withButtonBusy(ev.currentTarget, t("dramaturgyEditor.translating"), () => this.translateScene(body, entry, lines, language))
+        );
+      }
+      body.querySelector("#dtr_notes_save").addEventListener("click", (ev) =>
+        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveTranslationNote(body.querySelector("#dtr_notes").value, language))
       );
       body.querySelector("#dtr_save").addEventListener("click", (ev) =>
         this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveTranslation(body, entry, lines, language))
@@ -1224,6 +1252,18 @@ customElements.define(
       try {
         await this.editDramaturgy({ acts: [{ id: entry.act.id, scenes: [{ id: entry.scene.id, elements }] }] });
         showToast(t("dramaturgyEditor.translation.saved", { language: this.languageLabel(language) }), "ok");
+      } catch (e) {
+        showApiError(e);
+      }
+    }
+
+    // 言語ごとの翻訳の方針(作品の一部。一覧ごと置き換える。空にするとその言語の方針を消す)
+    async saveTranslationNote(text, language) {
+      const notes = (this.dramaturgy.translation_notes || []).filter((n) => n.language !== language);
+      if (text.trim()) notes.push({ language, text: text.trim() });
+      try {
+        await this.editDramaturgy({ translation_notes: notes });
+        showToast(t("dramaturgyEditor.translation.notesSaved", { language: this.languageLabel(language) }), "ok");
       } catch (e) {
         showApiError(e);
       }

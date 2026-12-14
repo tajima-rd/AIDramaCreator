@@ -109,6 +109,7 @@ QIDMのdraftsにあった根拠(evidence)・会話(conversation)は、対話方�
 | `line` ⊂scene | id・scene_id・sort_order・cast_id→cast・text |
 | `script_element` ⊂scene | id・scene_id・sort_order・kind(dialogue / sound_effect / atmosphere / music)・Dialogueの列(line_id・cast_id・text・action・direction_style・direction_pace・direction_dynamics・direction_emotion・direction_pause_after・has_situation・situation_location_id・situation_description・situation_time_of_day・situation_environment) |
 | `script_element_translation` ⊂script_element | element_id・sort_order・language・text(主キーはelement_idとlanguage。台詞の言語ごとの訳文。2026-10-06) |
+| `dramaturgy_translation_note` ⊂dramaturgy | dramaturgy_id・sort_order・language・text(主キーはdramaturgy_idとlanguage。作品の言語ごとの翻訳の方針。2026-12-14) |
 
 多対多(中間テーブル。並びを持つものは`sort_order`付き):
 `dramaturgy_character`・`dramaturgy_relationship`・`dramaturgy_location`・`dramaturgy_site_flow`・`character_group_member`・`biography_relationship`。

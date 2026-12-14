@@ -185,7 +185,6 @@
 
 - 人物(character)と声・演者(actor)の区別、場面(scene)・台詞(transcript)・演出(DirectorNotes)の構造。
 - 音声タグの一覧の置き場所(今は`core/prompt/ai_build/direction.py`の`AUDIO_TAGS`。旧来の30声の表`GeminiVoice`は2026-12-12に削除した)。
-- 翻訳(サンプルの`scene_000_ch.yaml`は中国語)を工程として扱うか。
 
 ## LocationとSiteFlow(2026-10-02ユーザー)
 

@@ -7,7 +7,7 @@ from core.model.drama.act import Act
 from core.model.drama.cast import Cast, CastBilling, Performance, VoiceGender
 from core.model.drama.character import Biography, Character
 from core.model.drama.character_group import CharacterGroup
-from core.model.drama.dramaturgy import Dramaturgy
+from core.model.drama.dramaturgy import Dramaturgy, TranslationNote
 from core.model.drama.feature import AdditionalFeature, Characteristic
 from core.model.drama.history import History
 from core.model.drama.location import Location
@@ -49,6 +49,7 @@ __all__ = [
     "Direction",
     "Translation",
     "Dramaturgy",
+    "TranslationNote",
     "History",
     "Line",
     "Location",

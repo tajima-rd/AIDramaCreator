@@ -5,13 +5,12 @@
 作品の制作の言語(input_language)から、利用者が選んだ言語へ、シーンの台詞を生成AIで訳す(訳文は言語ごとにいくつでも持てる)。訳すのは原稿の音声にする文
 (感情タグ入り。原稿が無ければ台詞)。担当はStageManager(作品のもの。いなければプロジェクトのユーザー既定)、タスクはtranslate。
 訳文は返すだけで、下書きは変えない(利用者が画面で確かめて直してからSaveする)。一覧に無い感情タグは外し、訳の無い台詞・
-無い番号は注意にする。
+無い番号は注意にする。作品のその言語の翻訳の方針(Dramaturgy.translation_notes)を指示に入れる。
 """
 
 from typing import Optional
 
 from core.genai import Message, TextConfig
-from core.infra.io.language_list_reader import read_languages
 from core.model.drama import Dramaturgy, Scene
 from core.project.project import Project
 from core.prompt import scene_translation as prompts
@@ -39,20 +38,12 @@ class TranslationOutcome:
         self.warnings: list[str] = warnings
 
 
-def _scene(dramaturgy: Dramaturgy, scene_id: str) -> tuple[Scene, int]:
+def scene_and_number(dramaturgy: Dramaturgy, scene_id: str) -> tuple[Scene, int]:
     for act in dramaturgy.acts:
         for number, scene in enumerate(sorted(act.scenes, key=lambda s: s.order), start=1):
             if scene.id == scene_id:
                 return scene, number
     raise ValueError(f"シーンが見つかりません: {scene_id}")
-
-
-def _language_name(code: str) -> str:
-    entry = next((e for e in read_languages() if e.code == code), None)
-    if not entry:
-        return code
-    # 英語の名前とその言語での名前(同じなら1つ)とコード。例: Japanese・日本語(ja)
-    return f"{entry.label}({code})" if entry.label == entry.name else f"{entry.label}・{entry.name}({code})"
 
 
 def translate_scene(
@@ -71,13 +62,18 @@ def translate_scene(
         raise ValueError("訳す言語を選んでください。")
     if language == dramaturgy.input_language:
         raise ValueError(f"「{language}」は制作の言語です。ほかの言語を選んでください。")
-    scene, scene_number = _scene(dramaturgy, scene_id)
+    scene, scene_number = scene_and_number(dramaturgy, scene_id)
     lines = ordered_lines(scene)
     if not lines:
         raise ValueError("このシーンには台詞がありません。")
 
     context = prompts.translation_context(
-        dramaturgy, scene, scene_number, _language_name(dramaturgy.input_language), _language_name(language)
+        dramaturgy,
+        scene,
+        scene_number,
+        prompts.language_name(dramaturgy.input_language),
+        prompts.language_name(language),
+        prompts.translation_note(dramaturgy, language),
     )
     generator = build_task_text_generator(project, prompts.TASK, TextConfig(max_output_tokens=MAX_OUTPUT_TOKENS))
     reply = generator.generate_structured(

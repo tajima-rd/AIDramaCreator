@@ -41,6 +41,7 @@ from core.model.drama import (
     SpeechStyle,
     TemporalNode,
     Translation,
+    TranslationNote,
 )
 from core.model.drama.factory import (
     build_act,
@@ -535,6 +536,7 @@ def _dramaturgy(dramaturgy_spec: DramaturgySpec, refs: "_References") -> Dramatu
         [refs.resolve("SiteFlow", ref, "作品の移動") for ref in dramaturgy_spec.site_flows],
         id=dramaturgy_spec.id,
     )
+    dramaturgy.translation_notes = _translation_notes(dramaturgy_spec)
     refs.register("Dramaturgy", dramaturgy_spec.key, dramaturgy)
     return dramaturgy
 
@@ -593,6 +595,16 @@ def _voices(spec: ActorSpec) -> list[LanguageVoice]:
     if duplicated:
         raise ValueError(f"演者 '{spec.name}' の声の言語 {', '.join(duplicated)} が2つあります(声は言語ごとに1つ)")
     return [LanguageVoice(v.language, v.voice_name, v.tts_provider, v.tts_model) for v in spec.voices]
+
+
+def _translation_notes(spec: DramaturgySpec) -> list[TranslationNote]:
+    """作品の言語ごとの翻訳の方針(空の方針は除く。同じ言語が2つあればValueError)。"""
+    notes = [n for n in spec.translation_notes if n.text.strip()]
+    languages = [n.language for n in notes]
+    duplicated = sorted({language for language in languages if languages.count(language) > 1})
+    if duplicated:
+        raise ValueError(f"作品「{spec.title}」の翻訳の方針の言語 {', '.join(duplicated)} が2つあります(方針は言語ごとに1つ)")
+    return [TranslationNote(n.language, n.text) for n in notes]
 
 
 def _translations(spec: DialogueSpec, where: str) -> list[Translation]:

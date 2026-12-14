@@ -871,7 +871,8 @@
       "synopsis": "Proposes the synopses of the work and its existing acts in one go from your request, the references and the current content (acts are neither added nor removed).",
       "scenes": "Proposes the titles and synopses of the existing scenes in one go from your request, the references and the current content (scenes are neither added nor removed).",
       "script": "Proposes all the lines of the chosen scene in one go from your request, the references and the current content (Apply replaces the lines entirely).",
-      "direction": "Proposes the direction of all lines of the chosen scene in one go from your request, the references and the current content (the wording of the lines is not changed; translations are made with Translation in the Scenes tab)."
+      "direction": "Proposes the direction of all lines of the chosen scene in one go from your request, the references and the current content (the wording of the lines is not changed; translations are made with Translation in the Scenes tab).",
+      "translation": "Translates all lines of the selected scene into the language chosen on the right (natural phrasing rather than literal translation, following the translation guidelines)"
     },
     "batch": {
       "scriptNoun": "lines",
@@ -893,7 +894,10 @@
       "continue": "Continue?",
       "working": "Writing {{noun}}… {{index}}/{{total}}: {{scene}}",
       "nothingToApply": "There was no {{noun}} to apply.",
-      "saved": "Saved {{noun}} of {{done}}/{{total}} scenes to the draft (confirm with Save Version)."
+      "saved": "Saved {{noun}} of {{done}}/{{total}} scenes to the draft (confirm with Save Version).",
+      "translationNoun": "translation",
+      "translationButton": "Translate All Scenes",
+      "translationNotice": "Target language: {{language}} (scenes are retranslated as a whole, including lines that already have a translation)"
     },
     "status": {
       "pending": "Not applied",
@@ -949,7 +953,23 @@
     "applying": "Applying the proposal to the draft…",
     "undoing": "Undoing the proposal…",
     "applied": "Applied the proposal to the draft (confirm with Save Version).",
-    "undone": "Undid the proposal."
+    "undone": "Undid the proposal.",
+    "translationLanguage": "Target language: {{language}}",
+    "proposedTranslation": "Proposed translation ({{language}})",
+    "check": {
+      "button": "Check All Scenes",
+      "title": "Checks every scene that has a translation, one at a time, with the instruction in the input on the left, and collects fixes (apply them per scene after reviewing)",
+      "needInstruction": "Write what to check in the input on the left (e.g. whether forms of address sound natural in the target language)",
+      "confirm": "Check {{count}} scenes that have a {{language}} translation, one at a time, with the following instruction (calls the generative AI {{count}} times; fixes are collected, not applied).\nInstruction: {{text}}\nContinue?",
+      "working": "Checking translations… {{index}}/{{total}}: {{scene}}",
+      "result": "Finished: {{count}} of {{total}} scenes have fixes",
+      "stopped": "Stopped: checked {{done}}/{{total}} scenes; {{count}} have fixes",
+      "instruction": "Instruction: {{text}}",
+      "noChange": "No changes",
+      "applyAll": "Apply All Fixes ({{count}})",
+      "applied": "Applied fixes for {{count}} scenes to the draft (confirm with Save Version)",
+      "failures": "Scenes that could not be checked"
+    }
   },
   "location": {
     "title": "Location Editor — {{title}}",
@@ -1247,7 +1267,11 @@
       "confirmReplace": "Replace the {{language}} translation fields with the generative AI's translation (the draft does not change until you Save)?",
       "filled": "Filled in the translations. Check them and Save.",
       "noChanges": "No translations changed.",
-      "saved": "Saved the {{language}} translations to the draft (confirm with Save Version)."
+      "saved": "Saved the {{language}} translations to the draft (confirm with Save Version).",
+      "notes": "Translation Guidelines ({{language}})",
+      "notesHint": "Added to the StageManager's instructions every time this language is translated (e.g. level of politeness, how to handle forms of address and proper nouns). Saved to the draft as part of the work.",
+      "notesSave": "Save Guidelines",
+      "notesSaved": "Saved the translation guidelines for {{language}} to the draft"
     },
     "scene": {
       "add": "Add Scene",

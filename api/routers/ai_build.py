@@ -39,8 +39,10 @@ async def list_steps(project_id: str):
 
 
 @router.get("/projects/{project_id}/ai-build/{step}/messages")
-async def list_messages(project_id: str, step: str, dramaturgy_id: str, scene_id: Optional[str] = None):
-    return _call(ai_build_api.list_messages, project_id, step, dramaturgy_id, scene_id)
+async def list_messages(
+    project_id: str, step: str, dramaturgy_id: str, scene_id: Optional[str] = None, language: Optional[str] = None
+):
+    return _call(ai_build_api.list_messages, project_id, step, dramaturgy_id, scene_id, language)
 
 
 @router.post("/projects/{project_id}/ai-build/{step}/messages")
@@ -63,8 +65,10 @@ async def send_message(project_id: str, step: str, request: Request):
 
 
 @router.delete("/projects/{project_id}/ai-build/{step}/messages")
-async def clear_messages(project_id: str, step: str, dramaturgy_id: str, scene_id: Optional[str] = None):
-    return _call(ai_build_api.clear_messages, project_id, step, dramaturgy_id, scene_id)
+async def clear_messages(
+    project_id: str, step: str, dramaturgy_id: str, scene_id: Optional[str] = None, language: Optional[str] = None
+):
+    return _call(ai_build_api.clear_messages, project_id, step, dramaturgy_id, scene_id, language)
 
 
 @router.post("/projects/{project_id}/ai-build/messages/{message_id}/apply")

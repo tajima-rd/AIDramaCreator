@@ -316,6 +316,7 @@ def _dramaturgy(dramaturgy: Dramaturgy, keys: _Keys) -> dict[str, Any]:
             "relationships": [keys.ref(relationship) for relationship in dramaturgy.relationships],
             "locations": [keys.ref(location) for location in dramaturgy.locations],
             "site_flows": [keys.ref(flow) for flow in dramaturgy.site_flows],
+            "translation_notes": [{"language": n.language, "text": n.text} for n in dramaturgy.translation_notes],
             "casts": [
                 _compact(
                     {

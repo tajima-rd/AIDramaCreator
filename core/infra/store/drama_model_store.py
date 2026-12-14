@@ -52,6 +52,7 @@ from core.model.drama import (
     SpeechStyle,
     TemporalNode,
     Translation,
+    TranslationNote,
 )
 from core.model.drama.factory import (
     build_act,
@@ -292,6 +293,13 @@ CREATE TABLE IF NOT EXISTS script_element_translation (
     text TEXT NOT NULL,
     PRIMARY KEY (element_id, language)
 );
+CREATE TABLE IF NOT EXISTS dramaturgy_translation_note (
+    dramaturgy_id TEXT NOT NULL REFERENCES dramaturgy(id) ON DELETE CASCADE,
+    sort_order INTEGER NOT NULL,
+    language TEXT NOT NULL,
+    text TEXT NOT NULL,
+    PRIMARY KEY (dramaturgy_id, language)
+);
 CREATE TABLE IF NOT EXISTS dramaturgy_character (
     dramaturgy_id TEXT NOT NULL REFERENCES dramaturgy(id) ON DELETE CASCADE,
     character_id TEXT NOT NULL REFERENCES character(id) ON DELETE CASCADE,
@@ -338,6 +346,7 @@ _TABLES = (
     "dramaturgy_location",
     "dramaturgy_relationship",
     "dramaturgy_character",
+    "dramaturgy_translation_note",
     "script_element_translation",
     "script_element",
     "line",
@@ -611,6 +620,12 @@ def _write_dramaturgy(conn: sqlite3.Connection, dramaturgy: Dramaturgy, index: i
                 "name": character.name,
                 "description": character.description,
             },
+        )
+    for position, note in enumerate(dramaturgy.translation_notes):
+        _insert(
+            conn,
+            "dramaturgy_translation_note",
+            {"dramaturgy_id": dramaturgy.id, "sort_order": position, "language": note.language, "text": note.text},
         )
     for position, character in enumerate(dramaturgy.characters):
         _insert(
@@ -1131,7 +1146,7 @@ def _read_dramaturgy(
         acts.append(
             build_act(act["sort_order"], act["title"], act["synopsis"], scenes, id=act["id"])
         )
-    return build_dramaturgy(
+    dramaturgy = build_dramaturgy(
         row["title"],
         row["synopsis"],
         row["input_language"],
@@ -1176,6 +1191,13 @@ def _read_dramaturgy(
         ],
         id=dramaturgy_id,
     )
+    dramaturgy.translation_notes = [
+        TranslationNote(item["language"], item["text"])
+        for item in _rows(
+            conn, "SELECT * FROM dramaturgy_translation_note WHERE dramaturgy_id = ? ORDER BY sort_order", dramaturgy_id
+        )
+    ]
+    return dramaturgy
 
 
 def _read_element(conn: sqlite3.Connection, row: sqlite3.Row, locations: dict[str, Any]) -> ScriptElement:

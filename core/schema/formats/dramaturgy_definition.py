@@ -411,6 +411,7 @@ class DramaturgySpec(_Spec):
     acts: list[ActSpec] = []
     history: Optional[HistorySpec] = None
     agents: Optional[AgentsSpec] = None  # 作品作りに参加するエージェント
+    translation_notes: list[TranslationSpec] = []  # 言語ごとの翻訳の方針(同じ言語は1つ。textが方針の文)
 
 
 class DramaturgyDefinition(_Spec):

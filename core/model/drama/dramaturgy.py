@@ -24,6 +24,15 @@ from core.model.drama.site_flow import SiteFlow
 from core.model.identifier import new_id
 
 
+class TranslationNote:
+    """言語ごとの翻訳の方針(その言語へ訳すときに、毎回StageManagerへの指示に入れる。例: 客への呼びかけは訳さない)。
+    languageは言語のコード(BCP 47)。作品ごとに、同じ言語は1つ(2026-12-14ユーザー)。"""
+
+    def __init__(self, language: str, text: str):
+        self.language: str = language
+        self.text: str = text
+
+
 class Dramaturgy:
     """1つの作品。言語はBCP 47等のコード(例: ja・zh)を想定。characters・relationships・locations・site_flowsは、この作品に関わる
     人物・人物関係・場所・移動への参照(所有しない)。premise・casts・acts・history・proposal(企画書)・agents(エージェント)は作品が所有する。"""
@@ -44,6 +53,7 @@ class Dramaturgy:
         agents: Optional[list[BaseAgent]] = None,
         locations: Optional[list[Location]] = None,
         site_flows: Optional[list[SiteFlow]] = None,
+        translation_notes: Optional[list[TranslationNote]] = None,
     ):
         self.id: str = new_id()  # 識別子(不変)。titleは変更できる題
         self.title: str = title
@@ -60,3 +70,4 @@ class Dramaturgy:
         self.agents: list[BaseAgent] = list(agents or [])
         self.locations: list[Location] = list(locations or [])  # 参照
         self.site_flows: list[SiteFlow] = list(site_flows or [])  # 参照
+        self.translation_notes: list[TranslationNote] = list(translation_notes or [])  # 言語ごとの翻訳の方針

@@ -742,6 +742,22 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   - 右側はDramaturgy Editorの埋め込み専用の`direction`(台詞ごとの欄。原稿の無い台詞は「未演出」)。
   - 提案の部分YAMLは`ai_build_patch.direction_patch`、プロンプトは`core/prompt/ai_build/direction.py`。
   - 音声はこの原稿から、Dramaturgy EditorのRecordingタブで作る(8節)。
+- **訳文の工程はTranslationのタブ**(2026-12-14ユーザー決定・実装。Directionの後): StageManagerの`translate`で、**シーンごと・言語ごと**に訳文
+  (`Dialogue.translations`)を作り、確かめて直す。直訳で文化的に不自然になることがあるため(TEST_PROJECT_01では、案内役が客を「お父さん」と呼ぶ台詞が 'Hey, Dad!' になった)。
+  - 右側はDramaturgy Editorの埋め込み専用の`translation`(ScenesタブのTranslationと同じ欄。言語の選択・翻訳の方針・台詞ごとの訳文)。言語は右側で選び、
+    会話・一括処理はその言語に合わせる(`translation-language-changed`)。工程の定義は`BuildStep.per_language`で、送る・読む・消すときに`language`が要る。
+    **会話は言語ごとに分ける**: 会話の記録の工程の名前を「translation:言語」にする(`project.db`の表の形は変えない)。
+  - ワンショットはシーンのすべての台詞を訳す。対話は**利用者の指示(カスタム指示)で今の訳文を確かめ、直す台詞だけを提案する**。Applyはその言語の訳文だけを
+    書き換え(ほかの言語は残す)、原稿の無い台詞は台詞のままの原稿を作って訳文を付ける(`ai_build_patch.translation_patch`。ScenesタブのTranslationのSaveと同じ)。
+  - **Translate All Scenes**: その言語の訳文の無い台詞があるシーンを、1シーンずつワンショットで訳して下書きに入れる(Draft All Scenesと同じ仕組み)。
+  - **Check All Scenes**: 左の入力欄の1つの指示を、その言語の訳文のあるすべてのシーンに順に当てる(対話)。**直す案は反映せずに集め**、シーンごとか
+    「すべて反映」で反映する(2026-12-14ユーザー決定。指示が強く効きすぎたときに気づけるように)。
+  - プロンプトは`core/prompt/scene_translation.py`(ScenesタブのTranslationと共通)。**言葉の意味だけでなく、訳す言語の文化圏の習慣・感じ方も含めて考える**
+    指示(2026-12-14ユーザー決定。**作品に特有の例は本体の指示に書かない**。作品ごとのことは翻訳の方針・カスタム指示で伝える)と、作品と聞き手(企画書のログライン・企画意図・対象地域)・話す人物の関係(呼び方・口調)・
+    **言語ごとの翻訳の方針**を渡す。対話では今の訳文も渡す。
+- **言語ごとの翻訳の方針**(2026-12-14ユーザー決定・実装): `Dramaturgy.translation_notes`(言語と方針の文。同じ言語は1つ)。作品の一部として
+  下書き・確定・版・モデル定義YAMLに入る(`project.db`の表`dramaturgy_translation_note`。DBへの影響は表1つ。作品の外のファイルに置く案は、版に残らないので採らなかった)。
+  部分YAMLでは一覧ごと置き換える。ScenesタブのTranslationとAI EditorのTranslationの右側で、言語を選んで直す(空にするとその言語の方針を消す)。
 
 ## 11. 台本からの遡り修正(2026-12-10ユーザー決定・実装)
 

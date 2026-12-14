@@ -154,8 +154,10 @@ def test_steps_are_listed_with_availability(client, ctx):
         ("casting", True),
         ("script", True),
         ("direction", True),
+        ("translation", True),
     ]
     assert steps[0]["role_name"] == "scriptwriter" and steps[0]["task_code"] == "draft_proposal"
+    assert steps[-1]["per_scene"] and steps[-1]["per_language"] and steps[-1]["role_name"] == "stage_manager"
 
 
 def test_one_shot_proposes_whole_proposal_and_apply_undo(client, ctx, fake):

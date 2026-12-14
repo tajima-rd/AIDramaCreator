@@ -1015,3 +1015,6 @@ production-report-view { display: flex; flex-direction: column; flex: 1 1 0; min
 /* 画面の言語の切り替え(右上。i18n.js)。小さいボタンの行と同じ高さ */
 .menubar-right .ui-language-select { height: var(--control-height-sm); font-size: var(--fs-sm); padding: 0 6px; }
 
+/* 欄の下の説明と、その横のボタン(ScenesタブのTranslationの翻訳の方針等) */
+.field-row--hint { align-items: center; justify-content: space-between; }
+.field-row--hint > .field-hint { flex: 1 1 auto; }
