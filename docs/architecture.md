@@ -311,7 +311,12 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   今は`Model Definition YAML...`だけ。下の「モデル定義YAMLの取り込み」)。**Editは作品を開いて直す画面(○○ Editor)、Toolsは決まった手順で
   処理を進める道具**。Editに`New Dramaturgy...`(題・幕数・言語。空の幕を持つ作品を作り、すぐに確定する)、`Dramaturgy Editor`(Treeで選んだ作品。
   QIDMのDomain Editorにあたる)・`Location Editor`(下の「地図の上での場所の編集」)・`Character Editor`・`Report Editor`(制作報告書と変更の記録。12節)、
-  `AI Editor`(生成AIと相談しながら作る。10節)。Report EditorはCharacter Editorの下(AI Editorとは役割が違う。2026-12-11ユーザー決定)。Toolsに`Reconcile from Script...`(11節)。
+  `AI Editor`(生成AIと相談しながら作る。10節)。Toolsに`Reconcile from Script...`(11節)。
+  - **Editの並び(2026-12-14ユーザー決定・実装)**: 先頭にプロジェクトのPoolの画面`Character Editor`、区切り線の下に作品の画面(`New Dramaturgy...`・
+    `Dramaturgy Editor`|`Location Editor`・`Report Editor`|`AI Editor`)。Location Editorは、場所の扱いが決まるまで作品の画面に置く
+    ([future_design.md](future_design.md)「ProjectとDramaturgyの情報の整理」)。
+- **Tree(2026-12-14ユーザー決定・実装)**: `Project`(Projectパネル)の下に`Character Pool`(Character Editorを開く)の枝、`Dramaturgies`・`Datasets`。
+  Poolの枝の下に人物を1件ずつは並べない(Character Editorに一覧がある)。`Location Pool`の枝は、場所の扱いが決まるまで置かない。
   - プロジェクトの設定はProjectパネル(General(基本設定)・Generative AI(生成AI)・Datasets(データセット)のタブ)に集める。
     `Project > Project Settings...`(プロジェクトの設定...)はGeneralタブを開く。プロジェクトのフォルダの付け替え(Update Path...)はGeneralタブの
     Pathの欄(Connectionメニューから移した)。Generalタブの下に、データセットの数・プロジェクトID等の読み取り専用の情報の節を置く。
@@ -602,6 +607,10 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
 - **Castsタブ**(当初の呼び名はCastingタブ)は Dramaturgy Editor(作品)に置く。流れは、①人物の設定(人物パネル)→②誰を主役・脇役にするか→③役に合う
   配役の条件→④声の選択(条件に最適な、音声合成のモデルと話者を生成AIに選ばせる)→演者(`Actor`)の決定。Actorの設定もここで行う。
   - 主役・脇役・端役は`Cast.billing`(lead・supporting・minor。2026-10-02)。台詞の無い人物には配役が無い。`Cast`の演じ方・声の性別・言語・訛りが声を選ぶ条件になる。
+  - **Charactersタブ(登場人物。2026-12-14ユーザー決定・実装)**: Castsタブの前。人物はプロジェクトのCharacter Poolのもので、作品はそこから
+    選んで登録する(`Dramaturgy.characters`の参照)だけ。タブでは登録(Assign)・登録の解除(Unassign)と、Character Editorを開くことだけを行い、
+    人物の中身は直さない。**配役のある人物は外せない**(先にCastsタブで配役を消す。画面で断る)。参照の一覧は部分YAMLで丸ごと置き換わるので、
+    登録・解除の後の一覧をすべて送る。
   - Castsタブ(2026-10-02実装): 配役の一覧(作品の登場人物から足す)・役の重さ・演じ方・声の条件の編集・削除(演者も消す。台詞が使う配役は参照切れで断られる)、
     演者の声の選択(声の一覧は配役の言語、無ければ作品の言語で絞る。保存すると演者が無ければ作り、提供元・モデルは一覧を取った音声合成の設定)。
   - 声の選択の対象は人物ではなく、音声合成の話者(演者)。担うのはCastingDirectorの`assign_voice`。

@@ -11,6 +11,8 @@
  * Agents(作品作りに参加するエージェント。役割・性格づけ・厳守事項・禁止事項・タスクの文面を書き換える。足りない職能は
  * タブを開いたときにプロジェクトのユーザー既定から読み込む。Reset to User Defaultはユーザー既定に戻し、空にした項目はシステム既定になる。
  * Save as User Default・Reset to System Defaultでプロジェクトのユーザー既定を書き換える。Actorは出さない)・
+ * Characters(登場人物。プロジェクトのCharacter Poolから人物をこの作品に登録・解除する。人物の中身はCharacter Editorで直す。
+ * 配役のある人物は解除しない)・
  * Casts(配役。人物ごとの役の重さ(主役・脇役・端役)・演じ方・声の条件と、演者(Actor)の声。声の一覧は音声合成の提供元から取る)・
  * Locations(作品で使う場所(Location)と、場所の間の移動(SiteFlow)。場所の実体はプロジェクトにあり、作品は参照で持つ。
  * Import Mapで地図(KML・KMZ・GeoPackage)を取り込み、Make Scenesで、シーンの無い場所からシーンを機械的に作る)・Acts(幕の一覧と詳細。追加・削除)・
@@ -322,6 +324,7 @@ customElements.define(
       this.selectedSceneId = null;
       this.sceneAdding = false; // Scenesタブの右の欄に、シーンの挿入のフォームを出している
       this.selectedCastId = null;
+      this.selectedCharacterKey = null; // Charactersタブで選んだ登場人物(Character Poolの人物のkey)
       this.embedded = false; // 他のパネルに埋め込んで、決まったタブだけを出す
       this.voiceLists = {}; // 言語→声の一覧の取得結果(VoiceListResult。失敗なら{error})
       this.addedVoiceLanguages = {}; // 配役のid→Voices by Languageで足した言語(声を選んで保存するまで、描き直しても残す)
@@ -351,6 +354,7 @@ customElements.define(
       this.selectedAgentId = null;
       this.selectedLocationId = null;
       this.selectedSceneId = null;
+      this.selectedCharacterKey = null;
       this.agentDefaultsFailed = false;
       this.draft = new EditorDraft(projectId);
       try {
@@ -502,6 +506,7 @@ customElements.define(
         ["properties", t("dramaturgyEditor.tab.general")],
         ["proposal", t("dramaturgyEditor.tab.proposal")],
         ["agents", t("dramaturgyEditor.tab.agents")],
+        ["characters", t("dramaturgyEditor.tab.characters")],
         ["casts", t("dramaturgyEditor.tab.casts")],
         ["locations", t("dramaturgyEditor.tab.locations")],
         ["acts", t("dramaturgyEditor.tab.acts")],
@@ -529,6 +534,7 @@ customElements.define(
       if (this.activeTab === "properties") this.renderPropertiesTab(body);
       else if (this.activeTab === "proposal") this.renderProposalTab(body);
       else if (this.activeTab === "agents") this.renderAgentsTab(body);
+      else if (this.activeTab === "characters") this.renderCharactersTab(body);
       else if (this.activeTab === "casts") this.renderCastsTab(body);
       else if (this.activeTab === "locations") this.renderLocationsTab(body);
       else if (this.activeTab === "acts") this.renderActsTab(body);
@@ -1558,6 +1564,126 @@ customElements.define(
       try {
         await apiFetch(`/projects/${this.projectId}/agent-defaults/${roleName}/restore`, { method: "POST" });
         showToast(t("dramaturgyEditor.agent.restoredSystem", { role: label }), "ok");
+      } catch (e) {
+        showApiError(e);
+      }
+    }
+
+    // -------------------------------------------------------------------
+    // Characters(Character Poolからこの作品への登録・解除。人物の中身は直さない)
+    // -------------------------------------------------------------------
+
+    // この作品に登録した人物のkey(登録の順)
+    registeredCharacterKeys() {
+      return (this.dramaturgy.characters || []).map((r) => r.ref);
+    }
+
+    openCharacterEditor(characterKey) {
+      this.dispatchEvent(
+        new CustomEvent("dramaturgy-editor-open-character-editor", { bubbles: true, detail: { characterKey } })
+      );
+    }
+
+    renderCharactersTab(body) {
+      body.innerHTML = `
+        <div class="panel-master-detail">
+          <div class="panel-master" id="de-character-master"></div>
+          <div class="panel-detail" id="de-character-detail"></div>
+        </div>
+      `;
+      const { list, bar } = masterWithBar(body.querySelector("#de-character-master"));
+      const registered = this.registeredCharacterKeys();
+      const castKeys = new Set((this.dramaturgy.casts || []).map((c) => c.character.ref));
+      if (registered.length === 0) {
+        list.innerHTML = `<div class="panel-master-empty">${escapeHtml(t("dramaturgyEditor.character.none"))}</div>`;
+      }
+      for (const key of registered) {
+        const item = document.createElement("div");
+        item.className = "panel-master-item" + (key === this.selectedCharacterKey ? " selected" : "");
+        item.innerHTML =
+          `<div class="item-alias">${escapeHtml(this.characterName(key))}</div>` +
+          `<div class="item-name">${escapeHtml(castKeys.has(key) ? t("dramaturgyEditor.character.cast") : t("dramaturgyEditor.character.notCast"))}</div>`;
+        item.addEventListener("click", () => {
+          this.selectedCharacterKey = key;
+          this.renderBody();
+        });
+        list.appendChild(item);
+      }
+      // Character Poolの人物のうち、まだ登録していない人物から選んで登録する
+      const registeredSet = new Set(registered);
+      const candidates = (this.content.characters || []).filter((c) => !registeredSet.has(c.key));
+      bar.innerHTML = candidates.length
+        ? `<select id="dch_assign_character" title="${escapeAttr(t("dramaturgyEditor.character.assignCharacterTitle"))}">${candidates
+            .map((c) => `<option value="${escapeAttr(c.key)}">${escapeHtml(c.name || c.key)}</option>`)
+            .join("")}</select><button type="button" class="btn" id="dch_assign" title="${escapeAttr(t("dramaturgyEditor.character.assignTitle"))}">${iconLabel("link_on", escapeHtml(t("dramaturgyEditor.character.assign")))}</button>`
+        : `<div class="field-hint">${escapeHtml(t("dramaturgyEditor.character.allAssigned"))}</div>`;
+      bar.insertAdjacentHTML(
+        "beforeend",
+        `<button type="button" class="btn" id="dch_open_pool" title="${escapeAttr(t("dramaturgyEditor.character.openPoolTitle"))}">${iconLabel("edit", escapeHtml(t("dramaturgyEditor.character.openPool")))}</button>`
+      );
+      const assignButton = bar.querySelector("#dch_assign");
+      if (assignButton) {
+        assignButton.addEventListener("click", () => this.assignCharacter(bar.querySelector("#dch_assign_character").value));
+      }
+      bar.querySelector("#dch_open_pool").addEventListener("click", () => this.openCharacterEditor(null));
+      this.renderCharacterDetail(body.querySelector("#de-character-detail"), castKeys);
+    }
+
+    renderCharacterDetail(detail, castKeys) {
+      const key = this.selectedCharacterKey;
+      if (!key || !this.registeredCharacterKeys().includes(key)) {
+        detail.innerHTML = `<p class="field-hint">${escapeHtml(t("dramaturgyEditor.character.hint"))}</p>`;
+        return;
+      }
+      const character = (this.content.characters || []).find((c) => c.key === key);
+      const hasCast = castKeys.has(key);
+      detail.innerHTML = `
+        <div class="panel-section-title">${escapeHtml(this.characterName(key))}</div>
+        <div class="panel-form panel-form--wide">
+          <div class="panel-readonly-id">Key: ${escapeHtml(key)}</div>
+          ${character ? "" : `<div class="field-hint field-warning">${escapeHtml(t("dramaturgyEditor.character.missing"))}</div>`}
+          <div class="field-hint">${escapeHtml(hasCast ? t("dramaturgyEditor.character.castHint") : t("dramaturgyEditor.character.notCastHint"))}</div>
+          <div class="panel-actions">
+            ${character ? `<button type="button" class="btn" id="dch_open_editor" title="${escapeAttr(t("dramaturgyEditor.cast.openEditorTitle"))}">${iconLabel("edit", escapeHtml(t("dramaturgyEditor.cast.openEditor")))}</button>` : ""}
+            <button type="button" class="btn" id="dch_unassign" ${hasCast ? "disabled" : ""} title="${escapeAttr(hasCast ? t("dramaturgyEditor.character.unassignBlocked") : t("dramaturgyEditor.character.unassignTitle"))}">${iconLabel("link_off", escapeHtml(t("dramaturgyEditor.character.unassign")))}</button>
+          </div>
+        </div>
+      `;
+      const openButton = detail.querySelector("#dch_open_editor");
+      if (openButton) openButton.addEventListener("click", () => this.openCharacterEditor(key));
+      detail.querySelector("#dch_unassign").addEventListener("click", () => this.unassignCharacter(key));
+    }
+
+    // 人物の参照の一覧は部分YAMLで丸ごと置き換わるので、登録後の一覧をすべて送る
+    async assignCharacter(characterKey) {
+      if (!characterKey) return;
+      const refs = [...this.registeredCharacterKeys(), characterKey].map((ref) => ({ ref }));
+      try {
+        await this.editDramaturgy({ characters: refs });
+        this.selectedCharacterKey = characterKey;
+        this.renderBody();
+        showToast(t("dramaturgyEditor.character.assigned", { name: this.characterName(characterKey) }), "ok");
+      } catch (e) {
+        showApiError(e);
+      }
+    }
+
+    // 登録を外す(人物そのものはCharacter Poolに残る)。配役があれば断る(先にCastsタブで配役を消す)
+    async unassignCharacter(characterKey) {
+      const name = this.characterName(characterKey);
+      if ((this.dramaturgy.casts || []).some((c) => c.character.ref === characterKey)) {
+        showToast(t("dramaturgyEditor.character.unassignBlocked"), "error");
+        return;
+      }
+      if (!confirm(t("dramaturgyEditor.character.confirmUnassign", { name }))) return;
+      const refs = this.registeredCharacterKeys()
+        .filter((key) => key !== characterKey)
+        .map((ref) => ({ ref }));
+      try {
+        await this.editDramaturgy({ characters: refs });
+        this.selectedCharacterKey = null;
+        this.renderBody();
+        showToast(t("dramaturgyEditor.character.unassigned", { name }), "ok");
       } catch (e) {
         showApiError(e);
       }

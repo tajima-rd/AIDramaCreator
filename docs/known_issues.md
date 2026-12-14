@@ -13,6 +13,13 @@
 
 ## 技術的負債
 
+- **作品の登場人物(`Dramaturgy.characters`)に無い人物の配役を、サーバーが断らない**(2026-12-14発見)。Dramaturgy EditorのCharactersタブは
+  配役のある人物を外させないが、部分YAMLで直接参照の一覧から外すと、下書きの編集も確定も通る。検査をサーバー側(モデルの検証)に足すかは未決定
+  ([future_design.md](future_design.md)「ProjectとDramaturgyの情報の整理」の未決定)。
+- **`tests/core/test_console_i18n.py::test_no_unused_keys`が失敗する**(2026-12-14発見。今回の変更の前から)。Dramaturgy EditorのLocationsタブの
+  場所の削除が`t(cond ? "キーA" : "キーB")`の形でキーを引いており、検査がこれを拾えない(`dramaturgyEditor.location.confirmDelete`・
+  `confirmDeleteProject`・`deleted`・`deletedProject`)。場所の削除の規則はやめる方向なので、Location Poolの作業で一緒に直す。
+
 - **作業補助の生成AIに手元のllama.cppを使うと、企画書の登場人物の取り込み・矛盾の確認に1回約3分かかる**(2026-10-02、Ryzen AI 7 PRO 350の内蔵GPU、
   Gemma 4 26B-A4B Q8)。原因は2つ: llama.cppがGemma 4の推論(thinking)を既定で行うこと(要求に`chat_template_kwargs: {enable_thinking: false}`を
   付ければ止まることを確かめた)と、プロンプトの読み込みが毎秒約30トークンと遅いこと(登録済みの人物の設定は約2500トークン)。`core/genai`の

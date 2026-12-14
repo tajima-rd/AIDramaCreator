@@ -112,6 +112,7 @@
   "tree": {
     "title": "Tree",
     "project": "Project",
+    "characterPool": "Character Pool",
     "dramaturgies": "Dramaturgies",
     "datasets": "Datasets",
     "empty": "(Empty)",
@@ -1120,6 +1121,27 @@
       "confirmRestoreSystem": "Return this project's default for {{role}} to the system default? The dramaturgy's agent does not change.",
       "restoredSystem": "Returned the default for {{role}} to the system default (use Reset to User Default to apply it to the dramaturgy's agent)."
     },
+    "character": {
+      "none": "(No Characters)",
+      "cast": "Cast",
+      "notCast": "No cast",
+      "assign": "Assign",
+      "assignTitle": "Assign: register the chosen character from the Character Pool to this dramaturgy",
+      "assignCharacterTitle": "A character in the Character Pool that is not yet registered to this dramaturgy",
+      "allAssigned": "All characters in the Character Pool are registered",
+      "openPool": "Character Pool",
+      "openPoolTitle": "Open the Character Editor to add or edit characters in the Character Pool (this screen closes).",
+      "hint": "Characters belong to the project's Character Pool. Here you only register them to this dramaturgy or unregister them. Their content (name, traits, background, etc.) is edited in the Character Editor. Casts are made in the Casts tab from the registered characters.",
+      "missing": "This character is not in the Character Pool.",
+      "castHint": "This character has a cast in this dramaturgy. To unassign the character, delete the cast in the Casts tab first.",
+      "notCastHint": "This character has no cast yet. Add one in the Casts tab.",
+      "unassign": "Unassign",
+      "unassignTitle": "Unassign: remove the character from this dramaturgy (the character stays in the Character Pool)",
+      "unassignBlocked": "This character has a cast. Delete the cast in the Casts tab first.",
+      "confirmUnassign": "Unassign \"{{name}}\" from this dramaturgy? The character stays in the Character Pool.",
+      "assigned": "Assigned \"{{name}}\" to this dramaturgy (draft).",
+      "unassigned": "Unassigned \"{{name}}\" from this dramaturgy (draft)."
+    },
     "cast": {
       "billing": "Billing",
       "voiceGender": "Voice Gender",
@@ -1241,6 +1263,7 @@
     "tab": {
       "proposal": "Proposal",
       "agents": "Agents",
+      "characters": "Characters",
       "casts": "Casts",
       "locations": "Locations",
       "acts": "Acts",

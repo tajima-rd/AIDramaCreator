@@ -107,8 +107,12 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
   headless Chromeで、各パネルを開いてJSのエラーが無いこと、スプライトに無いアイコン名が無いことを確かめた。
 - 一覧の下のボタンの行(2026-12-11): Dramaturgy EditorのCasts・Locations・Acts・Reportの一覧を、Scenesタブと同じく一覧の中だけで
   スクロールし、追加等のボタンを下の行に固定する形に揃えた(`masterWithBar`。AI EditorのCastingも同じ部品なので揃う)。Report Editor、Character Editor(AI EditorのCharacters・Groups・Relationshipsも)、ProjectパネルのDatasetも同じ。
-- Tree: `Project`(Project Overviewを開く)・`Dramaturgies`(正本の作品の一覧。選ぶとDramaturgy Editor)・`Datasets`
+- Tree: `Project`(Project Overviewを開く。子に`Character Pool`=Character Editorを開く)・`Dramaturgies`(正本の作品の一覧。選ぶとDramaturgy Editor)・`Datasets`
   (Datasetの一覧。選ぶとData Viewer)。作品の中(Act→Scene・人物等)の並びはまだ無い。
+- Character Pool(2026-12-14): TreeのProjectの下に`Character Pool`の枝(Character Editorを開く)、EditメニューのCharacter Editorを先頭に置き
+  作品の画面と区切り線で分けた。Dramaturgy Editorに**Charactersタブ**(登場人物。Character Poolからこの作品への登録・解除とCharacter Editorを
+  開くことだけ。配役のある人物は外せない)。画面のテスト(英語・日本語)で、配役のある人物を外せないこととTreeの枝を確かめる。
+  [architecture.md](architecture.md) 8・9節。
 - Dramaturgy Editor(`dramaturgy_editor_panel.js`、2026-10-01): Propertiesタブ(題・あらすじ・入力/出力の言語・作品の削除)と
   Actsタブ(幕の一覧と題・あらすじ。追加・削除、削除すると残りのorderを詰める)。New Dramaturgyは題・幕数・言語から作品を作って確定する。
   保存の仕組みは[architecture.md](architecture.md) 8節。

@@ -765,13 +765,20 @@ function actionExit() {
 // Tree
 // ---------------------------------------------------------------------------
 
-// Treeの最上位は「Project」(Project Overviewを開く)・「Dramaturgies」(子に正本の作品の一覧。選ぶと
-// Dramaturgy Editor)・「Datasets」(子にDatasetの一覧)。作品の中(Act→Scene・人物等)の並びはまだ置かない。
-const EXPANDABLE_TREE_KINDS = ["group"];
+// Treeの最上位は「Project」(Project Overviewを開く。子に「Character Pool」=Character Editorを開く)・
+// 「Dramaturgies」(子に正本の作品の一覧。選ぶとDramaturgy Editor)・「Datasets」(子にDatasetの一覧)。
+// Poolの枝の下に人物ごとの子は置かない。作品の中(Act→Scene・人物等)の並びもまだ置かない。
+const EXPANDABLE_TREE_KINDS = ["group", "project"];
 
 function makeTreeRoots() {
   return [
-    { id: "project", labelFn: () => t("tree.project"), kind: "project" },
+    {
+      id: "project",
+      labelFn: () => t("tree.project"),
+      kind: "project",
+      expanded: true,
+      children: [{ id: "characterPool", labelFn: () => t("tree.characterPool"), kind: "characterPool" }],
+    },
     { id: "dramaturgies", labelFn: () => t("tree.dramaturgies"), kind: "group", expanded: false, children: null },
     { id: "datasets", labelFn: () => t("tree.datasets"), kind: "group", expanded: false, children: null },
   ];
@@ -881,6 +888,8 @@ async function selectTreeNode(node) {
     await mountOrUpdateDramaturgyEditor(state.project.project_id, node.dramaturgyId);
   } else if (node.kind === "project") {
     await openProjectOverview(state.project.project_id, "general");
+  } else if (node.kind === "characterPool") {
+    await mountCharacterEditor(state.project.project_id);
   } else if (node.kind === "group" && node.id === "datasets") {
     await openProjectOverview(state.project.project_id, "datasets");
   } else if (node.kind === "dataset") {
@@ -1228,12 +1237,13 @@ function buildMenus() {
       label: t("menu.edit.title"),
       enabled: true,
       items: [
-        // 作品を作る・開くを並べ、区切り線の下に場所・人物・報告書の画面を置く
+        // プロジェクトのPoolの画面(Character Editor)を先に置き、区切り線の下に作品の画面を置く
+        { label: t("menu.edit.characterEditor"), icon: "edit", action: actionOpenCharacterEditor },
+        { separator: true },
         { label: t("menu.edit.newDramaturgy"), icon: "new", action: actionNewDramaturgy },
         { label: t("menu.edit.dramaturgyEditor"), icon: "edit", action: actionOpenDramaturgyEditor },
         { separator: true },
         { label: t("menu.edit.locationEditor"), icon: "map", action: actionOpenLocationMap },
-        { label: t("menu.edit.characterEditor"), icon: "edit", action: actionOpenCharacterEditor },
         { label: t("menu.edit.reportEditor"), icon: "file", action: actionOpenReportEditor },
         { separator: true },
         { label: t("menu.edit.aiEditor"), icon: "ai_all", action: actionOpenAiBuild },

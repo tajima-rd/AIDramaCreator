@@ -78,7 +78,7 @@
 - 2026-09-30、ユーザーがUMLクラス図で再整理した(正本。[model_design.md](model_design.md))。上の経緯の名前との対応: Period→TemporalNode、
   TemporalRelation→TemporalEdge(Historyが束ねる)、Casting→Cast。`input_language`・`output_language`はActからDramaturgyへ移った。
 
-## ProjectとDramaturgyの情報の整理(2026-12-12〜13ユーザーと協議。実装は指示があるまで保留)
+## ProjectとDramaturgyの情報の整理(2026-12-12〜13ユーザーと協議。人物の部分は2026-12-14に実装、場所の部分は保留)
 
 概念では「人物と場所はProjectのもの、作品はそこから使う」としていたのに、UIがそれに対応していない(Dramaturgy Editorで
 場所の中身を作り、直し、消している等)。そのため矛盾が生じていた。Project側とDramaturgy側の情報を整理し直す。
@@ -91,7 +91,7 @@
 - **世界はDramaturgyが決める。別の世界(もしもの筋)は、別のDramaturgyとして定義する**(別のProjectにしない)。世界線の分岐や、
   要素ごとの見える範囲の状態(「作品が確定するまでその作品の中だけで見せる」等)は持たせない(システムが膨張して破綻するため)。
   試作中の要素は、今ある下書きと版(Save Version)で足りる。
-- **Tree**: Projectの下にCharacter Pool・Location Poolの枝を置き、選ぶとCharacter Editor・Location Editorを開く(Datasetsの枝が
+- **Tree**(Character Poolの枝は実装済み。[architecture.md](architecture.md) 8節): Projectの下にCharacter Pool・Location Poolの枝を置き、選ぶとCharacter Editor・Location Editorを開く(Datasetsの枝が
   Projectパネルのデータセットのタブを開くのと同じ作り方)。Poolの枝の下に人物・場所を1件ずつは並べない(各Editorに一覧がある)。
   ```
   Project              … Projectパネル(基本設定)
@@ -107,9 +107,9 @@
     補助情報は作品ではなくProjectの資料にする。
   - 2026-12-12に入れた「どこからも参照されなくなればプロジェクトからも消す」場所の削除の規則はやめる。
 - **Dramaturgy Editorに残すもの**: 場所の登録・解除、Make Scenes(登録した場所からシーンを作る)。Location Editorの左の一覧の
-  うち、シーンの順に並べる部分(「シーンと場所」)も作品の側。人物は、登場人物の登録・解除を新しく置く(今は、作品に人物を
-  加える方法がCharacter Editorの企画書の取り込みとAI Editorにしかない)。配役(Casts)は今のまま、登録した人物から作る。
-- **EditメニューのCharacter Editor・Location Editorは残す**。作品の画面(Dramaturgy Editor等)とは区切り線で分ける。
+  うち、シーンの順に並べる部分(「シーンと場所」)も作品の側。人物の登録・解除はCharactersタブとして実装した([architecture.md](architecture.md) 9節)。
+- **EditメニューのCharacter Editor・Location Editorは残す**。作品の画面(Dramaturgy Editor等)とは区切り線で分ける(Character Editorは実装済み。
+  Location Editorは場所の扱いが決まるまで作品の画面の側に置く)。
 
 ### 見つかったUIの食い違い(直し方は未決定)
 
@@ -136,7 +136,7 @@
   時系列の前後関係(History)は今は作品が所有している。経歴と切り離せない。
 - 作品ごとに変わるかもしれない場所の属性(案内すること・再生エリアの形)の置き場所。
 - Premise(前提の知識)を世界観の知識とするか、作品の前提とするか。
-- 登場人物の登録を解除するとき、配役・台詞が使っている人物の扱い。
+- 登場人物の登録を解除するとき、配役・台詞が使っている人物の扱い(今は、配役のある人物は画面で外せないようにしただけ)。
 
 ## Projectの作り直し
 

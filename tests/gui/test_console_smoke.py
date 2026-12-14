@@ -244,6 +244,16 @@ def test_console_panels_open_without_errors(server_url, work, language):
         visited = {}
         ui.menu("menu.edit.title", "menu.edit.dramaturgyEditor")
         visited["Dramaturgy Editor"] = ui.click_tabs("#de-tabs")
+        # Charactersタブ: 配役のある人物は外せない(先にCastsタブで配役を消す)
+        page.locator("#de-tabs .panel-tab", has_text=_message(language, "dramaturgyEditor.tab.characters")).click()
+        ui.settle()
+        page.locator("#de-character-master .panel-master-item").first.click()
+        ui.settle()
+        assert page.locator("#dch_unassign").is_disabled()
+        # TreeのProjectの下のCharacter PoolでCharacter Editorを開く
+        page.locator(".tree-node-row", has_text=_message(language, "tree.characterPool")).click()
+        ui.settle()
+        assert page.locator("#main-area > character-editor-panel").count() == 1
         ui.menu("menu.edit.title", "menu.edit.characterEditor")
         visited["Character Editor"] = ui.click_tabs("#ce-tabs")
         ui.menu("menu.edit.title", "menu.edit.aiEditor")
