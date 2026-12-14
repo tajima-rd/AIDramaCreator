@@ -2305,9 +2305,9 @@ customElements.define(
         !flowsReferenced && countModelRefs({ ...after, site_flows: (after.site_flows || []).filter((f) => !touching(f)) }, key) === 0;
       if (
         !confirm(
-          t(removeFromProject ? "dramaturgyEditor.location.confirmDeleteProject" : "dramaturgyEditor.location.confirmDelete", {
-            name: location.name,
-          }) +
+          (removeFromProject
+            ? t("dramaturgyEditor.location.confirmDeleteProject", { name: location.name })
+            : t("dramaturgyEditor.location.confirmDelete", { name: location.name })) +
             (flowRefs.length < (this.dramaturgy.site_flows || []).length
               ? t("common.sentenceSeparator") +
                 t("dramaturgyEditor.location.deleteFlows", { count: (this.dramaturgy.site_flows || []).length - flowRefs.length })
@@ -2328,7 +2328,9 @@ customElements.define(
         this.selectedLocationId = null;
         await this.reloadContent();
         showToast(
-          t(removeFromProject ? "dramaturgyEditor.location.deletedProject" : "dramaturgyEditor.location.deleted", { name: location.name }),
+          removeFromProject
+            ? t("dramaturgyEditor.location.deletedProject", { name: location.name })
+            : t("dramaturgyEditor.location.deleted", { name: location.name }),
           "ok"
         );
       } catch (e) {

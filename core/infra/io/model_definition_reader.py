@@ -414,10 +414,17 @@ def _dramaturgy(dramaturgy_spec: DramaturgySpec, refs: "_References") -> Dramatu
         refs.register("TemporalEdge", edge_spec.key, edge)
         history.edges.append(edge)
 
+    # 配役の人物は、作品に登録した人物(dramaturgy.characters)でなければならない(2026-12-14)
+    registered = {id(refs.resolve("Character", ref, "作品の人物")) for ref in dramaturgy_spec.characters}
     casts = []
     for cast_spec in dramaturgy_spec.casts:
+        character = refs.resolve("Character", cast_spec.character, "配役")
+        if id(character) not in registered:
+            raise ValueError(
+                f"配役の人物 '{cast_spec.character.ref}' が、作品 '{dramaturgy_spec.title}' の登場人物(characters)に登録されていません"
+            )
         cast = build_cast(
-            refs.resolve("Character", cast_spec.character, "配役"),
+            character,
             (
                 Performance(
                     cast_spec.performance.title,

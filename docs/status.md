@@ -111,7 +111,7 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
   (Datasetの一覧。選ぶとData Viewer)。作品の中(Act→Scene・人物等)の並びはまだ無い。
 - Character Pool(2026-12-14): TreeのProjectの下に`Character Pool`の枝(Character Editorを開く)、EditメニューのCharacter Editorを先頭に置き
   作品の画面と区切り線で分けた。Dramaturgy Editorに**Charactersタブ**(登場人物。Character Poolからこの作品への登録・解除とCharacter Editorを
-  開くことだけ。配役のある人物は外せない)。画面のテスト(英語・日本語)で、配役のある人物を外せないこととTreeの枝を確かめる。
+  開くことだけ。配役のある人物は外せない。サーバーも、登録していない人物の配役を断る)。画面のテスト(英語・日本語)で、配役のある人物を外せないこととTreeの枝を確かめる。
   [architecture.md](architecture.md) 8・9節。
 - Dramaturgy Editor(`dramaturgy_editor_panel.js`、2026-10-01): Propertiesタブ(題・あらすじ・入力/出力の言語・作品の削除)と
   Actsタブ(幕の一覧と題・あらすじ。追加・削除、削除すると残りのorderを詰める)。New Dramaturgyは題・幕数・言語から作品を作って確定する。

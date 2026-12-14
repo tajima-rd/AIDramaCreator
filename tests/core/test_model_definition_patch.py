@@ -81,13 +81,16 @@ characters:
         features: [{{item: 釣り}}]
 dramaturgies:
   - id: {first['id']}
-    characters: [{{ref: {father_key}}}]
+    characters: [{{ref: {father_key}}}, {{ref: {taro['key']}}}]
 """
     editor.edit_draft(db_path, draft_id, patch)
     after = _content(db_path, draft_id)
     assert [c["item"] for c in _character(after, "太郎")["characteristics"]] == ["趣味"]
-    # 作品の人物は参照の一覧なので丸ごと置き換わる(最上位の人物はそのまま)
-    assert after["dramaturgies"][0]["characters"] == [{"ref": _character(after, "父")["key"]}]
+    # 作品の人物は参照の一覧なので丸ごと置き換わる(並びも書いたとおり。最上位の人物はそのまま)
+    assert after["dramaturgies"][0]["characters"] == [
+        {"ref": _character(after, "父")["key"]},
+        {"ref": _character(after, "太郎")["key"]},
+    ]
     assert len(after["characters"]) == 2
 
 

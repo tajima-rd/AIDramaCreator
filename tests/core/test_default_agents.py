@@ -87,6 +87,7 @@ def test_actor_default_completes_actors_in_model_definitions():
     text = """
 dramaturgy:
   title: 題
+  characters: [{ref: p}]
   casts: [{key: c, character: {ref: p}}]
   agents: {actors: [{name: 演者, cast: {ref: c}}]}
 characters: [{key: p, name: 人}]
