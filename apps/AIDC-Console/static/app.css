@@ -426,6 +426,10 @@ input[type=file]:disabled::file-selector-button { opacity: 0.5; cursor: default;
   padding: 3px 10px;
 }
 .status-badge.set { color: var(--accent); border-color: var(--accent); }
+/* 音声の生成中のバッジ(dramaturgy_editor_panel.jsのRecordingJob)。どの画面からでも進み具合が見え、止められる */
+.status-badge.recording-badge { display: inline-flex; align-items: center; gap: 0.5em; color: var(--accent); border-color: var(--accent); }
+.status-badge.recording-badge[hidden] { display: none; }
+.recording-badge .btn { padding: 1px 8px; font-size: var(--fs-2xs); background: var(--danger); color: var(--surface); border-color: var(--danger); }
 
 .dataset-badge {
   font-size: var(--fs-2xs);

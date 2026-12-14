@@ -20,7 +20,7 @@
  * 挿入(Add Sceneで幕と位置を選ぶ。後ろのシーンのorderをずらす)・削除・Move To(詳細のPlotのOrder。幕をまたげる)。詳細はPlot(題・あらすじ・場所)・Script(台詞の行の編集。+で上に行を挿入。台詞を消すと
  * その行の原稿も消す)・Direction(演出付きの原稿。AI EditorのDirectionと同じ)・Translation(言語を選び、原稿のその言語の訳文を編集。訳文は言語ごとにいくつでも持てる。Translateで生成AIが訳した文を欄に入れ、
  * 確かめて直してからSave))・Recording(言語を選び、演出付きの原稿からシーンごとの音声を作る。
- * Record Allは作れるシーンを順に作る。音声はプロジェクトのrecordings/に置き、生成し直すと上書き)。幕・シーンのorderは0から連番で、削除したら残りを詰める。
+ * Record Allは作れるシーンを順に作る(RecordingJob: 別のタブ・画面に移っても続き、メニューバーのバッジで進み具合を見て止められる)。音声はプロジェクトのrecordings/に置き、生成し直すと上書き)。幕・シーンのorderは0から連番で、削除したら残りを詰める。
  *
  * 埋め込み(loadEmbedded): AI Editorの右側で、決まったタブだけを出す(ヘッダー・タブは隠し、編集用の下書きは埋め込む側の
  * EditorDraftを共有する)。下書きを読み直したら"dramaturgy-editor-edited"を出す(埋め込む側がSave Versionの表示を直すため)。
@@ -307,6 +307,88 @@ function linesToList(text) {
     .filter((s) => s.length > 0);
 }
 
+// ---------------------------------------------------------------------------
+// 音声の生成(RecordingタブのRecord・Record All)の実行中の処理。パネルから切り離して持つ(別のタブ・画面に移っても、
+// 生成は続け、メニューバーのバッジで進み具合を見せ、Stopで止められるようにする)。同時に走らせるのは1つだけ
+// (同じシーンを2つの処理で作ると、音声合成の課金が重なるため)。変わるたびにdocumentへrecording-job-changedを送る
+// ---------------------------------------------------------------------------
+const RecordingJob = {
+  current: null, // {projectId, dramaturgyId, title, language, total, index, scene, waitSeconds, stop}
+
+  changed() {
+    renderRecordingJobBadge();
+    document.dispatchEvent(new CustomEvent("recording-job-changed"));
+  },
+
+  requestStop() {
+    if (!this.current || this.current.stop) return;
+    this.current.stop = true;
+    this.changed();
+  },
+
+  // 進み具合の文(実行中でなければ空文字)
+  status() {
+    const j = this.current;
+    if (!j) return "";
+    if (j.stop) return t("aiBuild.batch.stopping");
+    const working = t("recording.working", { index: j.index + 1, total: j.total, scene: j.scene });
+    return j.waitSeconds ? `${working} ${t("recording.waitingRateLimit", { seconds: j.waitSeconds })}` : working;
+  },
+
+  // シーンを順に音声にする(1シーンずつ要求する。失敗したら止める)。作品・言語・下書きは始めたときのものを使う
+  // (パネルが別の作品に切り替わっても混ざらない)。作れたシーンの数を返す
+  async run({ projectId, dramaturgyId, title, language, draft, scenes }) {
+    if (this.current) return 0;
+    const job = (this.current = { projectId, dramaturgyId, title, language, total: scenes.length, index: 0, scene: "", waitSeconds: 0, stop: false });
+    let done = 0;
+    try {
+      for (const [i, scene] of scenes.entries()) {
+        if (job.stop) break;
+        Object.assign(job, { index: i, scene: t("common.actScene", { act: scene.act_number, scene: scene.scene_number }), waitSeconds: 0 });
+        this.changed();
+        // 音声合成の上限(429)なら待って同じシーンを作り直す
+        await withRateLimitRetry(
+          () =>
+            apiFetch(`/projects/${projectId}/recordings`, {
+              method: "POST",
+              bodyObj: { draft_id: draft.draftId, dramaturgy_id: dramaturgyId, scene_id: scene.scene_id, language },
+            }),
+          (left) => {
+            job.waitSeconds = left;
+            this.changed();
+          },
+          () => job.stop
+        );
+        done += 1;
+      }
+      showToast(`${title ? `${title}: ` : ""}${t("recording.done", { count: done })}`, "ok");
+    } catch (e) {
+      showApiError(e);
+      if (done) showToast(`${title ? `${title}: ` : ""}${t("recording.stoppedAfter", { count: done })}`, "error");
+    } finally {
+      this.current = null;
+      this.changed();
+    }
+    return done;
+  },
+};
+
+// メニューバーのバッジ(音声の生成中だけ出す。どの画面からでも進み具合が見え、止められる)
+function renderRecordingJobBadge() {
+  const badge = document.getElementById("recording-badge");
+  if (!badge) return;
+  const j = RecordingJob.current;
+  badge.hidden = !j;
+  if (!j) {
+    badge.innerHTML = "";
+    return;
+  }
+  badge.innerHTML = `${iconLabel("mic", escapeHtml(`${j.title ? `${j.title} · ` : ""}${j.language} · ${Math.min(j.index + 1, j.total)}/${j.total}`))}
+    <button type="button" class="btn" id="recording-badge-stop" ${j.stop ? "disabled" : ""}>${escapeHtml(t("common.button.stop"))}</button>`;
+  badge.title = RecordingJob.status();
+  badge.querySelector("#recording-badge-stop").addEventListener("click", () => RecordingJob.requestStop());
+}
+
 customElements.define(
   "dramaturgy-editor-panel",
   class extends HTMLElement {
@@ -334,11 +416,16 @@ customElements.define(
       this.languages = []; // 作品の言語の一覧(LanguageInfo[])
       this.recordingLanguage = ""; // Recordingタブで選んだ言語(空なら最初の言語)
       this.recordingList = null; // RecordingListResult(読み込み中・失敗ならnull)
-      this.recordingBusy = null; // 音声の生成中の説明(null=生成していない)
-      this.recordingStop = false; // Record Allを止める
+      // 音声の生成の進み具合・止め方はRecordingJob(パネルの外)が持つ。表示中なら、変わるたびに描き直す
+      this.onRecordingJobChanged = () => this.recordingJobChanged();
+    }
+
+    disconnectedCallback() {
+      document.removeEventListener("recording-job-changed", this.onRecordingJobChanged);
     }
 
     connectedCallback() {
+      document.addEventListener("recording-job-changed", this.onRecordingJobChanged);
       this.innerHTML = `
         <div class="panel-header" id="de-header"></div>
         <div class="panel-tabs" id="de-tabs"></div>
@@ -572,6 +659,20 @@ customElements.define(
       this.drawRecordings();
     }
 
+    // 音声の生成の進み具合が変わった(この作品の生成が終わったら、一覧を読み直して作った音声を出す)
+    recordingJobChanged() {
+      const job = RecordingJob.current;
+      if (job && job.projectId === this.projectId && job.dramaturgyId === this.dramaturgyId) this.lastRecordingJob = job;
+      else if (!job && this.lastRecordingJob) {
+        this.lastRecordingJob = null;
+        if (this.activeTab === "recording" && this.querySelector("#dr-root")) {
+          this.reloadRecordings();
+          return;
+        }
+      }
+      this.drawRecordings();
+    }
+
     recordingUrl(scene) {
       const path = `/projects/${this.projectId}/recordings/${this.dramaturgyId}/${this.recordingLanguage}/${scene.scene_id}.mp3`;
       return `${state.serverBaseUrl.replace(/\/$/, "")}${path}?t=${encodeURIComponent(scene.recorded_at || "")}`;
@@ -589,7 +690,9 @@ customElements.define(
         root.innerHTML = `<p class="placeholder">${escapeHtml(t("recording.needLanguages"))}</p>`;
         return;
       }
-      const busy = !!this.recordingBusy;
+      const job = RecordingJob.current;
+      const busy = !!job; // 同時に走らせるのは1つだけ(ほかの作品の生成中も、ここからは始めさせない)
+      const mine = !!job && job.projectId === this.projectId && job.dramaturgyId === this.dramaturgyId;
       const sourceLabel = { text: t("recording.readsText"), translation: t("recording.readsTranslation") };
       const options = list.languages
         .map(
@@ -626,12 +729,12 @@ customElements.define(
             <select id="dr_language" ${busy ? "disabled" : ""}>${options}</select>
           </div>
           <div class="panel-actions">
-            ${busy ? `<button type="button" class="btn btn-danger" id="dr_stop">${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>` : ""}
+            ${busy ? `<button type="button" class="btn btn-danger" id="dr_stop" ${job.stop ? "disabled" : ""}>${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>` : ""}
             <button type="button" class="btn btn-primary" id="dr_all" ${busy || !ready.length ? "disabled" : ""}>${iconLabel("mic", escapeHtml(t("recording.recordAll", { count: ready.length })))}</button>
           </div>
         </div>
         <div class="field-hint">${escapeHtml(t("recording.hint"))}</div>
-        ${busy ? `<div class="field-hint ab-busy">${escapeHtml(this.recordingBusy)}</div>` : ""}
+        ${busy ? `<div class="field-hint ab-busy">${escapeHtml(mine ? RecordingJob.status() : t("recording.otherJob", { title: job.title, status: RecordingJob.status() }))}</div>` : ""}
         <div class="dr-list">${rows || `<p class="placeholder">${escapeHtml(t("reconcile.noScenes"))}</p>`}</div>
       `;
       root.querySelector("#dr_language").addEventListener("change", (ev) => {
@@ -657,53 +760,21 @@ customElements.define(
       });
       const stop = root.querySelector("#dr_stop");
       if (stop) {
-        stop.addEventListener("click", () => {
-          this.recordingStop = true;
-          this.recordingBusy = t("aiBuild.batch.stopping");
-          this.drawRecordings();
-        });
+        stop.addEventListener("click", () => RecordingJob.requestStop());
       }
     }
 
-    // シーンを順に音声にする(1シーンずつ要求する。失敗したら止める)
+    // シーンを順に音声にする(RecordingJob。この画面を離れても続き、メニューバーのバッジで止められる)
     async recordScenes(scenes) {
-      this.recordingStop = false;
-      let done = 0;
-      try {
-        for (const [i, scene] of scenes.entries()) {
-          if (this.recordingStop) break;
-          const working = t("recording.working", { index: i + 1, total: scenes.length, scene: t("common.actScene", { act: scene.act_number, scene: scene.scene_number }) });
-          this.recordingBusy = working;
-          this.drawRecordings();
-          // 音声合成の上限(429)なら待って同じシーンを作り直す
-          await withRateLimitRetry(
-            () =>
-              apiFetch(`/projects/${this.projectId}/recordings`, {
-                method: "POST",
-                bodyObj: {
-                  draft_id: this.draft.draftId,
-                  dramaturgy_id: this.dramaturgyId,
-                  scene_id: scene.scene_id,
-                  language: this.recordingLanguage,
-                },
-              }),
-            (left) => {
-              this.recordingBusy = `${working} ${t("recording.waitingRateLimit", { seconds: left })}`;
-              this.drawRecordings();
-            },
-            () => this.recordingStop
-          );
-          done += 1;
-        }
-        showToast(t("recording.done", { count: done }), "ok");
-      } catch (e) {
-        showApiError(e);
-        if (done) showToast(t("recording.stoppedAfter", { count: done }), "error");
-      } finally {
-        this.recordingBusy = null;
-        this.recordingStop = false;
-        await this.reloadRecordings();
-      }
+      const done = await RecordingJob.run({
+        projectId: this.projectId,
+        dramaturgyId: this.dramaturgyId,
+        title: this.dramaturgy ? this.dramaturgy.title : "",
+        language: this.recordingLanguage,
+        draft: this.draft,
+        scenes,
+      });
+      return done;
     }
 
     // -------------------------------------------------------------------

@@ -918,6 +918,24 @@
     "step": "工程: {{step}}",
     "clear": "消去",
     "send": "送信",
+    "sendCurrent": "現在のシーンに送信",
+    "sendCurrentTitle": "左の入力欄の指示を、右で選んでいるシーンにだけ送ります",
+    "sendAll": {
+      "button": "全シーンに送信",
+      "title": "左の入力欄の指示を、この工程で作ってあるすべてのシーンに1シーンずつ送ります(作られていないシーンは飛ばします)。提案は反映せずに集め、確かめてから反映します",
+      "confirm": "{{step}}: 作ってある{{count}}シーンに、1シーンずつ指示を送ります(生成AIを{{count}}回呼びます)。",
+      "skipped": "作られていない{{count}}シーンは飛ばします",
+      "mode": "モード: {{mode}}",
+      "collect": "提案は反映せずに集めます(確かめてから、シーンごとか、まとめて反映します)。",
+      "working": "全シーンに送っています… {{index}}/{{total}}: {{scene}}",
+      "result": "送り終わりました: {{total}}シーン中{{count}}シーンに提案があります",
+      "stopped": "途中で止めました: {{done}}/{{total}}シーンに送り、{{count}}シーンに提案があります",
+      "instruction": "指示: {{text}}",
+      "noProposal": "提案なし",
+      "applyAll": "提案をすべて反映({{count}})",
+      "applied": "{{count}}シーンの提案を下書きに反映しました(「版を確定」で確定)",
+      "failures": "送れなかったシーン"
+    },
     "noReferences": "資料がありません(プロジェクトの「データセット」タブで追加できます)。",
     "stepNotReady": "この工程はまだ用意していません。",
     "unsavedMark": "(未保存)",
@@ -955,21 +973,7 @@
     "applied": "提案を下書きに反映しました(「版を確定」で確定)",
     "undone": "提案を取り消しました",
     "translationLanguage": "訳す言語: {{language}}",
-    "proposedTranslation": "提案した訳文({{language}})",
-    "check": {
-      "button": "すべてのシーンをチェック",
-      "title": "左の入力欄の指示で、訳文のあるすべてのシーンを1シーンずつ確かめ、直す案を集めます(反映はシーンごとに確かめてから)",
-      "needInstruction": "左の入力欄に、確かめる観点を書いてください(例: 呼びかけが訳す言語で自然か)",
-      "confirm": "訳文({{language}})のある{{count}}シーンを、次の指示で1シーンずつ確かめます(生成AIを{{count}}回呼びます。直す案は反映せずに集めます)。\n指示: {{text}}\nよろしいですか?",
-      "working": "訳文を確かめています… {{index}}/{{total}}: {{scene}}",
-      "result": "確かめ終わりました: {{total}}シーン中{{count}}シーンに直す案があります",
-      "stopped": "途中で止めました: {{done}}/{{total}}シーンを確かめ、{{count}}シーンに直す案があります",
-      "instruction": "指示: {{text}}",
-      "noChange": "直す所なし",
-      "applyAll": "直す案をすべて反映({{count}})",
-      "applied": "{{count}}シーンの直す案を下書きに反映しました(「版を確定」で確定)",
-      "failures": "確かめられなかったシーン"
-    }
+    "proposedTranslation": "提案した訳文({{language}})"
   },
   "location": {
     "title": "場所エディタ — {{title}}",
@@ -1351,6 +1355,7 @@
     "waitingRateLimit": "(音声合成の上限のため待っています… あと{{seconds}}秒)",
     "done": "{{count}}シーンの音声を作りました",
     "stoppedAfter": "{{count}}シーンの音声を作ったところで止まりました",
+    "otherJob": "別の作品({{title}})の音声を生成中です: {{status}}",
     "readsText": "原稿の音声にする文を読む",
     "readsTranslation": "原稿の訳文を読む"
   }
