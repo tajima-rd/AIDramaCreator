@@ -27,6 +27,7 @@ import pytest
 from core.service.process.genai import term_extractor
 from tests.api.test_drama_draft import SAMPLE_DRAMA_DIR
 from tests.api.test_reconcile import WORLD
+from tests.api.test_recording import WORLD as RECORDING_WORLD
 from tests.conftest import parse_yaml
 
 playwright_api = pytest.importorskip("playwright.sync_api")
@@ -444,5 +445,102 @@ def test_dramaturgy_editor_deletes_location(server_url, client, project):
     assert sorted(loc["name"] for loc in content["locations"]) == ["山頂", "駅"]  # 山頂は状況が使うので残る
     assert not content.get("site_flows")  # 移動もプロジェクトから消える(空の一覧は書き出されない)
     assert not content["dramaturgies"][0].get("site_flows")
+    assert page_errors == [], page_errors
+    assert errors == [], errors
+
+
+def test_reset_scenes_and_recordings(server_url, client, project):
+    """リセット: Dramaturgy EditorのScenesタブ(種類を選ぶ)・AI Editorの工程ごと・Recordingタブ(音声をすべての言語の分)。"""
+    pid = project.project_id
+    draft = parse_yaml(client.post(f"/projects/{pid}/drama-drafts", content="title: Dramaturgy Editor\n"))
+    base = f"/projects/{pid}/drama-drafts/{draft['draft_id']}"
+    assert client.post(f"{base}/import", content=RECORDING_WORLD).status_code == 200
+    assert client.post(f"{base}/confirm", content="note: GUI check\n").status_code == 200
+    dramaturgy_id = parse_yaml(client.get(f"{base}/content"))["dramaturgies"][0]["id"]
+    recordings = os.path.join(project.layout.root_dir, "recordings", dramaturgy_id)
+    for language in ("ja", "en"):
+        os.makedirs(os.path.join(recordings, language))
+        with open(os.path.join(recordings, language, "scene.mp3"), "wb") as f:
+            f.write(b"x")
+
+    def content(page):
+        return page.evaluate(
+            """async () => {
+              const drafts = (await apiFetch(`/projects/${state.project.project_id}/drama-drafts?status=open`)).drafts;
+              const draft = drafts.find((d) => d.title === "Dramaturgy Editor");
+              return apiFetch(`/projects/${state.project.project_id}/drama-drafts/${draft.draft_id}/content`);
+            }"""
+        )["dramaturgies"][0]
+
+    def scenes(d):
+        return [s for a in d["acts"] for s in a["scenes"]]
+
+    with playwright_api.sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROME, headless=True)
+        page = browser.new_page(viewport={"width": 1366, "height": 768})
+        page_errors = []
+        dialogs = []
+        page.on("pageerror", lambda exc: page_errors.append(str(exc)))
+        page.on("dialog", lambda dialog: (dialogs.append(dialog.message), dialog.accept()))
+        page.add_init_script(
+            f"localStorage.setItem('aidc_server_base_url', '{server_url}'); localStorage.setItem('aidc.uiLanguage', 'ja')"
+        )
+        page.goto(f"{server_url}/app/")
+        page.wait_for_function("() => document.querySelectorAll('.menu-top-btn').length > 0")
+        page.evaluate(WATCH_SCRIPT)
+        ui = Console(page, "ja")
+        page.evaluate(
+            "async (path) => setCurrentProject(await apiFetch('/projects/open', { method: 'POST', bodyObj: { path } }))",
+            str(project.layout.root_dir),
+        )
+        ui.settle()
+        page.locator(".tree-node-row", has_text=_message("ja", "tree.dramaturgies")).click()
+        ui.settle()
+        page.locator(".tree-node-row", has_text="ハチ北").click()
+        ui.settle()
+
+        # Dramaturgy EditorのScenesタブ: 訳文だけを消す(原稿・台詞は残る)
+        ui.menu("menu.edit.title", "menu.edit.dramaturgyEditor")
+        page.locator("#de-tabs .panel-tab", has_text=_message("ja", "dramaturgyEditor.tab.scenes")).click()
+        ui.settle()
+        page.locator("#ds_reset").click()
+        assert page.locator("#modal-box .modal-footer .btn-danger").is_disabled()  # まだ選んでいない
+        ui.shot("scene_reset")
+        page.locator("input[name='scene_reset_kind'][value='translation']").check()
+        page.locator("#modal-box .modal-footer .btn-danger").click()
+        ui.settle()
+        d = content(page)
+        dialogues = [e for s in scenes(d) for e in s.get("elements", []) if e["type"] == "dialogue"]
+        assert len(dialogues) == 2 and not any(e.get("translations") for e in dialogues)
+        assert "訳文3件" in dialogs[-1]
+
+        # Recordingタブ: すべての言語の音声を消す
+        page.locator("#de-tabs .panel-tab", has_text=_message("ja", "dramaturgyEditor.tab.recording")).click()
+        ui.settle()
+        page.locator("#dr_reset").click()
+        ui.settle()
+        assert not os.path.exists(recordings)
+        assert page.locator("#dr_reset").is_disabled()
+
+        # AI EditorのDirection・Script: その工程の分を消す
+        ui.menu("menu.edit.title", "menu.edit.aiEditor")
+        page.locator("#ab-tabs .panel-tab[data-step='direction']").click()
+        ui.settle()
+        page.locator("#ab_reset").click()
+        ui.settle()
+        d = content(page)
+        assert not any(s.get("elements") for s in scenes(d))
+        assert sum(len((s.get("script") or {}).get("lines", [])) for s in scenes(d)) == 3
+        assert page.locator("#ab_reset").is_disabled()
+        page.locator("#ab-tabs .panel-tab[data-step='script']").click()
+        ui.settle()
+        page.locator("#ab_reset").click()
+        ui.settle()
+        d = content(page)
+        assert not any((s.get("script") or {}).get("lines") for s in scenes(d))
+        assert [s["title"] for s in scenes(d)] == ["リフト乗り場", "未演出", "台詞なし"]  # シーンは残る
+        errors = page.evaluate("() => window.__aidcErrors")
+        browser.close()
+
     assert page_errors == [], page_errors
     assert errors == [], errors

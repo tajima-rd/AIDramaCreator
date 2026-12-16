@@ -708,7 +708,10 @@ customElements.define(
             (s.problems.length
               ? `<ul class="dr-problems">${s.problems.map((p) => `<li>${escapeHtml(p)}</li>`).join("")}</ul>`
               : `<span class="field-hint">${escapeHtml(t("reconcile.lineCount", { count: s.line_count }))}</span>`) +
-            (s.notices && s.notices.length ? `<ul class="dr-notices">${s.notices.map((n) => `<li>${escapeHtml(n)}</li>`).join("")}</ul>` : "");
+            (s.notices && s.notices.length ? `<ul class="dr-notices">${s.notices.map((n) => `<li>${escapeHtml(n)}</li>`).join("")}</ul>` : "") +
+            (s.readings && s.readings.length
+              ? `<div class="field-hint dr-readings" title="${escapeAttr(t("recording.readingsTitle"))}">${escapeHtml(t("recording.readings", { items: s.readings.join(t("common.listSeparator")) }))}</div>`
+              : "");
           const audio = s.recorded
             ? `<audio controls preload="none" src="${escapeAttr(this.recordingUrl(s))}"></audio>
                <div class="field-hint">${escapeHtml(new Date(s.recorded_at).toLocaleString())} · <a href="${escapeAttr(this.recordingUrl(s))}" download="act_${s.act_number}_scene_${s.scene_number}.mp3">${escapeHtml(t("common.button.download"))}</a></div>`
@@ -731,6 +734,8 @@ customElements.define(
           <div class="panel-actions">
             ${busy ? `<button type="button" class="btn btn-danger" id="dr_stop" ${job.stop ? "disabled" : ""}>${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>` : ""}
             <button type="button" class="btn btn-primary" id="dr_all" ${busy || !ready.length ? "disabled" : ""}>${iconLabel("mic", escapeHtml(t("recording.recordAll", { count: ready.length })))}</button>
+            <button type="button" class="btn" id="dr_reset" title="${escapeAttr(t("recording.resetTitle"))}"
+              ${busy || !list.recorded_total ? "disabled" : ""}>${iconLabel("reset", escapeHtml(t("recording.reset", { count: list.recorded_total || 0 })))}</button>
           </div>
         </div>
         <div class="field-hint">${escapeHtml(t("recording.hint"))}</div>
@@ -758,10 +763,25 @@ customElements.define(
         if (!confirm(message)) return;
         this.recordScenes(ready);
       });
+      root.querySelector("#dr_reset").addEventListener("click", () => this.resetRecordings());
       const stop = root.querySelector("#dr_stop");
       if (stop) {
         stop.addEventListener("click", () => RecordingJob.requestStop());
       }
+    }
+
+    // 作品の音声を、すべての言語の分まで消す(取り消せない。生成中は押せない)
+    async resetRecordings() {
+      const count = (this.recordingList && this.recordingList.recorded_total) || 0;
+      if (!count || RecordingJob.current) return;
+      if (!confirm(t("recording.resetConfirm", { count, title: this.dramaturgy ? this.dramaturgy.title : "" }))) return;
+      try {
+        const result = await apiFetch(`/projects/${this.projectId}/recordings/${this.dramaturgyId}`, { method: "DELETE" });
+        showToast(t("recording.resetDone", { count: result.deleted }), "ok");
+      } catch (e) {
+        showApiError(e);
+      }
+      this.reloadRecordings();
     }
 
     // シーンを順に音声にする(RecordingJob。この画面を離れても続き、メニューバーのバッジで止められる)
@@ -2496,6 +2516,8 @@ customElements.define(
       body.innerHTML = `
         <div class="script-csv-bar"><button type="button" class="btn btn-primary" id="ds_save_all">${iconLabel("save", escapeHtml(t("aiBuild.saveAll")))}</button>${ScriptCsv.buttonsHtml(!this.sceneEntries().length)}
           ${ScriptCsv.buttonsHtml(!this.sceneEntries().length, "direction")}${ScriptCsv.pdfButtonHtml(!this.sceneEntries().length)}
+          <button type="button" class="btn" id="ds_reset" title="${escapeAttr(t("sceneReset.buttonTitle"))}"
+            ${SceneReset.KINDS.some((kind) => SceneReset.hasAny(kind, this.dramaturgy)) ? "" : "disabled"}>${iconLabel("reset", escapeHtml(t("sceneReset.button")))}</button>
           <span class="field-hint">${escapeHtml(t("dramaturgyEditor.scene.csvHint"))}</span></div>
         <div class="panel-master-detail panel-master-detail--fill">
           <div class="panel-master" id="de-scene-master"></div>
@@ -2512,6 +2534,9 @@ customElements.define(
         });
       }
       ScriptCsv.wirePdf(body, { draft: this.draft, dramaturgy: this.dramaturgy });
+      body.querySelector("#ds_reset").addEventListener("click", () =>
+        SceneReset.openChooser({ draft: this.draft, dramaturgy: this.dramaturgy, onDone: () => this.reloadContent() })
+      );
       const saveAll = body.querySelector("#ds_save_all");
       const showSaveAll = () => {
         const count = SceneEdits.count(this.dramaturgyId);

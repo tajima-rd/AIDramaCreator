@@ -353,6 +353,29 @@
     "saveBeforeVersion": "{{count}} scene(s) have unsaved input. Save them to the draft and then confirm the version?",
     "noSpeaker": "\"{{scene}}\" has lines without a speaker. Choose a speaker."
   },
+  "sceneReset": {
+    "button": "Reset…",
+    "buttonTitle": "Delete the lines, directed script or translations of all scenes of this dramaturgy.",
+    "title": "Reset All Scenes",
+    "chooseHint": "Choose what to delete from all scenes. Deleting lines also deletes their directed script and translations; deleting the directed script also deletes its translations. Scene titles, synopses and translation notes are kept, and recordings are not deleted.",
+    "kind": {
+      "script": "Script",
+      "direction": "Direction",
+      "translation": "Translation"
+    },
+    "describe": {
+      "script": "Deletes {{lines}} line(s) in {{scenes}} scene(s), together with the directed script of {{dialogues}} line(s) and {{translations}} translation(s).",
+      "direction": "Deletes the directed script of {{count}} line(s), together with {{translations}} translation(s). The lines are kept.",
+      "translation": "Deletes {{count}} translation(s) in every language ({{languages}}). The directed script is kept."
+    },
+    "nothing": "(Nothing to delete)",
+    "run": "Reset",
+    "stepButton": "Reset {{kind}}",
+    "stepTitle": "Delete the {{kind}} of all scenes of this dramaturgy (in every language for Translation).",
+    "confirm": "Reset the {{kind}} of all scenes of \"{{title}}\"?",
+    "confirmNote": "This changes the editing draft (the last confirmed version keeps the previous content until you Save Version). Unsaved input for these scenes is discarded. Recordings are not deleted.",
+    "done": "Reset the {{kind}} of all scenes (confirm with Save Version)."
+  },
   "scriptCsv": {
     "script": {
       "export": "Export CSV",
@@ -1359,7 +1382,16 @@
     "stoppedAfter": "Stopped after making audio for {{count}} scene(s).",
     "otherJob": "Making audio for another dramaturgy ({{title}}): {{status}}",
     "readsText": "Reads Direction Text",
-    "readsTranslation": "Reads Translation"
+    "readsTranslation": "Reads Translation",
+    "reset_one": "Reset Recordings ({{count}})",
+    "reset_other": "Reset Recordings ({{count}})",
+    "resetTitle": "Delete all recordings of this dramaturgy, in every language (including translations).",
+    "resetConfirm_one": "Delete {{count}} recording of \"{{title}}\" (every language, including translations)? This cannot be undone.",
+    "resetConfirm_other": "Delete all {{count}} recordings of \"{{title}}\" (every language, including translations)? This cannot be undone.",
+    "resetDone_one": "Deleted {{count}} recording.",
+    "resetDone_other": "Deleted {{count}} recordings.",
+    "readings": "Spoken as readings: {{items}}",
+    "readingsTitle": "Terms in the Term Dictionary are replaced with their readings in the text sent to speech synthesis (the script does not change). A reading written in the script in parentheses is used first."
   },
   "term": {
     "title": "Term Editor",

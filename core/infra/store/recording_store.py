@@ -8,6 +8,7 @@
 
 import os
 import re
+import shutil
 from datetime import UTC, datetime
 from typing import Optional
 
@@ -63,3 +64,24 @@ def find_recording(layout: ProjectLayout, dramaturgy_id: str, language: str, sce
     stat = os.stat(path)
     recorded_at = datetime.fromtimestamp(stat.st_mtime, UTC).astimezone().isoformat()
     return RecordingFile(path, stat.st_size, recorded_at)
+
+
+def _dramaturgy_dir(layout: ProjectLayout, dramaturgy_id: str) -> str:
+    return os.path.join(layout.recordings_dir, _part(dramaturgy_id, "作品のid"))
+
+
+def count_recordings(layout: ProjectLayout, dramaturgy_id: str) -> int:
+    """作品の音声の数(すべての言語)。"""
+    root = _dramaturgy_dir(layout, dramaturgy_id)
+    if not os.path.isdir(root):
+        return 0
+    return sum(1 for _, _, files in os.walk(root) for name in files if name.endswith(EXTENSION))
+
+
+def delete_recordings(layout: ProjectLayout, dramaturgy_id: str) -> int:
+    """作品の音声をすべての言語の分まで消す(フォルダごと。取り消せない)。消した音声の数を返す。"""
+    count = count_recordings(layout, dramaturgy_id)
+    root = _dramaturgy_dir(layout, dramaturgy_id)
+    if os.path.isdir(root):
+        shutil.rmtree(root)
+    return count

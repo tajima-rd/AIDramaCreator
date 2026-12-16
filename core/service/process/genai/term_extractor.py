@@ -21,6 +21,7 @@ from core.prompt import term_extraction as prompts
 from core.prompt.ai_build.direction import ordered_lines
 from core.prompt.scene_translation import language_name
 from core.service.process.edit import drama_draft_editor, term_editor
+from core.service.process.edit.term_reading_finder import reading_scheme
 from core.service.process.genai.generator_builder import build_task_text_generator
 
 MAX_OUTPUT_TOKENS = 8192
@@ -47,19 +48,6 @@ class ExtractionOutcome:
         self.candidates: list[TermCandidate] = candidates
         self.registered: list[str] = registered  # 用語辞書に載っていたので外した言葉
         self.warnings: list[str] = warnings
-
-
-def reading_scheme(language: str) -> ReadingScheme:
-    """台本の言語の読みの書き方。"""
-    if language == "ja":
-        return ReadingScheme.KANA
-    if language in ("zh-HK", "yue") or language.startswith("yue-"):
-        return ReadingScheme.JYUTPING
-    if language == "zh" or language.startswith("zh-"):
-        return ReadingScheme.PINYIN
-    if language == "ko" or language.startswith("ko-"):
-        return ReadingScheme.HANGUL
-    return ReadingScheme.RESPELLING
 
 
 def _scene_lines(act, scene) -> tuple[str, list[str]]:

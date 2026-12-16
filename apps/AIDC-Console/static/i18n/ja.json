@@ -353,6 +353,29 @@
     "saveBeforeVersion": "保存していない入力が{{count}}シーンにあります。下書きに保存してから、版を確定しますか?",
     "noSpeaker": "「{{scene}}」に話者の無い台詞があります。話者を選んでください"
   },
+  "sceneReset": {
+    "button": "リセット…",
+    "buttonTitle": "この作品のすべてのシーンの、台詞・演出付きの原稿・訳文のどれかを消します。",
+    "title": "すべてのシーンをリセット",
+    "chooseHint": "すべてのシーンから消すものを選んでください。台詞を消すと、その原稿と訳文も消えます。原稿を消すと、その訳文も消えます。シーンの題・あらすじと翻訳の方針は残り、音声は消えません。",
+    "kind": {
+      "script": "台詞(Script)",
+      "direction": "演出付きの原稿(Direction)",
+      "translation": "訳文(Translation)"
+    },
+    "describe": {
+      "script": "{{scenes}}シーンの台詞{{lines}}行を消します。あわせて、{{dialogues}}行分の原稿と、訳文{{translations}}件も消えます。",
+      "direction": "{{count}}行分の演出付きの原稿を消します。あわせて、訳文{{translations}}件も消えます。台詞は残ります。",
+      "translation": "すべての言語({{languages}})の訳文{{count}}件を消します。原稿は残ります。"
+    },
+    "nothing": "(消すものがありません)",
+    "run": "リセット",
+    "stepButton": "{{kind}}をリセット",
+    "stepTitle": "この作品のすべてのシーンの{{kind}}を消します(訳文はすべての言語の分)。",
+    "confirm": "「{{title}}」のすべてのシーンの{{kind}}をリセットしますか?",
+    "confirmNote": "編集用の下書きを変えます(Save Versionで確定するまで、確定済みの版には前の内容が残ります)。これらのシーンの未保存の入力は捨てます。音声は消えません。",
+    "done": "すべてのシーンの{{kind}}をリセットしました(Save Versionで確定します)。"
+  },
   "scriptCsv": {
     "script": {
       "export": "CSVを書き出す",
@@ -1359,7 +1382,16 @@
     "stoppedAfter": "{{count}}シーンの音声を作ったところで止まりました",
     "otherJob": "別の作品({{title}})の音声を生成中です: {{status}}",
     "readsText": "原稿の音声にする文を読む",
-    "readsTranslation": "原稿の訳文を読む"
+    "readsTranslation": "原稿の訳文を読む",
+    "reset_one": "音声をリセット({{count}})",
+    "reset_other": "音声をリセット({{count}})",
+    "resetTitle": "この作品の音声を、訳文の分も含め、すべての言語の分まで消します。",
+    "resetConfirm_one": "「{{title}}」の音声{{count}}件(訳文の分も含めて、すべての言語)を消しますか? 元に戻せません。",
+    "resetConfirm_other": "「{{title}}」の音声{{count}}件(訳文の分も含めて、すべての言語)を消しますか? 元に戻せません。",
+    "resetDone_one": "音声を{{count}}件消しました。",
+    "resetDone_other": "音声を{{count}}件消しました。",
+    "readings": "読みに置き換えて読む語: {{items}}",
+    "readingsTitle": "用語辞書の語は、音声合成に渡す文の中で読みに置き換えます(台本は変わりません)。台本に括弧で書いた読みがあれば、そちらを使います。"
   },
   "term": {
     "title": "用語辞書エディタ",

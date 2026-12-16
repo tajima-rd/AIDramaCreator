@@ -270,3 +270,38 @@ def test_language_with_only_actor_voice_is_listed(client, ctx):
     assert ("ko", "translation") in [(lang["code"], lang["source"]) for lang in result["languages"]]
     assert result["language"] == "ko"
     assert result["scenes"][0]["problems"] == ["すべての台詞にkoの訳文がありません(ScenesタブのTranslationで作れます)。"]
+
+
+def test_delete_recordings_removes_every_language(client, ctx, speech):
+    assert _record(client, ctx, 0, "ja").status_code == 200
+    # 訳文の言語の音声もあるとする(すべての言語の分を消す)
+    other = os.path.join(ctx["root"], "recordings", ctx["dramaturgy_id"], "en", ctx["scene_ids"][0] + ".mp3")
+    os.makedirs(os.path.dirname(other), exist_ok=True)
+    with open(other, "wb") as f:
+        f.write(b"x")
+    assert _list(client, ctx)["recorded_total"] == 2
+    resp = client.delete(f"{ctx['url']}/{ctx['dramaturgy_id']}")
+    assert resp.status_code == 200, resp.text
+    assert parse_yaml(resp) == {"deleted": 2}
+    result = _list(client, ctx)
+    assert result["recorded_total"] == 0 and result["scenes"][0]["recorded"] is False
+    assert not os.path.exists(os.path.join(ctx["root"], "recordings", ctx["dramaturgy_id"]))
+    # 音声が無くても誤りにしない。パスに使えない識別子は断る
+    assert parse_yaml(client.delete(f"{ctx['url']}/{ctx['dramaturgy_id']}")) == {"deleted": 0}
+    assert client.delete(f"{ctx['url']}/bad.id").status_code == 400
+
+
+def test_record_speaks_term_readings(client, ctx, speech):
+    """用語辞書の表記は、音声合成に渡す文で読みに置き換える(台本は変えない)。一覧に、置き換える語を出す。"""
+    term = {"kind": "other", "forms": [{"language": "ja", "text": "ようこそ", "readings": [{"scheme": "kana", "text": "よーこそ"}]}]}
+    resp = client.post(f"/projects/{ctx['pid']}/terms", content=yaml.safe_dump(term, allow_unicode=True))
+    assert resp.status_code == 200, resp.text
+    assert _list(client, ctx)["scenes"][0]["readings"] == ["ようこそ→よーこそ"]
+    assert _record(client, ctx, 0, "ja").status_code == 200
+    assert "# TRANSCRIPT\n[excited] よーこそ。" in speech[0]["text"]
+    # 台本はそのまま
+    draft = parse_yaml(client.get(f"/projects/{ctx['pid']}/drama-drafts/{ctx['draft_id']}/content"))
+    texts = [e.get("text") for s in draft["dramaturgies"][0]["acts"][0]["scenes"] for e in s.get("elements", [])]
+    assert "[excited] ようこそ。" in texts
+    # 辞書に表記の無い言語は置き換えない
+    assert _list(client, ctx, "en")["scenes"][0]["readings"] == []

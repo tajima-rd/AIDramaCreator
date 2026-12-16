@@ -22,6 +22,7 @@ class RecordingSceneInfo(BaseModel):
     line_count: int  # 台詞の数
     problems: list[str] = []  # 音声を作るのに足りないもの(空なら作れる)
     notices: list[str] = []  # 作れるが確かめるとよいこと(読む言語の声が無く、既定の声で読む演者)
+    readings: list[str] = []  # 音声合成に渡す文で、用語辞書の読みに置き換える語(「表記→読み」)
     recorded: bool  # 音声があるか
     recorded_at: Optional[str] = None
     size: Optional[int] = None  # 音声のファイルの大きさ(バイト)
@@ -31,6 +32,7 @@ class RecordingListResult(BaseModel):
     languages: list[RecordingLanguageInfo]  # 作品で作れる言語
     language: Optional[str] = None  # 一覧の言語(作れる言語が無ければNone)
     scenes: list[RecordingSceneInfo]
+    recorded_total: int = 0  # 作品の音声の数(すべての言語。Reset Recordingsで消える数)
 
 
 class RecordingCreateRequest(BaseModel):
@@ -38,3 +40,7 @@ class RecordingCreateRequest(BaseModel):
     dramaturgy_id: str
     scene_id: str
     language: str
+
+
+class RecordingResetResult(BaseModel):
+    deleted: int  # 消した音声の数(すべての言語)

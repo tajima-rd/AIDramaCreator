@@ -586,7 +586,7 @@ input[type=file]:disabled::file-selector-button { opacity: 0.5; cursor: default;
 .dz-insert { align-items: flex-end; flex-wrap: wrap; }
 .dz-insert > .dz-insert-action { flex: 0 0 auto; }
 .panel-actions { display: flex; gap: 8px; padding-top: 4px; }
-.panel-actions .btn-danger { background: var(--danger); color: var(--surface); border-color: var(--danger); }
+.panel-actions .btn-danger, .modal-footer .btn-danger { background: var(--danger); color: var(--surface); border-color: var(--danger); }
 
 .panel-master-detail {
   display: flex;
@@ -1043,3 +1043,9 @@ production-report-view { display: flex; flex-direction: column; flex: 1 1 0; min
 .te-cand--off td:not(.te-cand-actions) { opacity: 0.5; }
 .te-cand-state { color: var(--ok); }
 .te-progress { width: 100%; }
+
+/* リセット(scene_reset.js): 消す種類の選択肢 */
+.scene-reset-options { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.scene-reset-option { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.scene-reset-option > span { display: flex; flex-direction: column; gap: 2px; }
+.scene-reset-option--off { opacity: 0.55; cursor: default; }

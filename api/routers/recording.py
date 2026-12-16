@@ -44,6 +44,15 @@ async def record_scene(project_id: str, request: Request):
         ) from exc
 
 
+@router.delete("/projects/{project_id}/recordings/{dramaturgy_id}")
+async def delete_recordings(project_id: str, dramaturgy_id: str):
+    """作品の音声を、すべての言語の分まで消す(Reset Recordings)。"""
+    try:
+        return yaml_response(recording_api.delete_recordings(project_id, dramaturgy_id))
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+
+
 @router.get("/projects/{project_id}/recordings/{dramaturgy_id}/{language}/{scene_id}.mp3")
 async def recording_file(project_id: str, dramaturgy_id: str, language: str, scene_id: str):
     """音声のファイルそのもの(YAMLではない)。ブラウザで再生できるようinlineで返す。"""

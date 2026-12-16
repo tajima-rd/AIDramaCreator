@@ -432,6 +432,7 @@ customElements.define(
       const batchStep = aiBuildBatchStep(this.activeStep);
       const csvKind = this.activeStep === "direction" ? "direction" : "script"; // Directionは演出付きの原稿、ほかは題・あらすじと台詞
       const withCsv = this.activeStep !== "translation";
+      const resettable = SceneReset.KINDS.includes(this.activeStep); // Script・Direction・Translation
       const targets = this.batchTargets().length;
       const unsaved = SceneEdits.count(this.dramaturgyId);
       const r = this.batchResult && this.batchResult.step === this.activeStep ? this.batchResult : null;
@@ -447,6 +448,8 @@ customElements.define(
       tools.innerHTML = `
         ${batchStep ? batchButtons() : ""}
         ${withCsv ? ScriptCsv.buttonsHtml(!entries.length || !!this.busy, csvKind) : ""}
+        ${resettable ? `<button type="button" class="btn" id="ab_reset" title="${escapeAttr(t("sceneReset.stepTitle", { kind: SceneReset.kindLabel(this.activeStep) }))}"
+            ${!this.busy && !this.batch && SceneReset.hasAny(this.activeStep, this.dramaturgy) ? "" : "disabled"}>${iconLabel("reset", escapeHtml(t("sceneReset.stepButton", { kind: SceneReset.kindLabel(this.activeStep) })))}</button>` : ""}
         ${this.activeStep === "script" ? ScriptCsv.pdfButtonHtml(!entries.length || !!this.busy) : ""}
         ${
           batchStep
@@ -473,6 +476,19 @@ customElements.define(
         },
       });
       if (this.activeStep === "script") ScriptCsv.wirePdf(tools, { draft: this.draft, dramaturgy: this.dramaturgy });
+      const reset = tools.querySelector("#ab_reset");
+      if (reset) {
+        reset.addEventListener("click", async () => {
+          if (!(await SceneReset.run(this.activeStep, { draft: this.draft, dramaturgy: this.dramaturgy }))) return;
+          try {
+            await this.reloadContent();
+          } catch (e) {
+            showApiError(e);
+          }
+          this.batchResult = null;
+          this.render();
+        });
+      }
       const start = tools.querySelector("#ab_batch");
       if (start) start.addEventListener("click", () => this.draftAllScenes());
       const saveAll = tools.querySelector("#ab_save_all");

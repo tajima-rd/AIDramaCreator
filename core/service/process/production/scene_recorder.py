@@ -11,6 +11,7 @@
 があるシーンは断る
 (課金の無駄を防ぐ。scene_problemsで先に一覧にする)。声は、演者に読む言語の声(Actor.voices)があればそれ、無ければ既定の声。提供元・モデルが空なら、演者の既定、それも空ならproject.yamlのgenai.tts。
 利用者の書いた設定(演じ方・訛り・場所等)は音声合成に渡さない(core.prompt.recording)。
+読み上げる文の中の用語辞書の表記は、音声合成に渡す直前に読みに置き換える(台本は変えない。term_reading_finder)。
 """
 
 import io
@@ -25,6 +26,7 @@ from core.model.drama.script_element import Dialogue
 from core.project.project import Project
 from core.prompt.ai_build.direction import bare_text
 from core.prompt.recording import speech_prompt
+from core.service.process.edit.term_reading_finder import ReadingFinder, spoken_reading_finder
 from core.service.process.genai.generator_builder import build_actor_speech_generator
 
 TEXT = "text"
@@ -190,6 +192,28 @@ def scene_problems(dramaturgy: Dramaturgy, scene: Scene, language: RecordingLang
     return _takes(dramaturgy, scene, language)[1]
 
 
+def reading_finder(db_path: str, language: RecordingLanguage) -> Optional[ReadingFinder]:
+    """読み上げる文の、用語辞書(db_pathのproject.db)の表記を読みに置き換える探し方(置き換えない言語・辞書に表記が無ければNone)。"""
+    return spoken_reading_finder(db_path, language.code)
+
+
+def scene_readings(
+    dramaturgy: Dramaturgy, scene: Scene, language: RecordingLanguage, finder: Optional[ReadingFinder]
+) -> list[str]:
+    """シーンを音声にするときに読みに置き換える語(「表記→読み」。同じものは1つ。台詞の順)。"""
+    if finder is None:
+        return []
+    found: list[str] = []
+    for take in _takes(dramaturgy, scene, language)[0]:
+        for hit in finder.find(take.text):
+            if hit.spoken is None:
+                continue
+            item = f"{take.text[hit.start : hit.end]}→{hit.spoken}"
+            if item not in found:
+                found.append(item)
+    return found
+
+
 def _pause(dialogue: Dialogue) -> AudioSegment:
     value: Optional[str] = (dialogue.direction.pause_after or "").strip().lower()
     return AudioSegment.silent(duration=PAUSES_MS.get(value, DEFAULT_PAUSE_MS))
@@ -203,11 +227,13 @@ def record_scene(project: Project, dramaturgy: Dramaturgy, scene: Scene, languag
     generators = {}
     audio = AudioSegment.empty()
     name = language_name(language.code)
+    finder = reading_finder(project.layout.project_db_path, language)
     for take in takes:
         key = (take.voice.tts_provider, take.voice.tts_model)
         if key not in generators:
             generators[key] = build_actor_speech_generator(project, *key)
-        prompt = speech_prompt(take.cast, take.dialogue, take.text, name)
+        text = finder.spoken(take.text) if finder else take.text
+        prompt = speech_prompt(take.cast, take.dialogue, text, name)
         wav = generators[key].synthesize(prompt, voice=take.voice.voice_name)
         audio += AudioSegment.from_wav(io.BytesIO(wav)) + _pause(take.dialogue)
     out = io.BytesIO()
