@@ -6,7 +6,8 @@
  * - 各工程は「Propose」を押したときだけ生成AIを呼ぶ(費用がかかるため)。提案は手で直してからApplyでき、Skipで見送れる。Stopで終わりへ
  * - 利用者の意図は原文のまま全工程に渡し、Applyした工程の内容(upstream_note・変わった所)を次の工程へ渡す
  * - 人物系はプロジェクト全体のものなので、Applyの前に確かめる。企画書は既定で「企画からの変更」として記録する(書き換えない)
- * - 進み具合は保存しない(Applyした内容は下書きに入っている)
+ * - 生成AIの処理はAiJob(ai_job.js)で走らせる。別の画面に移っても続き、意図・提案・進み具合も残る(app.jsがパネルを取っておき、
+ *   戻るとresumeで続ける)。ページを閉じると消える(Applyした内容は下書きに入っている)
  * t/apiFetch/showToast/showApiError/escapeHtml/escapeAttr/EditorDraft/SceneEditsをグローバル利用する。
  */
 
@@ -46,6 +47,10 @@ customElements.define(
       this.draft = null;
       this.content = null; // 下書きの中身
       this.reset();
+      // 別の所の生成AIの処理が下書きを変えたら読み直す
+      document.addEventListener("ai-job-finished", ({ detail }) => {
+        if (detail.changed && detail.owner !== this && detail.job.projectId === this.projectId && this.isConnected) this.resume();
+      });
     }
 
     reset() {
@@ -54,17 +59,18 @@ customElements.define(
       this.stages = ["setup"]; // 進む工程(Checkの結果で足す)
       this.index = 0;
       this.result = null; // 今の工程の提案(ReconcileProposalInfo)
+      this.drawnResult = null; // 画面に描いてある提案
       this.notes = []; // 上の工程へ伝えること
       this.applied = []; // Applyした工程の変わった所({stage, changes})
       this.findings = {}; // Checkの結果(area -> {needs_change, points})
       this.directionStale = [];
       this.proposalPoints = []; // 企画からの変更として記録する食い違い
       this.sceneFailures = []; // Scenesで提案を作れなかったシーン({id, label, detail})
-      this.halt = false; // Scenesの1シーンずつの送信を止める
       this.busy = null;
     }
 
     connectedCallback() {
+      if (this.querySelector("#rc-body")) return; // 取っておいたパネルを出し直した(resumeが続ける)
       this.innerHTML = `
         <div class="panel-header" id="rc-header"></div>
         <div class="panel-body" id="rc-body"><p class="placeholder">${escapeHtml(t("common.loading"))}</p></div>`;
@@ -78,6 +84,24 @@ customElements.define(
         if (!(await this.draft.ensure())) {
           this.dispatchEvent(new CustomEvent("reconcile-closed", { bubbles: true }));
           return;
+        }
+        await this.reloadContent();
+      } catch (e) {
+        showApiError(e);
+      }
+      this.render();
+    }
+
+    // 離れていた画面に戻った・ほかで下書きが変わった: 下書きを読み直して続ける
+    async resume() {
+      const before = this.draft.draftId;
+      try {
+        if (!AiJob.locks(this.projectId)) {
+          if (!(await this.draft.ensure())) {
+            this.dispatchEvent(new CustomEvent("reconcile-closed", { bubbles: true }));
+            return;
+          }
+          if (this.draft.draftId !== before) this.result = null; // 下書きが新しくなったので、作った提案は使えない
         }
         await this.reloadContent();
       } catch (e) {
@@ -131,6 +155,9 @@ customElements.define(
       header.querySelector("#rc_save_version").addEventListener("click", () => this.saveVersion());
 
       const body = this.querySelector("#rc-body");
+      const inputs = this.drawnResult === this.result && this.drawnStage === this.stage ? this.currentInputs(body) : [];
+      this.drawnResult = this.result;
+      this.drawnStage = this.stage;
       if (!this.dramaturgy) {
         body.innerHTML = `<p class="placeholder">${escapeHtml(t("common.dramaturgyNotFound"))}</p>`;
         return;
@@ -145,7 +172,21 @@ customElements.define(
       body.innerHTML = `
         <ol class="rc-steps">${steps}${this.stages.includes("done") ? "" : `<li class="rc-steps-more">…</li>`}</ol>
         <div class="rc-stage">${this.stageHtml()}</div>`;
+      for (const [selector, property, value] of inputs) {
+        const el = body.querySelector(selector);
+        if (el) el[property] = value;
+      }
       this.wire(body);
+    }
+
+    // 提案と記録の欄の今の入力([セレクタ, 属性, 値])。同じ内容を描き直すとき(処理中の表示・失敗の後・画面に戻ったとき)に、
+    // 手で直した内容を戻すため
+    currentInputs(body) {
+      return [
+        ...[...body.querySelectorAll("[id^='rc_log_']")].map((el) => [`#${el.id}`, "value", el.value]),
+        ...[...body.querySelectorAll("[data-rc-field]")].map((el) => [`[data-rc-field="${el.dataset.rcField}"]`, "value", el.value]),
+        ...[...body.querySelectorAll("[data-rc-item]")].map((el) => [`[data-rc-item="${el.dataset.rcItem}"]`, "checked", el.checked]),
+      ];
     }
 
     stageHtml() {
@@ -153,9 +194,8 @@ customElements.define(
       if (this.stage === "done") return this.doneHtml();
       const info = reconcileStage(this.stage);
       const r = this.result;
-      const busy = this.busy
-        ? `<p class="rc-busy">${escapeHtml(this.busy)}${this.looping ? ` <button type="button" class="btn" data-rc-halt>${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>` : ""}</p>`
-        : "";
+      // 生成AIの処理の進み具合は、上の帯(ai_job.js)に出る
+      const busy = this.busy && !AiJob.current ? `<p class="rc-busy">${escapeHtml(this.busy)}</p>` : "";
       const failures = this.stage === "scenes" && this.sceneFailures.length
         ? `<div class="rc-note field-warning"><b>${escapeHtml(t("reconcile.failedScenes"))}</b><ul>${this.sceneFailures
             .map((f) => `<li>${escapeHtml(f.label)}: ${escapeHtml(f.detail)}</li>`)
@@ -186,7 +226,7 @@ customElements.define(
               escapeHtml(this.stage === "check" ? t("reconcile.check") : this.stage === "scenes" ? t("reconcile.proposeScenes", { count: this.sceneIds.size }) : t("reconcile.propose"))
             )}</button>
             <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", escapeHtml(t("common.button.skip")))}</button>
-            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>
+            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("check", escapeHtml(t("reconcile.finishHere")))}</button>
           </div>`;
       }
       const list = (title, items) => (items && items.length ? `<div class="rc-note"><b>${escapeHtml(title)}</b><ul>${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul></div>` : "");
@@ -203,7 +243,7 @@ customElements.define(
           <div class="panel-actions rc-actions">
             <button type="button" class="btn btn-primary" data-rc="next" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", escapeHtml(t("common.button.next")))}</button>
             <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", escapeHtml(t("reconcile.checkAgain")))}</button>
-            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>
+            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("check", escapeHtml(t("reconcile.finishHere")))}</button>
           </div>`;
       }
       if (!r.proposal) {
@@ -211,7 +251,7 @@ customElements.define(
           <div class="panel-actions rc-actions">
             <button type="button" class="btn btn-primary" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", escapeHtml(t("common.button.next")))}</button>
             <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", escapeHtml(t("reconcile.proposeAgain")))}</button>
-            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>
+            <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("check", escapeHtml(t("reconcile.finishHere")))}</button>
           </div>`;
       }
       return `${head}${message}${failures}
@@ -221,7 +261,7 @@ customElements.define(
           <button type="button" class="btn btn-primary" data-rc="apply" ${this.busy ? "disabled" : ""}>${iconLabel("check", escapeHtml(info.world ? t("reconcile.applyToProject") : t("common.button.apply")))}</button>
           <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", escapeHtml(t("reconcile.proposeAgain")))}</button>
           <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", escapeHtml(t("common.button.skip")))}</button>
-          <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>
+          <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("check", escapeHtml(t("reconcile.finishHere")))}</button>
         </div>
         <p class="field-hint">${escapeHtml(t("reconcile.applyHint"))}</p>`;
     }
@@ -348,13 +388,6 @@ customElements.define(
 
     wire(body) {
       body.querySelectorAll("[data-rc]").forEach((b) => b.addEventListener("click", () => this.action(b.dataset.rc)));
-      const halt = body.querySelector("[data-rc-halt]");
-      if (halt) {
-        halt.addEventListener("click", () => {
-          this.halt = true;
-          halt.disabled = true;
-        });
-      }
       body.querySelectorAll("[data-rc-scene]").forEach((c) =>
         c.addEventListener("change", () => (c.checked ? this.sceneIds.add(c.dataset.rcScene) : this.sceneIds.delete(c.dataset.rcScene)))
       );
@@ -409,19 +442,36 @@ customElements.define(
       this.render();
     }
 
+    // 生成AIの処理を始める。Saveしていない入力があれば先に保存を求める(下書きの台本を使うため)。始められなければnull
+    beginJob(label, total = 1) {
+      const unsaved = SceneEdits.count(this.dramaturgyId);
+      if (unsaved) {
+        showToast(t("reconcile.unsaved", { count: unsaved }), "error");
+        return null;
+      }
+      const job = AiJob.begin({
+        projectId: this.projectId, dramaturgyId: this.dramaturgyId, title: this.dramaturgy.title || "", icon: "ai_single", label, total,
+      });
+      if (!job) return null;
+      this.busy = AiJob.status();
+      this.render();
+      return job;
+    }
+
+    // 終わった: 別の画面に移っていれば、戻れば続けられることを知らせる
+    endJob(job) {
+      this.busy = null;
+      AiJob.end(job, { owner: this });
+      if (!this.isConnected) showToast(t("reconcile.finishedElsewhere"), "ok");
+      this.render();
+    }
+
     async propose() {
       const info = reconcileStage(this.stage);
-      this.busy = t("reconcile.thinking", { agent: info.agent });
-      this.render();
+      const job = this.beginJob(() => t("reconcile.thinking", { agent: info.agent }));
+      if (!job) return;
       try {
-        const working = this.busy;
-        this.result = await withRateLimitRetry(
-          () => this.requestProposal([...this.sceneIds]),
-          (left) => {
-            this.busy = `${working} ${t("common.waitingRateLimit", { seconds: left })}`;
-            this.render();
-          }
-        );
+        this.result = await AiJob.call(job, () => this.requestProposal([...this.sceneIds], job));
         if (this.stage === "check") {
           this.findings = {};
           for (const f of this.result.findings || []) this.findings[f.area] = f;
@@ -430,14 +480,14 @@ customElements.define(
       } catch (e) {
         showApiError(e);
       } finally {
-        this.busy = null;
-        this.render();
+        this.endJob(job);
       }
     }
 
-    requestProposal(sceneIds) {
+    requestProposal(sceneIds, job) {
       return apiFetch(`${this.draft.base()}/reconcile`, {
         method: "POST",
+        job,
         bodyObj: {
           dramaturgy_id: this.dramaturgyId,
           stage: this.stage,
@@ -454,6 +504,8 @@ customElements.define(
     async proposeScenes(onlyIds = null) {
       const entries = this.sceneEntries().filter((e) => this.sceneIds.has(e.value.id) && (!onlyIds || onlyIds.includes(e.value.id)));
       if (!entries.length) return;
+      const job = this.beginJob((j) => t("reconcile.thinkingScene", { index: j.index + 1, total: j.total, scene: j.scene }), entries.length);
+      if (!job) return;
       const keep = onlyIds && this.result ? this.result : null;
       const merged = keep
         ? {
@@ -468,25 +520,14 @@ customElements.define(
       const messages = keep && keep.message ? [keep.message] : [];
       const notes = keep && keep.upstream_note ? [keep.upstream_note] : [];
       const failures = [];
-      this.halt = false;
-      this.looping = true;
       for (const [i, entry] of entries.entries()) {
-        if (this.halt || !this.isConnected) {
+        if (job.stop) {
           failures.push(...entries.slice(i).map((e) => ({ id: e.value.id, label: e.label, detail: t("reconcile.stopped") })));
           break;
         }
-        const working = t("reconcile.thinkingScene", { index: i + 1, total: entries.length, scene: entry.label });
-        this.busy = working;
-        this.render();
+        AiJob.step(job, i, entry.label);
         try {
-          const r = await withRateLimitRetry(
-            () => this.requestProposal([entry.value.id]),
-            (left) => {
-              this.busy = `${working} ${t("common.waitingRateLimit", { seconds: left })}`;
-              this.render();
-            },
-            () => this.halt || !this.isConnected
-          );
+          const r = await AiJob.call(job, () => this.requestProposal([entry.value.id], job));
           if (merged.base_revision === null || merged.base_revision === undefined) merged.base_revision = r.base_revision;
           if (r.message) messages.push(`${entry.label}: ${r.message}`);
           if (r.upstream_note) notes.push(`${entry.label}: ${r.upstream_note}`);
@@ -507,15 +548,14 @@ customElements.define(
       }
       merged.message = messages.join("\n");
       merged.upstream_note = notes.join(" / ");
-      this.looping = false;
-      this.busy = null;
       this.sceneFailures = failures;
       this.result = merged.base_revision === null || merged.base_revision === undefined ? null : merged;
       if (!this.result && failures.length) {
         showToast(t("reconcile.proposalFailed", { count: failures.length }), "error");
         this.result = { ...merged, proposal: null }; // 失敗の一覧とRetry Failedを出すため(提案が無いのでApplyは出ない)
       }
-      this.render();
+      if (keep) this.drawnResult = this.result; // 今の一覧の後ろに足しただけなので、手で直した内容を引き継ぐ
+      this.endJob(job);
     }
 
     async apply() {
@@ -576,6 +616,7 @@ customElements.define(
       } catch (e) {
         this.busy = null;
         showApiError(e);
+        return; // 描き直すと、記録する内容の入力が消える
       }
       this.render();
     }

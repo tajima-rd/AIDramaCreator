@@ -673,13 +673,21 @@ dramaturgy:
         page.locator("#ab_scene").select_option(index=1)
         ui.settle()
         assert synopses()[0] == "手で直した"
+        # 生成AIは下書きの内容を読むので、未保存の入力があれば、送る前に保存を求める
         page.locator("input[name='ab_mode'][value='one_shot']").check()
+        page.locator("#ab_send").click()
+        ui.settle()
+        assert "保存していない" in page.evaluate("() => window.__aidcErrors.splice(0)")[0] and len(generator.targets) == 2
+        page.locator("#dz_save").click()
+        ui.settle()
         page.locator("#ab_send").click()
         page.wait_for_selector("#ab-messages [data-apply]")
         assert generator.targets[-1] == (1, 2)
         assert synopses()[0] == "手で直した"
+        page.wait_for_selector("#ai-job-bar", state="hidden")
 
         # 未保存の入力があれば、全シーンへの送信は先に保存を求める
+        page.locator("#dz_synopsis_0_0").fill("もう一度直した")
         page.locator("#ab_send_all").click()
         ui.settle()
         assert len(generator.targets) == 3
@@ -691,7 +699,7 @@ dramaturgy:
         page.wait_for_selector("#ab_send_all_apply")
         ui.settle()
         assert generator.targets[3:] == [(1, 1), (1, 2), (2, 1)]
-        assert synopses() == ["手で直した", "書いてある", "AI2回目"]  # 集めるだけで反映しない
+        assert synopses() == ["もう一度直した", "書いてある", "AI2回目"]  # 集めるだけで反映しない
         # 選んでいるシーンの提案をチャットの側で反映しても、残りを「すべて反映」で反映できる
         page.locator("#ab-messages [data-apply]").last.click()
         ui.settle()
@@ -707,33 +715,30 @@ dramaturgy:
         assert page.locator("#ab_scene option").count() == 4
         assert page.locator("#ab_batch").is_enabled()
 
-        # 全シーンへの送信は、別の画面に移っても続く。バッジで進み具合が見え、その間は版を確定できない
+        # 全シーンへの送信は、別の画面に移っても続く。上の帯で進み具合が見え、その間は編集・版の確定ができない
         page.locator("#ab_send_all_close").click()
         generator.gate.clear()
         before = len(generator.targets)
         page.locator("#ab_send_all").click()
-        page.wait_for_selector("#ai-build-badge:not([hidden])")
+        page.wait_for_selector("#ai-job-bar:not([hidden])")
         page.locator("#menubar-left .menu-top-btn", has_text=_message("ja", "menu.edit.title")).click()
         page.get_by_text(_message("ja", "menu.edit.dramaturgyEditor"), exact=True).click()
         page.wait_for_selector("#de-tabs .panel-tab")
-        assert "1/3" in page.locator("#ai-build-badge").inner_text()
+        assert "1/3" in page.locator("#ai-job-bar").inner_text()
         ui.shot("ai_editor_send_all_badge")
-        page.locator("#de_save_version").click()
-        page.wait_for_function("() => window.__aidcErrors.length > 0")
-        assert "版を確定してください" in page.evaluate("() => window.__aidcErrors.splice(0)")[0]
-        # AI Editorに戻ると、送った工程が開いて進み具合とStopが出る
+        assert page.locator("#de_save_version").is_disabled()
+        # AI Editorに戻ると、送った工程が開いて帯は同じ所に出ている
         page.locator("#menubar-left .menu-top-btn", has_text=_message("ja", "menu.edit.title")).click()
         page.get_by_text(_message("ja", "menu.edit.aiEditor"), exact=True).click()
-        page.wait_for_selector(".ab-busy")
-        assert "1/3" in page.locator(".ab-busy").inner_text()
+        page.wait_for_selector("#ab-tabs .panel-tab.active")
         assert page.locator("#ab-tabs .panel-tab.active").get_attribute("data-step") == "scenes"
-        assert page.locator("#ab_batch_stop").is_enabled()
+        assert page.locator("#ai-job-stop").is_enabled()
         # 離れたまま終わっても、開き直すと結果が出て、まとめて反映できる
         page.locator("#menubar-left .menu-top-btn", has_text=_message("ja", "menu.edit.title")).click()
         page.get_by_text(_message("ja", "menu.edit.dramaturgyEditor"), exact=True).click()
         page.wait_for_selector("#de-tabs .panel-tab")
         generator.gate.set()
-        page.wait_for_selector("#ai-build-badge", state="hidden")
+        page.wait_for_selector("#ai-job-bar", state="hidden")
         assert len(generator.targets) == before + 3
         ui.settle()
         ui.menu("menu.edit.title", "menu.edit.aiEditor")

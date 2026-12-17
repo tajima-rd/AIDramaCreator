@@ -50,6 +50,9 @@ function ceCompact(obj) {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== null && v !== undefined));
 }
 
+// 矛盾の確認の結果のうち、画面を離れている間に届いたもの(projectId → {dramaturgyId, results})。次に開いたときに出す
+const characterImportChecks = new Map();
+
 customElements.define(
   "character-editor-panel",
   class extends HTMLElement {
@@ -68,9 +71,24 @@ customElements.define(
       this.selectedRelationshipId = null;
       this.relationshipFilter = ""; // 人物のkey(空ならすべて)
       this.embedded = false; // 他のパネルに埋め込んで、決まったタブだけを出す
+      // 別の所の生成AIの処理が下書きを変えたら読み直す(処理の間は編集できないので、失う入力は無い)
+      this.onJobFinished = async ({ detail }) => {
+        if (this.embedded || !this.content || !detail.changed || detail.owner === this || detail.job.projectId !== this.projectId) return;
+        try {
+          await this.draft.refresh();
+          await this.reloadContent();
+        } catch (e) {
+          showApiError(e);
+        }
+      };
+    }
+
+    disconnectedCallback() {
+      document.removeEventListener("ai-job-finished", this.onJobFinished);
     }
 
     connectedCallback() {
+      document.addEventListener("ai-job-finished", this.onJobFinished);
       this.innerHTML = `
         <div class="panel-header" id="ce-header"></div>
         <div class="panel-tabs" id="ce-tabs"></div>
@@ -88,6 +106,7 @@ customElements.define(
           this.dispatchEvent(new CustomEvent("character-editor-closed", { bubbles: true }));
           return;
         }
+        this.takeImportCheck();
         await this.reloadContent();
         const character = characterKey ? this.characterByKey(characterKey) : null;
         if (character) {
@@ -107,11 +126,22 @@ customElements.define(
       this.draft = draft;
       this.activeTab = tab;
       this.importResults = {};
+      this.takeImportCheck();
       try {
         await this.reloadContent();
       } catch (e) {
         showApiError(e);
       }
+    }
+
+    // 離れている間に届いた矛盾の確認の結果があれば、取り込みの画面で出す
+    takeImportCheck() {
+      const check = characterImportChecks.get(this.projectId);
+      if (!check || this.activeTab !== "characters") return;
+      characterImportChecks.delete(this.projectId);
+      this.characterView = "import";
+      this.importDramaturgyId = check.dramaturgyId;
+      this.importResults = check.results;
     }
 
     async reloadContent() {
@@ -130,6 +160,7 @@ customElements.define(
         this.selectedRelationshipId = null;
       }
       this.render();
+      UnsavedInput.clear(); // 下書きの内容で描き直した
     }
 
     // 部分YAMLを下書きに重ねて、読み直す
@@ -303,6 +334,14 @@ customElements.define(
           <div class="panel-detail" id="ce-character-detail"></div>
         </div>
       `;
+      this.renderCharacterMaster(body);
+      const detail = body.querySelector("#ce-character-detail");
+      if (this.characterView === "import") this.renderImport(detail);
+      else this.renderCharacterDetail(detail);
+    }
+
+    // 左の人物の一覧と、その下のボタン
+    renderCharacterMaster(body) {
       const items = [...this.characters()]
         .sort((a, b) => (a.reading || a.name).localeCompare(b.reading || b.name, "ja"))
         .map((c) => ({ id: c.id, alias: c.name, name: [c.reading, c.gender, c.age].filter(Boolean).join(" · ") || " " }));
@@ -322,9 +361,6 @@ customElements.define(
           this.renderBody();
         }, "import"],
       ]);
-      const detail = body.querySelector("#ce-character-detail");
-      if (this.characterView === "import") this.renderImport(detail);
-      else this.renderCharacterDetail(detail);
     }
 
     renderCharacterDetail(detail) {
@@ -519,12 +555,14 @@ customElements.define(
       if (action === "save") return this.withButtonBusy(button, t("common.saving"), () => this.saveCharacter(detail, character));
       if (action === "delete") return this.deleteCharacter(character);
       if (action === "cancel-new") {
+        UnsavedInput.clear();
         this.selectedCharacterId = null;
         this.renderBody();
         return;
       }
       // 行の追加・削除: 入力中の値を読み直してから組み立て直す
       const form = this.readCharacterForm(detail);
+      UnsavedInput.mark();
       if (action === "add-ending") form.endings.push({ kind: "normal", examples: "", description: "" });
       else if (action === "remove-ending") form.endings.splice(index, 1);
       else if (action === "add-characteristic") form.characteristics.push({ item: "", definition: "", description: "", features: [] });
@@ -777,33 +815,58 @@ customElements.define(
       if (action === "replace" && !confirm(t("character.import.confirmReplace", { name }))) {
         return;
       }
+      // 取り込みの画面を出しているか(待つ間に、人物の編集・ほかのタブへ移れる)
+      const shown = () => this.activeTab === "characters" && this.characterView === "import";
       const base = this.draft.base();
+      const job = AiJob.begin({
+        projectId: this.projectId, dramaturgyId: dramaturgy.id, title: dramaturgy.title || "", icon: "ai_single",
+        label: () => (action === "check" ? t("character.import.workingCheck", { name }) : t("character.import.working", { name })),
+      });
+      if (!job) return;
+      let changed = false;
       this.importBusy = name;
       this.renderBody();
       try {
         if (action === "check") {
-          this.importResults[name] = await apiFetch(`${base}/character-import/check`, {
-            method: "POST",
-            bodyObj: { dramaturgy_id: dramaturgy.id, name },
-          });
+          const result = await AiJob.call(job, () =>
+            apiFetch(`${base}/character-import/check`, { method: "POST", bodyObj: { dramaturgy_id: dramaturgy.id, name }, job })
+          );
+          this.importResults[name] = result;
+          if (!this.isConnected) {
+            characterImportChecks.set(job.projectId, { dramaturgyId: dramaturgy.id, results: this.importResults });
+            showToast(t("character.import.checked", { name }), "ok");
+          }
         } else {
-          const result = await apiFetch(`${base}/character-import`, {
-            method: "POST",
-            bodyObj: { dramaturgy_id: dramaturgy.id, name, mode: action },
-          });
+          const result = await AiJob.call(job, () =>
+            apiFetch(`${base}/character-import`, { method: "POST", bodyObj: { dramaturgy_id: dramaturgy.id, name, mode: action }, job })
+          );
+          changed = true;
           this.draft.noteChange();
           if (this.embedded) this.dispatchEvent(new CustomEvent("character-editor-edited", { bubbles: true }));
           delete this.importResults[name];
           const done = { create: t("character.import.created", { name }), merge: t("character.import.merged", { name }), replace: t("character.import.replaced", { name }) }[action];
           showToast(done + t("common.sentenceSeparator") + t("character.import.checkHint"), "warn");
-          this.selectedCharacterId = result.character_id;
+          if (shown()) this.selectedCharacterId = result.character_id;
         }
       } catch (e) {
         showApiError(e);
       } finally {
         this.importBusy = null;
+        AiJob.end(job, { changed, owner: this.isConnected ? this : null });
       }
-      await this.reloadContent();
+      if (!this.isConnected) return;
+      try {
+        if (shown()) {
+          await this.reloadContent();
+          return;
+        }
+        // 別の画面を編集中: 入力を消さないように、右側は描き直さず、ヘッダーと人物の一覧だけを新しくする
+        this.content = await this.draft.content();
+        if (!this.embedded) this.renderHeader();
+        if (this.activeTab === "characters") this.renderCharacterMaster(this.querySelector("#ce-body"));
+      } catch (e) {
+        showApiError(e);
+      }
     }
 
     // 矛盾の無い登録済みの人物を、同じ人物としてこの作品の登場人物に加える(生成AIは使わない)

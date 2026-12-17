@@ -153,6 +153,13 @@ customElements.define(
       await this.reloadAll();
     }
 
+    // 新しいDatasetの入力は一覧で別の項目を選ぶと、生成AIの設定の入力はパネルを離れると消える(タブの切り替えでは残る)
+    losesInput(how) {
+      const form = this.creatingDataset ? this.newDatasetForm : null;
+      const creating = !!form && ["filename", "fileBase64", "description", "source", "collectedAt", "tags", "notes"].some((key) => form[key]);
+      return (how !== "tab" && creating) || (how === "leave" && !!this.genaiTab && this.genaiTab.hasUnsaved());
+    }
+
     selectTab(tab) {
       this.activeTab = tab;
       this.render();

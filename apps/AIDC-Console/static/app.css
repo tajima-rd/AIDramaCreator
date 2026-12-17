@@ -199,7 +199,15 @@ body {
 
 .placeholder { color: var(--text-muted); padding: 6px; }
 
+.main-column { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* 生成AIの処理中の帯(ai_job.js)。どの画面でも同じ所に、進み具合と停止を出す */
+.ai-job-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 14px; color: var(--accent);
+  background: var(--surface); border-bottom: 2px solid var(--accent); }
+/* ロックの間の入力(ai_job.js)。文字は読めて写せる */
+[data-ai-lock="readOnly"] { background: var(--bg); color: var(--text-muted); cursor: default; }
+.ai-locked .leaflet-pm-toolbar { pointer-events: none; opacity: 0.4; }
 .main-area {
+  min-height: 0;
   flex: 1 1 auto;
   display: flex;
   min-width: 0;
@@ -430,11 +438,6 @@ input[type=file]:disabled::file-selector-button { opacity: 0.5; cursor: default;
   padding: 3px 10px;
 }
 .status-badge.set { color: var(--accent); border-color: var(--accent); }
-/* 音声の生成中のバッジ(dramaturgy_editor_panel.jsのRecordingJob)。どの画面からでも進み具合が見え、止められる */
-.status-badge.recording-badge { display: inline-flex; align-items: center; gap: 0.5em; color: var(--accent); border-color: var(--accent); }
-.status-badge.recording-badge[hidden] { display: none; }
-.recording-badge .btn { padding: 1px 8px; font-size: var(--fs-2xs); background: var(--danger); color: var(--surface); border-color: var(--danger); }
-
 .dataset-badge {
   font-size: var(--fs-2xs);
   padding: 1px 6px;

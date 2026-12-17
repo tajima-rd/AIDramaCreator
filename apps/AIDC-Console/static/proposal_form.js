@@ -103,6 +103,7 @@ class ProposalForm {
       });
     }
     this.container.querySelector("#pp_add_character").addEventListener("click", () => {
+      UnsavedInput.mark();
       this.renderCharacters([...this.readCharacters(), { name: "", description: "" }]);
     });
     this.container.querySelector("#pp_save").addEventListener("click", async (ev) => {
@@ -133,6 +134,7 @@ class ProposalForm {
       this.container.querySelector(`#pp_${key}`).value = proposal[key];
     }
     this.renderCharacters(proposal.characters);
+    UnsavedInput.mark();
     showToast(t("proposal.loaded", { file: file.name }), "warn");
   }
 
@@ -162,6 +164,7 @@ class ProposalForm {
         const index = Number(btn.closest(".proposal-character-row").dataset.index);
         const current = this.readCharacters();
         current.splice(index, 1);
+        UnsavedInput.mark();
         this.renderCharacters(current);
       });
     });

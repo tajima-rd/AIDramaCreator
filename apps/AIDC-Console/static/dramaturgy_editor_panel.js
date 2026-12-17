@@ -20,7 +20,7 @@
  * 挿入(Add Sceneで幕と位置を選ぶ。後ろのシーンのorderをずらす)・削除・Move To(詳細のPlotのOrder。幕をまたげる)。詳細はPlot(題・あらすじ・場所)・Script(台詞の行の編集。+で上に行を挿入。台詞を消すと
  * その行の原稿も消す)・Direction(演出付きの原稿。AI EditorのDirectionと同じ)・Translation(言語を選び、原稿のその言語の訳文を編集。訳文は言語ごとにいくつでも持てる。Translateで生成AIが訳した文を欄に入れ、
  * 確かめて直してからSave))・Recording(言語を選び、演出付きの原稿からシーンごとの音声を作る。
- * Record Allは作れるシーンを順に作る(RecordingJob: 別のタブ・画面に移っても続き、メニューバーのバッジで進み具合を見て止められる)。音声はプロジェクトのrecordings/に置き、生成し直すと上書き)。幕・シーンのorderは0から連番で、削除したら残りを詰める。
+ * Record Allは作れるシーンを順に作る(RecordingJob: 別のタブ・画面に移っても続き、上の帯(ai_job.js)で進み具合を見て止められる)。音声はプロジェクトのrecordings/に置き、生成し直すと上書き)。幕・シーンのorderは0から連番で、削除したら残りを詰める。
  *
  * 埋め込み(loadEmbedded): AI Editorの右側で、決まったタブだけを出す(ヘッダー・タブは隠し、編集用の下書きは埋め込む側の
  * EditorDraftを共有する)。下書きを読み直したら"dramaturgy-editor-edited"を出す(埋め込む側がSave Versionの表示を直すため)。
@@ -308,86 +308,46 @@ function linesToList(text) {
 }
 
 // ---------------------------------------------------------------------------
-// 音声の生成(RecordingタブのRecord・Record All)の実行中の処理。パネルから切り離して持つ(別のタブ・画面に移っても、
-// 生成は続け、メニューバーのバッジで進み具合を見せ、Stopで止められるようにする)。同時に走らせるのは1つだけ
-// (同じシーンを2つの処理で作ると、音声合成の課金が重なるため)。変わるたびにdocumentへrecording-job-changedを送る
+// 音声の生成(RecordingタブのRecord・Record All)。パネルから切り離して走らせる(ai_job.jsのAiJob。別のタブ・画面に移っても続く)
 // ---------------------------------------------------------------------------
 const RecordingJob = {
-  current: null, // {projectId, dramaturgyId, title, language, total, index, scene, waitSeconds, stop}
-
-  changed() {
-    renderRecordingJobBadge();
-    document.dispatchEvent(new CustomEvent("recording-job-changed"));
-  },
-
-  requestStop() {
-    if (!this.current || this.current.stop) return;
-    this.current.stop = true;
-    this.changed();
-  },
-
-  // 進み具合の文(実行中でなければ空文字)
-  status() {
-    const j = this.current;
-    if (!j) return "";
-    if (j.stop) return t("aiBuild.batch.stopping");
-    const working = t("recording.working", { index: j.index + 1, total: j.total, scene: j.scene });
-    return j.waitSeconds ? `${working} ${t("recording.waitingRateLimit", { seconds: j.waitSeconds })}` : working;
-  },
-
-  // シーンを順に音声にする(1シーンずつ要求する。失敗したら止める)。作品・言語・下書きは始めたときのものを使う
-  // (パネルが別の作品に切り替わっても混ざらない)。作れたシーンの数を返す
+  // シーンを順に音声にする(1シーンずつ要求する。失敗したら止める)。作品・言語・下書きは始めたときのものを使う。作れたシーンの数を返す
   async run({ projectId, dramaturgyId, title, language, draft, scenes }) {
-    if (this.current) return 0;
-    const job = (this.current = { projectId, dramaturgyId, title, language, total: scenes.length, index: 0, scene: "", waitSeconds: 0, stop: false });
+    const job = AiJob.begin({
+      projectId, dramaturgyId, title, icon: "mic", total: scenes.length,
+      label: (j) => t("recording.working", { index: j.index + 1, total: j.total, scene: j.scene, language }),
+    });
+    if (!job) return 0;
+    const head = title ? `${title}: ` : "";
     let done = 0;
     try {
       for (const [i, scene] of scenes.entries()) {
         if (job.stop) break;
-        Object.assign(job, { index: i, scene: t("common.actScene", { act: scene.act_number, scene: scene.scene_number }), waitSeconds: 0 });
-        this.changed();
-        // 音声合成の上限(429)なら待って同じシーンを作り直す
-        await withRateLimitRetry(
-          () =>
-            apiFetch(`/projects/${projectId}/recordings`, {
-              method: "POST",
-              bodyObj: { draft_id: draft.draftId, dramaturgy_id: dramaturgyId, scene_id: scene.scene_id, language },
-            }),
-          (left) => {
-            job.waitSeconds = left;
-            this.changed();
-          },
-          () => job.stop
+        AiJob.step(job, i, t("common.actScene", { act: scene.act_number, scene: scene.scene_number }));
+        await AiJob.call(job, () =>
+          apiFetch(`/projects/${projectId}/recordings`, {
+            method: "POST",
+            bodyObj: { draft_id: draft.draftId, dramaturgy_id: dramaturgyId, scene_id: scene.scene_id, language },
+            job,
+          })
         );
         done += 1;
       }
-      showToast(`${title ? `${title}: ` : ""}${t("recording.done", { count: done })}`, "ok");
+      const stopped = done < scenes.length;
+      showToast(`${head}${stopped ? t("recording.stoppedAfter", { count: done }) : t("recording.done", { count: done })}`, stopped ? "warn" : "ok");
     } catch (e) {
-      showApiError(e);
-      if (done) showToast(`${title ? `${title}: ` : ""}${t("recording.stoppedAfter", { count: done })}`, "error");
+      // 通知は1つしか出ないので、止まった所と原因を1つにまとめる
+      showToast(`${head}${t("recording.stoppedAfter", { count: done })}\n${e.detail || e.message || e}`, "error");
     } finally {
-      this.current = null;
-      this.changed();
+      AiJob.end(job);
     }
     return done;
   },
 };
 
-// メニューバーのバッジ(音声の生成中だけ出す。どの画面からでも進み具合が見え、止められる)
-function renderRecordingJobBadge() {
-  const badge = document.getElementById("recording-badge");
-  if (!badge) return;
-  const j = RecordingJob.current;
-  badge.hidden = !j;
-  if (!j) {
-    badge.innerHTML = "";
-    return;
-  }
-  badge.innerHTML = `${iconLabel("mic", escapeHtml(`${j.title ? `${j.title} · ` : ""}${j.language} · ${Math.min(j.index + 1, j.total)}/${j.total}`))}
-    <button type="button" class="btn" id="recording-badge-stop" ${j.stop ? "disabled" : ""}>${escapeHtml(t("common.button.stop"))}</button>`;
-  badge.title = RecordingJob.status();
-  badge.querySelector("#recording-badge-stop").addEventListener("click", () => RecordingJob.requestStop());
-}
+// 音声の共通設定の、保存していない入力と、画面を離れている間に届いた提案(`${projectId}/${dramaturgyId}` → RecordingSettingSuggestResult)。
+// Recordingタブを開くと、保存していない入力として欄に入れる
+const voiceSettingSuggestions = new Map();
 
 customElements.define(
   "dramaturgy-editor-panel",
@@ -413,20 +373,24 @@ customElements.define(
       this.castVoiceForm = null; // 開いている配役の声の欄の状態({castId, voice: {result}, languages: {languages, lists}})
       this.sceneDetailTab = "plot"; // Scenesタブの詳細のタブ(plot・script・direction・translation)
       this.translationLanguage = ""; // ScenesタブのTranslationで選んだ言語
+      this.translationView = null; // 最後に描いた訳文の欄({body, sceneId, language})
+      this.translating = new Set(); // 生成AIの訳を待っている`${工程}:${シーンのid}`
+      this.translationWarnings = new Map(); // 同じkey → 生成AIの訳の注意(Saveするまで出す)
+      this.updateSaveAll = () => {}; // ScenesタブのSave Allの数を直す
       this.languages = []; // 作品の言語の一覧(LanguageInfo[])
       this.recordingLanguage = ""; // Recordingタブで選んだ言語(空なら最初の言語)
       this.recordingList = null; // RecordingListResult(読み込み中・失敗ならnull)
       this.resetVoiceSetting();
-      // 音声の生成の進み具合・止め方はRecordingJob(パネルの外)が持つ。表示中なら、変わるたびに描き直す
-      this.onRecordingJobChanged = () => this.recordingJobChanged();
+      this.onJobFinished = (ev) => this.jobFinished(ev.detail);
     }
 
     disconnectedCallback() {
-      document.removeEventListener("recording-job-changed", this.onRecordingJobChanged);
+      document.removeEventListener("ai-job-finished", this.onJobFinished);
+      this.keepVoiceSetting();
     }
 
     connectedCallback() {
-      document.addEventListener("recording-job-changed", this.onRecordingJobChanged);
+      document.addEventListener("ai-job-finished", this.onJobFinished);
       this.innerHTML = `
         <div class="panel-header" id="de-header"></div>
         <div class="panel-tabs" id="de-tabs"></div>
@@ -435,6 +399,7 @@ customElements.define(
     }
 
     async load(projectId, dramaturgyId) {
+      this.keepVoiceSetting();
       this.resetVoiceSetting();
       this.projectId = projectId;
       this.dramaturgyId = dramaturgyId;
@@ -483,6 +448,7 @@ customElements.define(
         this.selectedActId = null;
       }
       this.render();
+      UnsavedInput.clear(); // 下書きの内容で描き直した
       if (this.embedded) this.dispatchEvent(new CustomEvent("dramaturgy-editor-edited", { bubbles: true }));
     }
 
@@ -655,9 +621,20 @@ customElements.define(
       this.voiceSettingOpen = true;
     }
 
-    // 共通設定を読む。保存していない入力があれば、今の配役に重ねて残す
+    // 保存していない共通設定の入力を、次に開いたときのために取っておく
+    keepVoiceSetting() {
+      if (!this.voiceSetting || !this.voiceSettingDirty) return;
+      voiceSettingSuggestions.set(`${this.projectId}/${this.dramaturgyId}`, { setting: this.voiceSetting, warnings: this.voiceSettingWarnings });
+    }
+
+    // 共通設定を読む。保存していない入力(離れている間に取っておいたもの・届いた提案を含む)があれば、今の配役に重ねて残す
     async loadVoiceSetting() {
       const dramaturgyId = this.dramaturgyId;
+      const key = `${this.projectId}/${dramaturgyId}`;
+      if (voiceSettingSuggestions.has(key)) {
+        this.applyVoiceSuggestion(voiceSettingSuggestions.get(key));
+        voiceSettingSuggestions.delete(key);
+      }
       const params = new URLSearchParams({ draft_id: this.draft.draftId });
       const saved = await apiFetch(`/projects/${this.projectId}/recordings/${dramaturgyId}/setting?${params}`);
       if (dramaturgyId !== this.dramaturgyId) return;
@@ -669,6 +646,12 @@ customElements.define(
         saved.casts.forEach((c) => (c.profile = profiles.has(c.cast_id) ? profiles.get(c.cast_id) : c.profile));
       }
       this.voiceSetting = saved;
+    }
+
+    applyVoiceSuggestion(result) {
+      this.voiceSetting = result.setting;
+      this.voiceSettingDirty = true;
+      this.voiceSettingWarnings = result.warnings || [];
     }
 
     voiceSettingBody() {
@@ -694,22 +677,26 @@ customElements.define(
 
     // 配役・人物の設定から生成AIに提案させて、欄に入れる(保存はしない)
     async suggestVoiceSetting() {
+      if (this.blockedByUnsaved()) return;
       const dramaturgyId = this.dramaturgyId;
+      const job = AiJob.begin({
+        projectId: this.projectId, dramaturgyId, title: this.dramaturgy.title || "", label: () => t("recording.setting.suggesting"),
+      });
+      if (!job) return;
       this.voiceSettingBusy = true;
       this.drawRecordings();
       try {
-        const result = await apiFetch(`/projects/${this.projectId}/recordings/${dramaturgyId}/setting/suggest`, {
-          method: "POST",
-          bodyObj: { draft_id: this.draft.draftId, current: this.voiceSettingBody() },
-        });
-        if (dramaturgyId !== this.dramaturgyId) return;
-        this.voiceSetting = result.setting;
-        this.voiceSettingDirty = true;
-        this.voiceSettingWarnings = result.warnings || [];
+        const body = { draft_id: this.draft.draftId, current: this.voiceSettingBody() };
+        const result = await AiJob.call(job, () =>
+          apiFetch(`/projects/${job.projectId}/recordings/${dramaturgyId}/setting/suggest`, { method: "POST", bodyObj: body, job })
+        );
+        if (this.isConnected && dramaturgyId === this.dramaturgyId) this.applyVoiceSuggestion(result);
+        else voiceSettingSuggestions.set(`${job.projectId}/${dramaturgyId}`, result); // 離れていたら、開いたときに入れる
         showToast(t("recording.setting.suggested"), "ok");
       } catch (e) {
         showApiError(e);
       } finally {
+        AiJob.end(job, { owner: this });
         if (dramaturgyId === this.dramaturgyId) {
           this.voiceSettingBusy = false;
           this.drawRecordings();
@@ -823,18 +810,25 @@ customElements.define(
       this.drawRecordings();
     }
 
-    // 音声の生成の進み具合が変わった(この作品の生成が終わったら、一覧を読み直して作った音声を出す)
-    recordingJobChanged() {
-      const job = RecordingJob.current;
-      if (job && job.projectId === this.projectId && job.dramaturgyId === this.dramaturgyId) this.lastRecordingJob = job;
-      else if (!job && this.lastRecordingJob) {
-        this.lastRecordingJob = null;
-        if (this.activeTab === "recording" && this.querySelector("#dr-root")) {
-          this.reloadRecordings();
-          return;
-        }
+    // 生成AIの処理が終わった: 別の所で下書きが変わっていれば読み直す。音声を作った後は、一覧を読み直す
+    async jobFinished({ job, changed, owner }) {
+      if (this.embedded || !this.dramaturgy || job.projectId !== this.projectId || owner === this) return;
+      try {
+        if (changed) {
+          await this.draft.refresh();
+          await this.reloadContent();
+        } else if (this.activeTab === "recording") await this.reloadRecordings();
+      } catch (e) {
+        showApiError(e);
       }
-      this.drawRecordings();
+    }
+
+    // 生成AIは下書きの内容を読むので、Saveしていない入力があれば先に保存してもらう(あれば知らせてtrue)。
+    // 訳文の入力だけなら構わないときは、translationsをfalseにする
+    blockedByUnsaved({ translations = true } = {}) {
+      const count = SceneEdits.count(this.dramaturgyId, { translations });
+      if (count) showToast(t("scriptCsv.unsavedFirst", { count }), "error");
+      return count > 0;
     }
 
     recordingUrl(scene) {
@@ -854,10 +848,7 @@ customElements.define(
         root.innerHTML = `<p class="placeholder">${escapeHtml(t("recording.needLanguages"))}</p>`;
         return;
       }
-      const job = RecordingJob.current;
-      const busy = !!job; // 同時に走らせるのは1つだけ(ほかの作品の生成中も、ここからは始めさせない)
-      const mine = !!job && job.projectId === this.projectId && job.dramaturgyId === this.dramaturgyId;
-      const locked = busy || this.voiceSettingBusy; // 共通設定の自動設定を待つ間も、録音を始めさせない
+      const locked = this.voiceSettingBusy; // 共通設定の自動設定を待つ間も、録音を始めさせない
       const sourceLabel = { text: t("recording.readsText"), translation: t("recording.readsTranslation") };
       const options = list.languages
         .map(
@@ -894,18 +885,16 @@ customElements.define(
         <div class="panel-form-row dr-head">
           <div class="field">
             <label for="dr_language">${escapeHtml(t("dramaturgyEditor.language"))}</label>
-            <select id="dr_language" ${busy ? "disabled" : ""}>${options}</select>
+            <select id="dr_language">${options}</select>
           </div>
           <div class="panel-actions">
-            ${busy ? `<button type="button" class="btn btn-danger" id="dr_stop" ${job.stop ? "disabled" : ""}>${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>` : ""}
             <button type="button" class="btn btn-primary" id="dr_all" ${locked || !ready.length ? "disabled" : ""}>${iconLabel("mic", escapeHtml(t("recording.recordAll", { count: ready.length })))}</button>
             <button type="button" class="btn" id="dr_reset" title="${escapeAttr(t("recording.resetTitle"))}"
-              ${busy || !list.recorded_total ? "disabled" : ""}>${iconLabel("reset", escapeHtml(t("recording.reset", { count: list.recorded_total || 0 })))}</button>
+              ${list.recorded_total ? "" : "disabled"}>${iconLabel("reset", escapeHtml(t("recording.reset", { count: list.recorded_total || 0 })))}</button>
           </div>
         </div>
         ${this.voiceSettingHtml(locked)}
         <div class="field-hint">${escapeHtml(t("recording.hint"))}</div>
-        ${busy ? `<div class="field-hint ab-busy">${escapeHtml(mine ? RecordingJob.status() : t("recording.otherJob", { title: job.title, status: RecordingJob.status() }))}</div>` : ""}
         <div class="dr-list">${rows || `<p class="placeholder">${escapeHtml(t("reconcile.noScenes"))}</p>`}</div>
       `;
       this.bindVoiceSetting(root);
@@ -916,11 +905,12 @@ customElements.define(
       root.querySelectorAll("[data-record]").forEach((btn) =>
         btn.addEventListener("click", () => {
           const scene = list.scenes.find((s) => s.scene_id === btn.dataset.record);
-          if (!confirm(t("recording.confirmOne", { count: scene.line_count }))) return;
+          if (AiJob.busy() || this.blockedByUnsaved() || !confirm(t("recording.confirmOne", { count: scene.line_count }))) return;
           this.recordScenes([scene]);
         })
       );
       root.querySelector("#dr_all").addEventListener("click", () => {
+        if (AiJob.busy() || this.blockedByUnsaved()) return;
         const lines = ready.reduce((n, s) => n + s.line_count, 0);
         const skipped = list.scenes.length - ready.length;
         const message =
@@ -931,16 +921,12 @@ customElements.define(
         this.recordScenes(ready);
       });
       root.querySelector("#dr_reset").addEventListener("click", () => this.resetRecordings());
-      const stop = root.querySelector("#dr_stop");
-      if (stop) {
-        stop.addEventListener("click", () => RecordingJob.requestStop());
-      }
     }
 
     // 作品の音声を、すべての言語の分まで消す(取り消せない。生成中は押せない)
     async resetRecordings() {
       const count = (this.recordingList && this.recordingList.recorded_total) || 0;
-      if (!count || RecordingJob.current) return;
+      if (!count) return;
       if (!confirm(t("recording.resetConfirm", { count, title: this.dramaturgy ? this.dramaturgy.title : "" }))) return;
       try {
         const result = await apiFetch(`/projects/${this.projectId}/recordings/${this.dramaturgyId}`, { method: "DELETE" });
@@ -951,7 +937,7 @@ customElements.define(
       this.reloadRecordings();
     }
 
-    // シーンを順に音声にする(RecordingJob。この画面を離れても続き、メニューバーのバッジで止められる)
+    // シーンを順に音声にする(RecordingJob。この画面を離れても続き、上の帯で止められる)
     async recordScenes(scenes) {
       // 画面に出ている共通設定で作る(保存していない入力は先に保存する。保存できなければ始めない)
       if (this.voiceSettingDirty && !(await this.saveVoiceSetting())) return 0;
@@ -1276,7 +1262,7 @@ customElements.define(
       }
     }
 
-    // シーンごとのSave・Revertと、保存の状態(台詞・原稿で共通。未保存の入力はscene_edits.jsが覚える)
+    // シーンごとのSave・Revertと、保存の状態(台詞・原稿・訳文で共通。未保存の入力はscene_edits.jsが覚える)
     sceneSaveHtml() {
       return `<button type="button" class="btn" data-scene-revert title="${escapeAttr(t("dramaturgyEditor.revertTitle"))}">${iconLabel("undo", escapeHtml(t("dramaturgyEditor.revert")))}</button>
         <button type="button" class="btn btn-primary" data-scene-save>${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
@@ -1416,7 +1402,7 @@ customElements.define(
     }
 
     // ScenesタブのTranslation: 言語を選び、台詞ごとの原稿のその言語の訳文を編集する(訳文は言語ごとにいくつでも)。
-    // Translateは生成AIの訳を欄に入れるだけ(Saveで下書きへ)
+    // Translateは生成AIの訳を欄に入れるだけ(Saveで下書きへ)。Saveしていない入力は、言語・シーンを切り替えても残る(scene_edits.js)
     renderTranslationEditor(body, entry) {
       const d = this.dramaturgy;
       if (!d.input_language) {
@@ -1440,6 +1426,12 @@ customElements.define(
         this.translationLanguage = candidates.includes(d.output_language) ? d.output_language : candidates[0] || "";
       }
       const language = this.translationLanguage;
+      const step = SceneEdits.translationStep(language);
+      const key = `${step}:${entry.scene.id}`;
+      const rows = SceneEdits.current(step, d, entry.scene);
+      this.translationView = { body, sceneId: entry.scene.id, language };
+      const warnings = (SceneEdits.has(step, entry.scene.id) && this.translationWarnings.get(key)) || [];
+      const translating = this.translating.has(key);
       // 埋め込み(AI EditorのTranslation)では、言語を埋め込む側に知らせる(会話・一括処理は言語ごと)
       if (this.embedded) this.dispatchEvent(new CustomEvent("translation-language-changed", { bubbles: true, detail: { language } }));
       const note = ((d.translation_notes || []).find((n) => n.language === language) || {}).text || "";
@@ -1468,108 +1460,118 @@ customElements.define(
               <button type="button" class="btn" id="dtr_notes_save">${iconLabel("save", escapeHtml(t("dramaturgyEditor.translation.notesSave")))}</button>
             </div>
           </div>
-          <div id="dt-warnings"></div>
+          <div id="dt-warnings">${
+            warnings.length
+              ? `<div class="ab-msg-list"><b>${escapeHtml(t("reconcile.warnings"))}</b><ul>${warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul></div>`
+              : ""
+          }</div>
           ${lines
             .map((line, i) => {
               const dialogue = dialogues.get(line.key);
               // 原稿の音声にする文(感情タグ入り)を訳す。原稿が今の台詞と食い違えば台詞を訳す
               const stale = dialogue && bare(dialogue.text) !== bare(line.text);
               const source = dialogue && !stale && dialogue.text !== line.text ? dialogue.text : null;
-              const current = translationOf(dialogue, language);
               return `
             <div class="field">
               <label for="dtr_${i}">${i + 1}. ${escapeHtml(castCharacter.get(line.cast && line.cast.ref) || "")}: ${escapeHtml(line.text)}</label>
               ${source ? `<div class="field-hint">${escapeHtml(t("dramaturgyEditor.translation.source", { text: source }))}</div>` : ""}
               ${stale ? `<div class="field-error">${escapeHtml(t("dramaturgyEditor.translation.stale"))}</div>` : ""}
-              <textarea id="dtr_${i}" rows="2">${escapeHtml(current ? current.text : "")}</textarea>
+              <textarea id="dtr_${i}" rows="2">${escapeHtml(rows[i].text)}</textarea>
             </div>`;
             })
             .join("")}
           <div class="panel-actions panel-actions--sticky">
-            ${this.embedded ? "" : `<button type="button" class="btn" id="dtr_translate">${iconLabel("languages", escapeHtml(t("dramaturgyEditor.translation.translate")))}</button>`}
-            <button type="button" class="btn btn-primary" id="dtr_save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
+            ${this.embedded ? "" : `<button type="button" class="btn" id="dtr_translate" ${translating ? "disabled" : ""}>${iconLabel("languages", escapeHtml(translating ? t("dramaturgyEditor.translating") : t("dramaturgyEditor.translation.translate")))}</button>`}
+            ${this.sceneSaveHtml()}
           </div>
         </div>
       `;
       body.querySelector("#dtr_language").addEventListener("change", (ev) => {
+        if (!UnsavedInput.confirmLeave("tab")) {
+          ev.target.value = language; // 翻訳の方針の入力を残す
+          return;
+        }
         this.translationLanguage = ev.target.value;
         this.renderTranslationEditor(body, entry);
       });
       const translate = body.querySelector("#dtr_translate");
       if (translate) {
         translate.addEventListener("click", (ev) =>
-          this.withButtonBusy(ev.currentTarget, t("dramaturgyEditor.translating"), () => this.translateScene(body, entry, lines, language))
+          this.withButtonBusy(ev.currentTarget, t("dramaturgyEditor.translating"), () => this.translateScene(entry, language))
         );
       }
       body.querySelector("#dtr_notes_save").addEventListener("click", (ev) =>
         this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveTranslationNote(body.querySelector("#dtr_notes").value, language))
       );
-      body.querySelector("#dtr_save").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveTranslation(body, entry, lines, language))
+      const changed = this.wireSceneSave(body, step, entry, () =>
+        rows.map((row, i) => ({ line: row.line, text: body.querySelector(`#dtr_${i}`).value }))
       );
+      rows.forEach((_, i) => body.querySelector(`#dtr_${i}`).addEventListener("input", changed));
     }
 
-    async translateScene(body, entry, lines, language) {
-      const filled = lines.some((_, i) => body.querySelector(`#dtr_${i}`).value.trim());
+    // 生成AIの訳を、頼んだシーン・言語の未保存の入力(scene_edits.js)に入れる。待つ間にシーン・言語・タブ・画面を切り替えても、
+    // 訳は頼んだ所に入り、開けば出る
+    async translateScene(entry, language) {
+      const dramaturgy = this.dramaturgy;
+      const sceneId = entry.scene.id;
+      const step = SceneEdits.translationStep(language);
+      const key = `${step}:${sceneId}`;
+      if (this.translating.has(key) || AiJob.busy() || this.blockedByUnsaved({ translations: false })) return;
+      const filled = SceneEdits.current(step, dramaturgy, entry.scene).some((row) => row.text.trim());
       if (filled && !confirm(t("dramaturgyEditor.translation.confirmReplace", { language: this.languageLabel(language) }))) return;
+      const job = AiJob.begin({
+        projectId: this.projectId, dramaturgyId: dramaturgy.id, title: dramaturgy.title || "", icon: "languages",
+        label: () => t("dramaturgyEditor.translation.working", { scene: entry.scene.title || t("sceneEdits.untitledScene"), language }),
+      });
+      if (!job) return;
+      this.translating.add(key);
       try {
-        const result = await apiFetch(`/projects/${this.projectId}/drama-drafts/${this.draft.draftId}/scene-translation`, {
-          method: "POST",
-          bodyObj: { dramaturgy_id: this.dramaturgyId, scene_id: entry.scene.id, language },
-        });
+        const path = `${this.draft.base()}/scene-translation`;
+        const result = await AiJob.call(job, () =>
+          apiFetch(path, { method: "POST", bodyObj: { dramaturgy_id: dramaturgy.id, scene_id: sceneId, language }, job })
+        );
         const byLine = new Map(result.lines.map((l) => [l.line_id, l.translated_text]));
-        lines.forEach((line, i) => {
-          const text = byLine.get(line.id);
-          if (text) body.querySelector(`#dtr_${i}`).value = text;
-        });
-        const warnings = result.warnings || [];
-        body.querySelector("#dt-warnings").innerHTML = warnings.length
-          ? `<div class="ab-msg-list"><b>${escapeHtml(t("reconcile.warnings"))}</b><ul>${warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul></div>`
-          : "";
-        showToast(t("dramaturgyEditor.translation.filled"), "ok");
+        // 待つ間に読み直した下書きがあれば、それに重ねる(別の作品に切り替わっていれば、頼んだときの内容)
+        const same = this.dramaturgy && this.dramaturgy.id === dramaturgy.id;
+        const now = (same && this.sceneEntries().find(({ scene }) => scene.id === sceneId)) || entry;
+        const work = same ? this.dramaturgy : dramaturgy;
+        const rows = SceneEdits.current(step, work, now.scene).map((row) => ({ ...row, text: byLine.get(row.line) || row.text }));
+        SceneEdits.set(step, work, now.scene, rows);
+        this.translationWarnings.set(key, result.warnings || []);
+        this.translating.delete(key);
+        const view = this.shownTranslation(sceneId, language);
+        if (view) this.redrawTranslation(view, now);
+        this.updateSaveAll();
+        showToast(
+          view
+            ? t("dramaturgyEditor.translation.filled")
+            : t("dramaturgyEditor.translation.filledElsewhere", { scene: now.scene.title || t("sceneEdits.untitledScene"), language: this.languageLabel(language) }),
+          "ok"
+        );
       } catch (e) {
         showApiError(e);
+        this.translating.delete(key);
+        const view = this.shownTranslation(sceneId, language);
+        if (view) this.redrawTranslation(view, entry);
+      } finally {
+        AiJob.end(job, { owner: this });
       }
     }
 
-    // 選んだ言語の訳文を保存する(ほかの言語の訳文は残す。原稿のある台詞は訳文の一覧のその言語だけを書き換え、
-    // 原稿の無い台詞は訳文を書いたときだけ台詞のままの原稿を作る)
-    async saveTranslation(body, entry, lines, language) {
-      const dialogues = this.sceneDialogues(entry.scene);
-      const elements = [];
-      lines.forEach((line, i) => {
-        const text = body.querySelector(`#dtr_${i}`).value.trim();
-        const dialogue = dialogues.get(line.key);
-        if (dialogue) {
-          const translations = [...(dialogue.translations || [])];
-          const index = translations.findIndex((t) => t.language === language);
-          const before = index >= 0 ? translations[index].text : "";
-          if (before === text) return;
-          if (!text) translations.splice(index, 1);
-          else if (index >= 0) translations[index] = { language, text };
-          else translations.push({ language, text });
-          elements.push({ id: dialogue.id, translations }); // 訳文の一覧は丸ごと置き換える
-        } else if (text) {
-          elements.push({
-            type: "dialogue",
-            order: line.order ?? i,
-            line: { ref: line.key },
-            cast: { ref: line.cast.ref },
-            text: line.text,
-            translations: [{ language, text }],
-          });
-        }
-      });
-      if (!elements.length) {
-        showToast(t("dramaturgyEditor.translation.noChanges"), "info");
-        return;
-      }
-      try {
-        await this.editDramaturgy({ acts: [{ id: entry.act.id, scenes: [{ id: entry.scene.id, elements }] }] });
-        showToast(t("dramaturgyEditor.translation.saved", { language: this.languageLabel(language) }), "ok");
-      } catch (e) {
-        showApiError(e);
-      }
+    // 画面に出ている訳文の欄が、そのシーン・言語のものなら返す
+    shownTranslation(sceneId, language) {
+      const view = this.translationView;
+      const shown = view && view.body.isConnected && view.body.querySelector("#dtr_notes");
+      return shown && view.sceneId === sceneId && view.language === language ? view : null;
+    }
+
+    // 訳文の欄を描き直す(保存していない翻訳の方針の入力は残す)
+    redrawTranslation(view, entry) {
+      const unsaved = UnsavedInput.dirty();
+      const notes = view.body.querySelector("#dtr_notes").value;
+      this.renderTranslationEditor(view.body, entry);
+      view.body.querySelector("#dtr_notes").value = notes;
+      if (unsaved) UnsavedInput.mark();
     }
 
     // 言語ごとの翻訳の方針(作品の一部。一覧ごと置き換える。空にするとその言語の方針を消す)
@@ -2250,6 +2252,7 @@ customElements.define(
       if (this.castVoiceForm && this.castVoiceForm.castId === cast.id) this.castVoiceForm.languages = { box, languages, lists };
       box.querySelector("#dc_add_voice_language").addEventListener("change", (ev) => {
         if (!ev.target.value) return;
+        if (UnsavedInput.dirty()) UnsavedInput.mark(); // 欄を作り直す(選んだ声は残る)
         this.addedVoiceLanguages[cast.id] = [...extra, ev.target.value];
         ev.target.disabled = true; // 声の一覧を取るまで、続けて足しても取りこぼさない
         this.renderLanguageVoices(box, cast);
@@ -2767,6 +2770,7 @@ customElements.define(
         saveAll.disabled = !count;
         setButtonLabel(saveAll, count ? `${t("aiBuild.saveAll")} (${count})` : t("aiBuild.saveAll"));
       };
+      this.updateSaveAll = showSaveAll;
       saveAll.title = t("aiBuild.saveAllTitle");
       saveAll.addEventListener("click", () => this.withButtonBusy(saveAll, t("common.saving"), () => this.saveSceneEdits()));
       body.firstElementChild.nextElementSibling.addEventListener("input", showSaveAll); // 台詞の入力(覚えた後に届く)
@@ -3026,6 +3030,7 @@ customElements.define(
         })
       );
       detail.querySelector("#dsa_cancel").addEventListener("click", () => {
+        UnsavedInput.clear();
         this.sceneAdding = false;
         this.renderSceneDetail(detail);
       });

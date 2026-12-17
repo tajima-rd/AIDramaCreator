@@ -110,6 +110,12 @@ customElements.define(
       this.kinds = result.kinds || [];
       this.schemes = result.schemes || [];
       if (this.selectedId && this.selectedId !== TE_NEW && !this.termById(this.selectedId)) this.selectedId = null;
+      // 収集・取り込みの後に読み直しても、編集中の見出しの入力は残す
+      const detail = this.querySelector("#te-detail");
+      if (this.form && detail && detail.querySelector("#te_kind") && UnsavedInput.dirty()) {
+        this.collect(detail);
+        UnsavedInput.mark();
+      }
       this.render();
     }
 
@@ -227,6 +233,7 @@ customElements.define(
     }
 
     select(id) {
+      UnsavedInput.clear();
       this.selectedId = id;
       const term = id === TE_NEW ? null : this.termById(id);
       this.form = term
@@ -374,7 +381,9 @@ customElements.define(
         return;
       }
       if (action === "delete") return this.remove();
+      if (action !== "cancel-new") UnsavedInput.mark();
       if (action === "cancel-new") {
+        UnsavedInput.clear();
         this.selectedId = null;
         this.form = null;
       } else if (action === "add-form") {
@@ -451,6 +460,7 @@ customElements.define(
         await apiFetch(`${this.base()}/${term.id}`, { method: "DELETE" });
         this.selectedId = null;
         this.form = null;
+        UnsavedInput.clear();
         await this.reload();
         showToast(t("term.deleted"), "ok");
       } catch (e) {
@@ -545,6 +555,7 @@ customElements.define(
 
     // 台本を読む作品と範囲(幕)を選ぶ。Dramaturgy Editorの編集用の下書きがあればその台本(まだ確定していない台詞も)、無ければ確定した作品モデル
     async chooseScript() {
+      if (AiJob.busy()) return; // 生成AIの処理は同時に1つだけ
       let draft = null;
       let model = null;
       try {
@@ -646,6 +657,7 @@ customElements.define(
       let language = work.input_language || "";
       let stopped = false;
       openModal({
+        closeOnBackdrop: false, // 集めた候補を、枠の外のクリックで失わないように
         title: escapeHtml(t("term.collect.title")),
         bodyHtml: `
           <div id="te_collect_progress_text"></div>
@@ -739,6 +751,7 @@ customElements.define(
       };
       let busy = false;
       openModal({
+        closeOnBackdrop: false, // 集めた候補を、枠の外のクリックで失わないように
         title: escapeHtml(t("term.collect.title")),
         bodyHtml: `
           <div>${escapeHtml(t("term.collect.summary", { title: workTitle, count: rows.length, registered: registered.length }))}</div>

@@ -39,7 +39,9 @@ class ApiError extends Error {
   }
 }
 
-async function apiFetch(path, { method = "GET", bodyObj = null } = {}) {
+// jobは、生成AIの処理(ai_job.js)が自分の要求に付ける。処理の間は、それ以外の下書きへの書き込みを断る
+async function apiFetch(path, { method = "GET", bodyObj = null, job = null } = {}) {
+  if (AiJob.refuses(path, method, job)) throw new ApiError(423, t("aiJob.locked"));
   if (!state.serverBaseUrl) {
     throw new ApiError(0, t("api.notConnected"));
   }
@@ -143,7 +145,8 @@ function closeModal() {
   document.getElementById("modal-box").innerHTML = "";
 }
 
-function openModal({ title, bodyHtml, onMount, buttons }) {
+// closeOnBackdropをfalseにすると、枠の外のクリックでは閉じない(閉じると失うものがあるとき)
+function openModal({ title, bodyHtml, onMount, buttons, closeOnBackdrop = true }) {
   const backdrop = document.getElementById("modal-backdrop");
   const box = document.getElementById("modal-box");
   const buttonsHtml = buttons
@@ -159,7 +162,7 @@ function openModal({ title, bodyHtml, onMount, buttons }) {
     box.querySelector(`[data-btn-index="${i}"]`).addEventListener("click", () => b.onClick());
   });
   backdrop.onclick = (ev) => {
-    if (ev.target === backdrop) closeModal();
+    if (closeOnBackdrop && ev.target === backdrop) closeModal();
   };
   if (onMount) onMount(box);
 }
@@ -493,6 +496,7 @@ async function updateProjectPath(onUpdated) {
 }
 
 function actionDisconnect() {
+  if (!UnsavedInput.confirmLeave()) return;
   state.serverBaseUrl = "";
   localStorage.removeItem(SERVER_STORAGE_KEY);
   setCurrentProject(null);
@@ -516,6 +520,8 @@ function setCurrentProject(info) {
     document.getElementById("main-area").innerHTML = "";
   }
   renderBadges();
+  AiJob.drawBar();
+  AiJob.lockControls();
   renderTreeRoot();
 }
 
@@ -586,7 +592,7 @@ async function actionCreateNewProject() {
           const name = box.querySelector("#f_name").value.trim();
           fieldError(box, "f_name", name ? "" : t("common.validation.required"));
           const path = projectPlacePath(box, workspace);
-          if (!name || !path) return;
+          if (!name || !path || !UnsavedInput.confirmLeave()) return;
           try {
             const info = await apiFetch("/projects", { method: "POST", bodyObj: { path, name } });
             setCurrentProject(info);
@@ -618,6 +624,7 @@ async function actionOpenProject() {
     : `<li class="recent-empty">${escapeHtml(t("project.open.noRecent"))}</li>`;
 
   const open = async (path, replace) => {
+    if (!UnsavedInput.confirmLeave()) return;
     try {
       const info = await apiFetch("/projects/open", { method: "POST", bodyObj: replace ? { path, replace } : { path } });
       setCurrentProject(info);
@@ -716,7 +723,7 @@ async function actionSaveAs() {
           const box = document.getElementById("modal-box");
           const name = box.querySelector("#f_name").value.trim();
           const path = projectPlacePath(box, workspace);
-          if (!path) return;
+          if (!path || !UnsavedInput.confirmLeave()) return;
           try {
             const info = await apiFetch(`/projects/${state.project.project_id}/save-as`, {
               method: "POST",
@@ -739,6 +746,7 @@ function actionCloseProject() {
     showToast(t("common.toast.noOpenProject"), "error");
     return;
   }
+  if (!UnsavedInput.confirmLeave()) return;
   setCurrentProject(null);
   showToast(t("project.closed"), "info");
 }
@@ -835,8 +843,13 @@ function renderTreeNode(node) {
   wrapper.appendChild(childrenContainer);
 
   row.addEventListener("click", async () => {
+    const before = [state.selectedNodeId, state.selectedDramaturgyId];
     state.selectedNodeId = node.id;
-    selectTreeNode(node);
+    selectTreeNode(node).then((moved) => {
+      if (moved !== false) return;
+      [state.selectedNodeId, state.selectedDramaturgyId] = before; // 保存していない入力のために、移るのをやめた
+      renderTreeRoot();
+    });
     if (EXPANDABLE_TREE_KINDS.includes(node.kind)) {
       node.expanded = !node.expanded;
       if (node.expanded && node.children === null) {
@@ -885,25 +898,27 @@ async function loadGroupChildren(node) {
   }
 }
 
+// 選んだものの画面を開く。移るのをやめたらfalse
 async function selectTreeNode(node) {
   if (node.kind === "dramaturgy") {
     state.selectedDramaturgyId = node.dramaturgyId;
-    await mountOrUpdateDramaturgyEditor(state.project.project_id, node.dramaturgyId);
+    return mountOrUpdateDramaturgyEditor(state.project.project_id, node.dramaturgyId);
   } else if (node.kind === "project") {
-    await openProjectOverview(state.project.project_id, "general");
+    return openProjectOverview(state.project.project_id, "general");
   } else if (node.kind === "characterPool") {
-    await mountCharacterEditor(state.project.project_id);
+    return mountCharacterEditor(state.project.project_id);
   } else if (node.kind === "termDictionary") {
-    await mountTermEditor(state.project.project_id);
+    return mountTermEditor(state.project.project_id);
   } else if (node.kind === "group" && node.id === "datasets") {
-    await openProjectOverview(state.project.project_id, "datasets");
+    return openProjectOverview(state.project.project_id, "datasets");
   } else if (node.kind === "dataset") {
-    mountDataViewerPanel(state.project.project_id, node.fileId, node.filename, node.fileFormat);
+    return mountDataViewerPanel(state.project.project_id, node.fileId, node.filename, node.fileFormat);
   }
+  return true;
 }
 
 // ---------------------------------------------------------------------------
-// main-areaのパネル
+// main-areaのパネル。どれも、今の画面に保存していない入力があれば確かめてから替え、やめたらfalseを返す(unsaved_input.js)
 // ---------------------------------------------------------------------------
 
 // 既にmount済みの<project-overview-panel>があればタブ切り替えのみ行い
@@ -912,17 +927,21 @@ async function openProjectOverview(projectId, tab) {
   const mainArea = document.getElementById("main-area");
   let panel = mainArea.querySelector("project-overview-panel");
   if (!panel || panel.projectId !== projectId) {
+    if (!UnsavedInput.confirmLeave()) return false;
     mainArea.innerHTML = "";
     panel = document.createElement("project-overview-panel");
     panel.addEventListener("project-overview-changed", () => reloadGroupNode("datasets"));
     mainArea.appendChild(panel);
     await panel.run(projectId);
   }
+  if (panel.activeTab !== tab && !UnsavedInput.confirmLeave("tab")) return false;
   panel.selectTab(tab);
+  return true;
 }
 
 // CSVは表として、テキスト等は文のまま、PDFはブラウザのPDF表示でmain-areaに表示する(fileFormatはDatasetSummary.file_format)。
 function mountDataViewerPanel(projectId, fileId, filename, fileFormat) {
+  if (!UnsavedInput.confirmLeave()) return false;
   const mainArea = document.getElementById("main-area");
   mainArea.innerHTML = "";
   const panel = document.createElement("data-viewer-panel");
@@ -941,9 +960,13 @@ async function mountOrUpdateDramaturgyEditor(projectId, dramaturgyId) {
   const mainArea = document.getElementById("main-area");
   let panel = openedPanel("dramaturgy-editor-panel");
   if (panel && panel.projectId === projectId) {
-    if (panel.dramaturgyId !== dramaturgyId) await panel.load(projectId, dramaturgyId);
-    return;
+    if (panel.dramaturgyId !== dramaturgyId) {
+      if (!UnsavedInput.confirmLeave()) return false;
+      await panel.load(projectId, dramaturgyId);
+    }
+    return true;
   }
+  if (!UnsavedInput.confirmLeave()) return false;
   mainArea.innerHTML = "";
   panel = document.createElement("dramaturgy-editor-panel");
   panel.addEventListener("dramaturgy-editor-saved", () => reloadGroupNode("dramaturgies"));
@@ -958,6 +981,7 @@ async function mountOrUpdateDramaturgyEditor(projectId, dramaturgyId) {
   });
   mainArea.appendChild(panel);
   await panel.load(projectId, dramaturgyId);
+  return true;
 }
 
 // 人物パネル(プロジェクト全体。作品を選ばなくても開ける)。既に開いていればそのまま(入力中のタブ等を保つ)。
@@ -965,7 +989,8 @@ async function mountOrUpdateDramaturgyEditor(projectId, dramaturgyId) {
 async function mountCharacterEditor(projectId, { characterKey = null } = {}) {
   const mainArea = document.getElementById("main-area");
   let panel = openedPanel("character-editor-panel");
-  if (panel && panel.projectId === projectId) return;
+  if (panel && panel.projectId === projectId) return true;
+  if (!UnsavedInput.confirmLeave()) return false;
   mainArea.innerHTML = "";
   panel = document.createElement("character-editor-panel");
   panel.addEventListener("character-editor-closed", () => {
@@ -973,17 +998,20 @@ async function mountCharacterEditor(projectId, { characterKey = null } = {}) {
   });
   mainArea.appendChild(panel);
   await panel.load(projectId, { characterKey });
+  return true;
 }
 
 // 用語辞書のパネル(プロジェクト全体。作品を選ばなくても開ける。term_editor_panel.js)。既に開いていればそのまま
 async function mountTermEditor(projectId) {
   const mainArea = document.getElementById("main-area");
   let panel = openedPanel("term-editor-panel");
-  if (panel && panel.projectId === projectId) return;
+  if (panel && panel.projectId === projectId) return true;
+  if (!UnsavedInput.confirmLeave()) return false;
   mainArea.innerHTML = "";
   panel = document.createElement("term-editor-panel");
   mainArea.appendChild(panel);
   await panel.load(projectId);
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -1007,6 +1035,8 @@ async function reloadOpenedEditors(projectId) {
   if (mapPanel) await mapPanel.load(projectId, mapPanel.dramaturgyId);
   const aiBuildPanel = openedPanel("ai-build-panel");
   if (aiBuildPanel) await aiBuildPanel.load(projectId, aiBuildPanel.dramaturgyId);
+  const reconcilePanel = openedPanel("reconcile-panel");
+  if (reconcilePanel) await reconcilePanel.resume();
   const analysisPanel = openedPanel("drama-analysis-panel");
   if (analysisPanel) await analysisPanel.load(projectId, analysisPanel.dramaturgyId, dramaturgyTitle(analysisPanel.dramaturgyId));
 }
@@ -1016,6 +1046,7 @@ async function actionNewDramaturgy() {
     showToast(t("common.toast.openProjectFirst"), "error");
     return;
   }
+  if (AiJob.blocked(state.project.project_id)) return;
   let languages;
   try {
     languages = (await apiFetch("/languages")).languages || []; // 作品の言語の一覧(システム既定)
@@ -1052,7 +1083,7 @@ async function actionNewDramaturgy() {
           fieldError(box, "f_act_count", "");
           if (!title) { fieldError(box, "f_title", t("common.validation.required")); ok = false; }
           if (!/^\d+$/.test(actCountText) || actCount < 1) { fieldError(box, "f_act_count", t("common.validation.positiveInteger")); ok = false; }
-          if (!ok) return;
+          if (!ok || !UnsavedInput.confirmLeave()) return; // 作った後に、開いている画面を読み直す
           const projectId = state.project.project_id;
           try {
             const editor = await findEditorDraft(projectId);
@@ -1127,6 +1158,9 @@ async function actionOpenAiBuild() {
     showToast(t("common.toast.selectDramaturgyFirst"), "error");
     return;
   }
+  const opened = openedPanel("ai-build-panel");
+  if (opened && opened.projectId === state.project.project_id && opened.dramaturgyId === state.selectedDramaturgyId) return;
+  if (!UnsavedInput.confirmLeave()) return;
   const mainArea = document.getElementById("main-area");
   mainArea.innerHTML = "";
   const panel = document.createElement("ai-build-panel");
@@ -1139,6 +1173,7 @@ async function actionOpenAiBuild() {
 }
 
 // Tools > Reconcile from Script...: 手で直した台本に、上の工程(あらすじ・配役・人物・企画書)を合わせる(reconcile_panel.js)。
+const reconcilePanels = new Map(); // `${projectId}/${dramaturgyId}` → reconcile-panel
 async function actionOpenReconcile() {
   if (!state.project) {
     showToast(t("common.toast.openProjectFirst"), "error");
@@ -1148,11 +1183,23 @@ async function actionOpenReconcile() {
     showToast(t("common.toast.selectDramaturgyFirst"), "error");
     return;
   }
+  // 画面を離れても、意図・提案・進み具合を失わないように、作品ごとにパネルを取っておく
+  const key = `${state.project.project_id}/${state.selectedDramaturgyId}`;
+  const kept = reconcilePanels.get(key);
+  if (kept && kept.isConnected) return;
+  if (!UnsavedInput.confirmLeave()) return;
   const mainArea = document.getElementById("main-area");
   mainArea.innerHTML = "";
+  if (kept) {
+    mainArea.appendChild(kept);
+    await kept.resume();
+    return;
+  }
   const panel = document.createElement("reconcile-panel");
+  reconcilePanels.set(key, panel);
   panel.addEventListener("reconcile-saved", () => reloadGroupNode("dramaturgies"));
   panel.addEventListener("reconcile-closed", () => {
+    reconcilePanels.delete(key);
     mainArea.innerHTML = "";
   });
   mainArea.appendChild(panel);
@@ -1172,6 +1219,7 @@ async function actionOpenReportEditor() {
   const projectId = state.project.project_id;
   const opened = openedPanel("report-editor-panel");
   if (opened && opened.projectId === projectId && opened.dramaturgyId === state.selectedDramaturgyId) return;
+  if (!UnsavedInput.confirmLeave()) return;
   const mainArea = document.getElementById("main-area");
   mainArea.innerHTML = "";
   const panel = document.createElement("report-editor-panel");
@@ -1191,6 +1239,7 @@ async function actionOpenAnalysis() {
   }
   let panel = openedPanel("drama-analysis-panel");
   if (!panel) {
+    if (!UnsavedInput.confirmLeave()) return;
     const mainArea = document.getElementById("main-area");
     mainArea.innerHTML = "";
     panel = document.createElement("drama-analysis-panel");
@@ -1240,6 +1289,7 @@ async function actionOpenLocationMap() {
   const mainArea = document.getElementById("main-area");
   const opened = openedPanel("location-map-panel");
   if (opened && opened.projectId === projectId && opened.dramaturgyId === state.selectedDramaturgyId) return;
+  if (!UnsavedInput.confirmLeave()) return;
   mainArea.innerHTML = "";
   const panel = document.createElement("location-map-panel");
   panel.addEventListener("location-map-saved", () => reloadGroupNode("dramaturgies"));
@@ -1473,6 +1523,7 @@ async function changeUiLanguage(code) {
   renderLanguageSelect();
   renderStaticTexts();
   renderBadges();
+  AiJob.drawBar();
   renderTreeRoot();
   if (!state.project) return;
   const projectId = state.project.project_id;
@@ -1491,7 +1542,10 @@ async function init() {
   attachSplitter(document.getElementById("tree-splitter"), "--tree-width", (left) => `${left < 80 ? 0 : Math.round(left)}px`);
   renderMenuBar();
   renderLanguageSelect();
-  document.getElementById("ui-language").addEventListener("change", (ev) => changeUiLanguage(ev.target.value).catch(showApiError));
+  document.getElementById("ui-language").addEventListener("change", (ev) => {
+    if (UnsavedInput.confirmLeave()) changeUiLanguage(ev.target.value).catch(showApiError);
+    else renderLanguageSelect();
+  });
   renderStaticTexts();
   renderBadges();
   renderTreeRoot();

@@ -154,6 +154,15 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
   テストは`tests/api/test_ai_build_scenes.py`と`tests/gui`(headless Chrome、生成AIは偽物)。本物の生成AIではまだ確かめていない。
 - Send to All Scenesを、別の画面に移っても続くようにした(2026-12-16。メニューバーのバッジ・Stop・開き直したときの結果。[architecture.md](architecture.md) 10節)。
   `tests/gui`で確かめた。
+- 生成AIの応答を待つ間・終わった後の画面の不具合の修正(2026-12-17): 訳文が別の言語・シーンに混ざる・消える(訳文も未保存の入力として覚える)、
+  Report Editorで選んだ報告書と中身が食い違う、人物の取り込みの完了で編集中の入力が消える、ReconcileのApplyの失敗で手で直した文が消える、
+  用語の収集が枠の外のクリックで消える、Send to All Scenesの送信中に「送り終わりました」と出る・終わると右側の入力が消える、提案のApplyが確認なしに
+  入力を消す、Recordingの失敗の原因が読めない・止めても成功の通知になる。`tests/gui/test_console_async.py`。[architecture.md](architecture.md) 8節・10節。
+- 生成AIの処理中のロックと共通の仕組み(2026-12-17。`static/ai_job.js`): 処理の間は編集用の下書き全体をロックし、進み具合と停止をどの画面でも上の帯に出す。
+  AI Editorの一括の下書き・Reconcile等も、画面を離れても続いて結果が残る。同時に1つだけ。1回の呼び出しの処理にも上限(429)の待ち直しを付けた。
+  `tests/gui/test_console_async.py`。[architecture.md](architecture.md) 8節「生成AIの処理中のロック」。
+- 保存していない入力が消える前の確認(2026-12-17。`static/unsaved_input.js`): タブ・一覧・Tree・メニュー等の切り替えの前に、どの画面でも同じ文で確かめる。
+  AI Editorの書きかけの指示・音声の共通設定は、聞かずに残す。`tests/gui/test_console_unsaved.py`。[architecture.md](architecture.md) 8節「保存していない入力」。
 - シーンの想定再生時間(2026-12-16): 任意の設定。AI EditorのScriptの台詞の長さの目安になる([architecture.md](architecture.md) 10節)。列の無いDBでも動く。
   テストは`tests/core/test_drama_draft_editor.py`・`tests/api/test_ai_build_script.py`・`tests/gui`。
 - AI EditorのScriptの工程(読み上げ台本。2026-10-05): Scriptwriterの`write_dialogue`で、選んだ1シーンの台詞の全体を書く(話者は配役済みの人物だけ。
@@ -252,4 +261,4 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
   - `preference`: 生成AIの設定・APIキー・接続確認・モデル一覧・接続先の候補
   - `dataset`: 一覧・参考資料のファイルの追加・中身とファイルの取得・メタデータの参照と更新・削除。
     ドラマへの割り当ては無い(常に未割当。[future_design.md](future_design.md)「Drama」)
-- テスト(`tests/`、`.venv/bin/python -m pytest`): 311件が通り、3件がskip(2026-12-12。Web GUIの確認`tests/gui`を含む)。skipは参考資料のサンプルが無いため([open_tasks.md](open_tasks.md))。
+- テスト(`tests/`、`.venv/bin/python -m pytest`): 437件が通り、3件がskip(2026-12-17。Web GUIの確認`tests/gui`を含む)。skipは参考資料のサンプルが無いため([open_tasks.md](open_tasks.md))。

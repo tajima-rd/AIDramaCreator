@@ -77,6 +77,12 @@ class EditorDraft {
     this.changeCount += 1;
   }
 
+  // 別の所(生成AIの処理)で下書きが変わった後に、未確定の変更の数を読み直す
+  async refresh() {
+    const { draft, changeCount } = await findEditorDraft(this.projectId);
+    if (draft && draft.draft_id === this.draftId) this.changeCount = changeCount;
+  }
+
   // サーバー側で下書きを変えた(生成AIの提案のApply等)ときに、未確定の変更を数える
   noteChange() {
     this.changeCount += 1;
@@ -95,8 +101,6 @@ class EditorDraft {
   // 下書きを確定し、新しい版から下書きを作り直す。確定した版の番号(変更が無ければnull)を返す。
   async confirm() {
     if (this.changeCount === 0) return null;
-    // 全シーンへの送信は、この下書きの中身を読みながら続いているので、終わるまで確定させない
-    if (AiBuildJob.current && AiBuildJob.current.projectId === this.projectId) throw new Error(t("draft.waitForSendAll"));
     const result = await apiFetch(`${this.base()}/confirm`, { method: "POST", bodyObj: {} });
     this.currentVersion = result.version;
     await this.create();

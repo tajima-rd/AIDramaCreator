@@ -88,6 +88,7 @@ customElements.define(
       this.report = null; // 選んだ報告書(ProductionReportInfo)
       this.log = []; // 変更の記録
       this.busy = null;
+      this.busyNumber = null; // 処理中の報告書の番号(待つ間に、ほかの項目を選べる)
     }
 
     async load(projectId, dramaturgyId, draft) {
@@ -132,17 +133,20 @@ customElements.define(
     async select(key) {
       this.selected = key;
       this.report = null;
+      let report = null;
       try {
         if (key === "compare") {
           // 比較の結果は画面が持つ(読み込むものは無い)
         } else if (key === "log") {
           this.log = (await apiFetch(`/projects/${this.projectId}/change-log?${this.query()}`)).entries || [];
         } else {
-          this.report = await apiFetch(`${this.base}/${key}?${this.query()}`);
+          report = await apiFetch(`${this.base}/${key}?${this.query()}`);
         }
       } catch (e) {
         showApiError(e);
       }
+      if (this.selected !== key) return; // 読む間に別の項目を選んだ
+      this.report = report;
       this.renderMaster();
       this.renderDetail();
     }
@@ -271,7 +275,9 @@ customElements.define(
         button("md", "download", t("report.action.downloadMarkdown")),
         draft ? button("issue", "stamp", t("report.action.finalize"), t("report.action.finalizeTitle")) : "",
         draft ? button("delete", "delete", t("common.button.delete")) : "",
-        this.busy ? `<span class="rc-busy">${escapeHtml(this.busy)}</span>` : "",
+        this.busy
+          ? `<span class="rc-busy">${escapeHtml(this.busyNumber === r.number ? this.busy : `${t("report.reportName", { number: this.busyNumber })}: ${this.busy}`)}</span>`
+          : "",
       ].join("");
       bar.querySelectorAll("[data-rp]").forEach((b) => b.addEventListener("click", () => this.action(b.dataset.rp)));
     }
@@ -363,9 +369,14 @@ ${draft ? "" : `<div class="field-hint">${escapeHtml(t("report.profile.finalized
       };
     }
 
+    // 報告書(number)の処理の結果を画面に入れる。待つ間に別の項目を選んでいれば、その画面には入れない
+    setReport(number, report) {
+      if (this.selected === number) this.report = report;
+    }
+
     // bodyは押した時点の入力(描き直す前に取っておく。描き直すと入力が消えるため)
-    async save(quiet = false, body = null) {
-      this.report = await apiFetch(`${this.base}/${this.report.number}`, { method: "PUT", bodyObj: body || this.collect() });
+    async save(number, body, quiet = false) {
+      this.setReport(number, await apiFetch(`${this.base}/${number}`, { method: "PUT", bodyObj: body }));
       if (!quiet) showToast(t("report.toast.saved"), "ok");
     }
 
@@ -373,23 +384,30 @@ ${draft ? "" : `<div class="field-hint">${escapeHtml(t("report.profile.finalized
       if (this.busy) return;
       const r = this.report;
       const input = r.status === "draft" ? this.collect() : null; // 描き直す前の入力
+      // 処理中の報告書を出していれば描き直す。ほかの報告書なら上の行だけ直し、変更の記録・比較の画面には触らない(入力が消えるため)
+      const redraw = () => {
+        if (this.selected === r.number) this.renderDetail();
+        else if (this.report) this.renderBar();
+      };
       const run = async (label, fn) => {
         this.busy = label;
-        this.renderDetail();
+        this.busyNumber = r.number;
+        redraw();
         try {
           await fn();
         } catch (e) {
           showApiError(e);
         } finally {
           this.busy = null;
-          this.renderDetail();
+          this.busyNumber = null;
+          redraw();
         }
       };
-      if (name === "save") return run(t("report.busy.saving"), () => this.save(false, input));
+      if (name === "save") return run(t("report.busy.saving"), () => this.save(r.number, input));
       if (name === "refresh") {
         return run(t("report.busy.reloadingFacts"), async () => {
-          await this.save(true, input);
-          this.report = await apiFetch(`${this.base}/${r.number}/refresh`, { method: "POST", bodyObj: { dramaturgy_id: this.dramaturgyId } });
+          await this.save(r.number, input, true);
+          this.setReport(r.number, await apiFetch(`${this.base}/${r.number}/refresh`, { method: "POST", bodyObj: { dramaturgy_id: this.dramaturgyId } }));
           showToast(t("report.toast.factsReloaded"), "ok");
         });
       }
@@ -402,22 +420,22 @@ ${draft ? "" : `<div class="field-hint">${escapeHtml(t("report.profile.finalized
           .join(t("report.titleSeparator"));
         if (!confirm(t("report.confirm.draft", { titles }))) return;
         return run(t("report.busy.writing", { titles }), async () => {
-          await this.save(true, input);
+          await this.save(r.number, input, true);
           const result = await withRateLimitRetry(
             () => apiFetch(`${this.base}/${r.number}/generate`, { method: "POST", bodyObj: { dramaturgy_id: this.dramaturgyId, sections: keys } }),
             (left) => {
               this.busy = t("report.busy.waitingRateLimit", { seconds: left });
-              this.renderDetail();
+              redraw();
             }
           );
-          this.report = result.report;
+          this.setReport(r.number, result.report);
           showToast(t("report.toast.drafted"), "ok");
           if (result.warnings && result.warnings.length) showToast(result.warnings.join(" / "), "warn");
         });
       }
       if (name === "pdf" || name === "md") {
         return run(t("report.busy.exporting"), async () => {
-          if (input) await this.save(true, input);
+          if (input) await this.save(r.number, input, true);
           const res = await rawApiFetch(`${this.base}/${r.number}/${name === "pdf" ? "pdf" : "markdown"}?${this.query()}`);
           const suffix = r.status === "draft" ? t("report.file.draftSuffix") : "";
           const filename = `${t("report.file.name", { number: r.number })}${suffix}.${name === "pdf" ? "pdf" : "md"}`;
@@ -428,8 +446,8 @@ ${draft ? "" : `<div class="field-hint">${escapeHtml(t("report.profile.finalized
       if (name === "issue") {
         if (!confirm(t("report.confirm.finalize", { number: r.number }))) return;
         return run(t("report.busy.finalizing"), async () => {
-          await this.save(true, input);
-          this.report = await apiFetch(`${this.base}/${r.number}/issue`, { method: "POST", bodyObj: { dramaturgy_id: this.dramaturgyId } });
+          await this.save(r.number, input, true);
+          this.setReport(r.number, await apiFetch(`${this.base}/${r.number}/issue`, { method: "POST", bodyObj: { dramaturgy_id: this.dramaturgyId } }));
           showToast(t("report.toast.finalized", { number: r.number }), "ok");
           await this.reloadList();
         });
@@ -484,7 +502,7 @@ ${draft ? "" : `<div class="field-hint">${escapeHtml(t("report.profile.finalized
               bodyObj: { dramaturgy_id: this.dramaturgyId, ...values(box) },
             });
             showToast(t("report.log.saved"), "ok");
-            await this.select("log");
+            UnsavedInput.settle(box); // 描き直さない(ほかの記録の、保存していない入力を残す)
           } catch (e) {
             showApiError(e);
           }
@@ -495,7 +513,9 @@ ${draft ? "" : `<div class="field-hint">${escapeHtml(t("report.profile.finalized
           if (!confirm(t("report.log.confirmDelete"))) return;
           try {
             await apiFetch(`/projects/${this.projectId}/change-log/${b.dataset.logDelete}?${this.query()}`, { method: "DELETE" });
-            await this.select("log");
+            this.log = this.log.filter((e) => e.id !== b.dataset.logDelete);
+            if (this.log.length) b.closest("[data-entry]").remove(); // ほかの記録の、保存していない入力を残す
+            else this.renderLog(detail);
           } catch (e) {
             showApiError(e);
           }

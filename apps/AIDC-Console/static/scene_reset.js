@@ -84,12 +84,12 @@ const SceneReset = {
       t("sceneReset.confirmNote"),
     ].join("\n\n");
     if (!confirm(message)) return false;
-    const steps = kind === "script" ? ["script", "direction"] : kind === "direction" ? ["direction"] : [];
+    const steps = kind === "script" ? ["script", "direction"] : kind === "direction" ? ["direction"] : []; // 訳文の入力は、どの種類でも捨てる
     try {
       const acts = this.patch(kind, dramaturgy);
       if (acts.length) await draft.edit({ dramaturgies: [{ id: dramaturgy.id, acts }] });
       for (const [key, buffer] of [...SceneEdits.buffers.entries()]) {
-        if (buffer.dramaturgyId === dramaturgy.id && steps.includes(buffer.step)) SceneEdits.buffers.delete(key);
+        if (buffer.dramaturgyId === dramaturgy.id && (steps.includes(buffer.step) || SceneEdits.translationLanguage(buffer.step))) SceneEdits.buffers.delete(key);
       }
       showToast(t("sceneReset.done", { kind: this.kindLabel(kind) }), "ok");
       return true;

@@ -118,6 +118,17 @@ customElements.define(
     }
 
     connectedCallback() {
+      // 生成AIの処理が下書きを変えたら読み直す(処理の間は編集できないので、未保存の変更は無い)
+      this.onJobFinished = async ({ detail }) => {
+        if (!detail.changed || detail.job.projectId !== this.projectId || !this.map) return;
+        try {
+          await this.draft.refresh();
+          await this.reloadMap(false, { sceneId: this.selectedSceneId });
+        } catch (e) {
+          showApiError(e);
+        }
+      };
+      document.addEventListener("ai-job-finished", this.onJobFinished);
       this.innerHTML = `
         <div class="panel-header" id="lm-header"></div>
         <div class="lm-toolbar">
@@ -193,6 +204,7 @@ customElements.define(
     }
 
     disconnectedCallback() {
+      document.removeEventListener("ai-job-finished", this.onJobFinished);
       document.body.classList.remove(LM_TREE_HIDDEN);
       if (this.resizeObserver) this.resizeObserver.disconnect();
       if (this.map) this.map.remove();
@@ -231,6 +243,7 @@ customElements.define(
       for (const flow of result.site_flows || []) this.addItem("site_flow", flow, flow.geometry);
       this.renderAuxiliary(result.auxiliary_layers || []);
       this.dirty = false;
+      UnsavedInput.clear();
       this.selectedUid = null;
       this.selectedSceneId = null;
       this.pendingShapeUid = null;
@@ -755,6 +768,7 @@ customElements.define(
 
     // 地物を選ぶ(一覧はその種類に切り替える)
     select(uid) {
+      if (!UnsavedInput.confirmLeave("item")) return; // シーンの詳細の、保存していない入力
       this.selectedUid = uid;
       this.selectedSceneId = null;
       const item = this.items.find((i) => i.uid === uid);
@@ -765,6 +779,7 @@ customElements.define(
 
     // シーンを選ぶ(右にSceneを出し、地図でその場所を強調して表示する)
     selectScene(sceneId) {
+      if (!UnsavedInput.confirmLeave("item")) return;
       this.selectedUid = null;
       this.selectedSceneId = sceneId;
       this.listMode = "location";
@@ -1301,6 +1316,11 @@ customElements.define(
     }
 
     // 地図か属性テーブルに、下書きへ保存していない変更がある
+    // 地図・属性テーブルの未保存の変更は、パネルを離れると消える(パネルの中の切り替えでは残る)
+    losesInput(how) {
+      return how === "leave" && this.hasUnsaved();
+    }
+
     hasUnsaved() {
       return this.dirty || this.sceneEdits.size > 0;
     }

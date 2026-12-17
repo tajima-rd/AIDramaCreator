@@ -43,9 +43,17 @@ customElements.define(
       this.tab = "scenes"; // scenes(シーンごと)・acts(幕ごと)
       this.data = null; // DramaAnalysisResult
       this.serial = 0; // 読み込みの番号(古い応答を捨てる)
+      this.onJobFinished = ({ detail }) => {
+        if (this.dramaturgyId && detail.job.projectId === this.projectId) this.reload(); // 台詞・音声が変わった
+      };
+    }
+
+    disconnectedCallback() {
+      document.removeEventListener("ai-job-finished", this.onJobFinished);
     }
 
     connectedCallback() {
+      document.addEventListener("ai-job-finished", this.onJobFinished);
       this.innerHTML = `
         <div class="panel-header" id="da-header"></div>
         <div class="panel-tabs" id="da-tabs"></div>

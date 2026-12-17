@@ -195,7 +195,7 @@ async function actionImportProject() {
   }
   let busy = false;
   const send = async (file, mode) => {
-    if (busy) return;
+    if (busy || !UnsavedInput.confirmLeave()) return;
     busy = true;
     showToast(t("project.import.importing", { file: file.name }), "info");
     try {

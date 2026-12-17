@@ -15,8 +15,6 @@
     <select id="ui-language" class="ui-language-select"></select>
     <span class="status-badge" id="server-badge"></span>
     <span class="status-badge" id="project-badge"></span>
-    <span class="status-badge recording-badge" id="recording-badge" role="status" hidden></span>
-    <span class="status-badge recording-badge" id="ai-build-badge" role="status" hidden></span>
   </div>
 </div>
 
@@ -28,7 +26,10 @@
     </section>
   </aside>
   <div class="splitter" id="tree-splitter"></div>
-  <main class="main-area" id="main-area"></main>
+  <div class="main-column">
+    <div class="ai-job-bar" id="ai-job-bar" role="status" hidden></div>
+    <main class="main-area" id="main-area"></main>
+  </div>
 </div>
 
 <div id="modal-backdrop" class="modal-backdrop" hidden>
@@ -42,6 +43,8 @@
 <script src="static/vendor/leaflet-geoman/leaflet-geoman.min.js"></script>
 <script src="static/i18n.js"></script>
 <script src="static/app.js"></script>
+<script src="static/ai_job.js"></script>
+<script src="static/unsaved_input.js"></script>
 <script src="static/project_files.js"></script>
 <script src="static/data_viewer_panel.js"></script>
 <script src="static/project_overview_panel.js"></script>

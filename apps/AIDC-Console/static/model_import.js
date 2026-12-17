@@ -34,6 +34,7 @@ function actionImportModelDefinition() {
     showToast(t("common.toast.openProjectFirst"), "error");
     return;
   }
+  if (AiJob.blocked(state.project.project_id)) return;
   openModal({
     title: escapeHtml(t("modelImport.title")),
     bodyHtml: `
@@ -141,6 +142,7 @@ function modelImportChooseConflicts(projectId, url, texts, conflicts, fileCount)
 }
 
 async function modelImportApply(projectId, url, texts, choices, fileCount) {
+  if (!UnsavedInput.confirmLeave()) return; // 取り込んだ後に、開いている画面を読み直す
   await apiFetch(url, { method: "POST", bodyObj: { texts, apply: true, choices } });
   closeModal();
   showToast(t("modelImport.imported", { count: fileCount }), "ok");

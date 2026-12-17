@@ -58,7 +58,8 @@
       "title": "題",
       "synopsis": "あらすじ"
     },
-    "untitled": "(無題)"
+    "untitled": "(無題)",
+    "confirmUnsaved": "保存していない入力があります。続けると、その入力は消えます。よろしいですか?"
   },
   "api": {
     "notConnected": "サーバーに接続していません。先に「接続 > サーバーに接続...」を実行してください。",
@@ -347,7 +348,6 @@
     "target": "目安: 約{{count}}字"
   },
   "draft": {
-    "waitForSendAll": "生成AIが全シーンへの指示を処理しています。終わるか、上のバッジの「停止」で止めてから、版を確定してください",
     "staleConfirm": "編集用の下書きは古い版(v{{base}})を元にしているため確定できません。まだ確定していない変更({{count}}件)を破棄して、今の版(v{{current}})から開き直しますか?",
     "noVersion": "未確定",
     "unconfirmedChanges_one": "未確定の変更 {{count}}件",
@@ -722,6 +722,8 @@
     "defaultLogTitle": "台本の手直しに合わせた遡り修正",
     "addToLog": "変更の記録に追加",
     "startOver": "最初からやり直す",
+    "finishHere": "ここで終える",
+    "finishedElsewhere": "台本からの遡り修正の処理が終わりました。「ツール」から開くと続けられます",
     "current": "今:",
     "workSynopsis": "作品全体のあらすじ",
     "noTextChanges": "文の項目に変わる所はありません。",
@@ -838,6 +840,9 @@
       "registeredInWork": "登録済み(この作品の登場人物)",
       "generating": "作っています...",
       "checking": "確かめています...",
+      "working": "「{{name}}」の人物の設定を作っています…",
+      "workingCheck": "「{{name}}」に矛盾が無いかを確かめています…",
+      "checked": "「{{name}}」の矛盾の確認が終わりました。人物エディタを開くと結果が出ます",
       "check": "確認",
       "merge": "統合",
       "replace": "置き換え",
@@ -896,6 +901,12 @@
       "neutral": "中性"
     }
   },
+  "aiJob": {
+    "busy": "生成AIが別の処理をしています(同時に1つだけです): {{status}}",
+    "locked": "生成AIの処理中は編集できません。終わるか、上の「停止」で止めてから行ってください",
+    "lockHint": "終わるまで、作品・人物・場所は見るだけです(編集できません)",
+    "stopping": "今の対象が終わったら止めます…"
+  },
   "aiBuild": {
     "title": "AIエディタ — {{title}}",
     "mode": {
@@ -914,7 +925,6 @@
       "translation": "選んだシーンのすべての台詞を、右側で選んだ言語へ訳して提案します(直訳せず、その言語で自然な言い方にします。翻訳の方針に従います)"
     },
     "batch": {
-      "leftPanel": "AIエディタを離れたので、一括の下書きを止めました(書けたシーンは下書きに保存済みです。もう一度押すと残りを書きます)",
       "scenesNoun": "あらすじ",
       "scenesButton": "すべてのシーンを下書き",
       "scriptNoun": "台詞",
@@ -928,7 +938,6 @@
       "stoppedResult": "途中で止めました: {{done}}/{{total}}シーンを下書きに保存しました(シーンごとの保存は要りません)",
       "finishedResult": "終わりました: {{done}}/{{total}}シーンを下書きに保存しました(シーンごとの保存は要りません)",
       "failures": "書けなかったシーン(もう一度「{{button}}」を押すと、残りを書きます)",
-      "stopping": "今のシーンが終わったら止めます…",
       "confirm": "{{noun}}の無い{{count}}シーンを順に書き、できるごとに下書きへ保存します(生成AIを{{count}}回呼び、課金を伴うことがあります)。",
       "request": "要望: {{text}}",
       "noRequest": "(なし。左の入力欄に書くと、全シーンに使います)",
@@ -971,6 +980,7 @@
       "mode": "モード: {{mode}}",
       "collect": "提案は反映せずに集めます(確かめてから、シーンごとか、まとめて反映します)。",
       "working": "全シーンに送っています… {{index}}/{{total}}: {{scene}}",
+      "partial": "送っています: {{done}}/{{total}}シーンの返事が届き、{{count}}シーンに提案があります",
       "result": "送り終わりました: {{total}}シーン中{{count}}シーンに提案があります",
       "stopped": "途中で止めました: {{done}}/{{total}}シーンに送り、{{count}}シーンに提案があります",
       "instruction": "指示: {{text}}",
@@ -983,7 +993,7 @@
     "stepNotReady": "この工程はまだ用意していません。",
     "unsavedMark": "(未保存)",
     "saveAll": "すべて保存",
-    "saveAllTitle": "保存していない台詞・演出の入力を、すべてのシーンまとめて下書きに保存します",
+    "saveAllTitle": "保存していない台詞・演出・訳文の入力を、すべてのシーンまとめて下書きに保存します",
     "unsavedScenes": "未保存: {{count}}シーン",
     "allSaved": "すべて下書きに保存済み",
     "savingToDraft": "下書きに保存しています…",
@@ -1008,10 +1018,11 @@
     "proposedLines": "提案の台詞",
     "proposalDetails": "提案の中身",
     "enterMessage": "発言を入力してください",
-    "thinking": "生成AIが考えています…(手元の生成AIでは数分かかることがあります)",
+    "thinking": "AIエディタ({{step}})の返事を待っています…(手元の生成AIでは数分かかることがあります)",
+    "replied": "生成AIの返事が届きました。",
     "confirmClear": "{{target}}の会話を消します。よろしいですか?(作品の内容は変わりません)",
     "confirmDiscardUnsaved": "このシーンには、右側に保存していない入力があります。続けると、その入力は消えます。よろしいですか?",
-    "confirmDiscardSynopsis": "右側に、保存していない題・あらすじの入力があります。続けると、その入力は消えます。よろしいですか?",
+    "unsavedViewFirst": "右側に、保存していない入力があります。先に右側の「保存」で保存してください",
     "unsavedSynopsisFirst": "保存していない題・あらすじの入力が{{count}}シーンにあります。先に右側の「保存」で保存してください",
     "applying": "提案を下書きに反映しています…",
     "undoing": "提案を取り消しています…",
@@ -1315,8 +1326,8 @@
       "stale": "原稿が今の台詞と食い違います(訳すのは今の台詞)",
       "confirmReplace": "{{language}}の訳文の欄を、生成AIの訳で置き換えます(保存するまで下書きは変わりません)。よろしいですか?",
       "filled": "訳文を入れました。確かめて保存してください",
-      "noChanges": "変わった訳文はありません",
-      "saved": "{{language}}の訳文を下書きに保存しました(「版を確定」で確定)",
+      "filledElsewhere": "「{{scene}}」の{{language}}の訳文を作りました。そのシーンの「翻訳」で確かめて保存してください",
+      "working": "「{{scene}}」を訳しています…({{language}})",
       "notes": "翻訳の方針({{language}})",
       "notesHint": "この言語へ訳すたびに、StageManagerへの指示に入れます(例: 敬語の度合い、呼びかけ・固有名詞の扱い)。作品の一部として下書きに入ります。",
       "notesSave": "方針を保存",
@@ -1396,11 +1407,9 @@
     "confirmOne": "{{count}}行の台詞を音声合成します(課金を伴います)。よろしいですか?",
     "confirmAll": "{{scenes}}シーン・{{lines}}行の台詞を、順に音声合成します(課金を伴います。今ある音声は上書きします)。",
     "skipped": "足りないもののある{{count}}シーンは飛ばします。",
-    "working": "音声を作っています… {{index}}/{{total}}: {{scene}}(1シーンに数十秒〜数分かかります)",
-    "waitingRateLimit": "(音声合成の上限のため待っています… あと{{seconds}}秒)",
+    "working": "音声を作っています({{language}})… {{index}}/{{total}}: {{scene}}(1シーンに数十秒〜数分かかります)",
     "done": "{{count}}シーンの音声を作りました",
     "stoppedAfter": "{{count}}シーンの音声を作ったところで止まりました",
-    "otherJob": "別の作品({{title}})の音声を生成中です: {{status}}",
     "readsText": "原稿の音声にする文を読む",
     "readsTranslation": "原稿の訳文を読む",
     "reset_one": "音声をリセット({{count}})",

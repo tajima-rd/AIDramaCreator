@@ -11,7 +11,8 @@
  *   Casting(配役と声)はDramaturgy EditorのCastsタブを埋め込む。どれも直接直してSaveできる)
  * - シーンごとの工程(steps[].per_scene)は、会話・送信・Clearを選んだシーンに結び付ける
  * - シーンごとの工程のチャットは、Send to Current Scene(選んだシーン)とSend to All Scenes(作ってあるシーンすべてに1シーンずつ。
- *   作られていないシーンは飛ばし、提案は反映せずに集める。AiBuildJob: 別の画面に移っても続き、メニューバーのバッジで進み具合を見て止められる)
+ *   作られていないシーンは飛ばし、提案は反映せずに集める)
+ * - 生成AIの処理(AiBuildJob)は、別の画面に移っても続く。進み具合と停止は上の帯に出て、その間は下書きをロックする(ai_job.js)
  * - Draft All Scenes(Scenes・Script)・Draft All Directions(Direction): まだ書いていないシーンを順に、1シーンずつワンショットで書かせて、できるごとに下書きへ
  *   反映する(Scriptでは、次のシーンに前の台詞の終わりを渡すため)。
  * - Save All(Script・Direction): Saveしていない入力を、すべてのシーンまとめて下書きに保存する(入力はシーン・タブを切り替えても残る。
@@ -119,114 +120,159 @@ function aiBuildStatusLabel(status) {
 }
 
 // ---------------------------------------------------------------------------
-// Send to All Scenesの実行中の処理。音声の生成(RecordingJob)と同じく、パネルから切り離して持つ(別の画面に移っても続け、メニューバーの
-// バッジで進み具合を見せ、Stopで止められるようにする)。提案を集めるだけで下書きは変えないので、ほかの画面の編集とぶつからない。
-// 同時に走らせるのは1つだけ。変わるたびにdocumentへai-build-job-changedを送る
+// AI Editorの生成AIの処理(1回の送信・Send to All Scenes・一括の下書き)。パネルから切り離して走らせ(ai_job.jsのAiJob。別の画面に
+// 移っても続く)、結果を作品ごとに持つ(AI Editorを開き直しても出す。ページを閉じるまで)
 // ---------------------------------------------------------------------------
 const AiBuildJob = {
-  current: null, // {projectId, dramaturgyId, title, step, language, total, index, scene, waitSeconds, stop, result}
-  results: new Map(), // `${projectId}:${dramaturgyId}` → 直前の結果(AI Editorを開き直しても出す。Closeかページを閉じるまで)
+  results: new Map(), // `${projectId}:${dramaturgyId}` → 直前のSend to All Scenesの結果(Closeまで)
+  drafts: new Map(), // 同じkey → 直前の一括の下書きの結果
+  unsent: new Map(), // 同じkey → 送れなかった指示・書きかけの指示(入力欄に戻す)
+  latest: new Map(), // 同じkey → 直前に処理した所({step, language, sceneId, seen})。開き直したときに、その工程・シーンを開く
 
   key(projectId, dramaturgyId) {
     return `${projectId}:${dramaturgyId}`;
   },
 
-  changed() {
-    renderAiBuildJobBadge();
-    document.dispatchEvent(new CustomEvent("ai-build-job-changed"));
+  // 処理を始める(始められなければnull)。specは、projectId・dramaturgyId・title・draftId・step・language・mode・text・references
+  begin(spec, { label, total = 1, sceneId = null }) {
+    const job = AiJob.begin({ projectId: spec.projectId, dramaturgyId: spec.dramaturgyId, title: spec.title, icon: "ai_all", label, total });
+    if (job) this.latest.set(this.key(spec.projectId, spec.dramaturgyId), { step: spec.step, language: spec.language, sceneId, seen: false });
+    return job;
   },
 
-  requestStop() {
-    if (!this.current || this.current.stop) return;
-    this.current.stop = true;
-    this.changed();
+  // 生成AIに1回送り、返事(AiBuildMessageInfo)を受け取る
+  send(job, spec, sceneId) {
+    return AiJob.call(job, () =>
+      apiFetch(`/projects/${spec.projectId}/ai-build/${spec.step}/messages`, {
+        method: "POST",
+        bodyObj: {
+          draft_id: spec.draftId,
+          dramaturgy_id: spec.dramaturgyId,
+          ...(sceneId ? { scene_id: sceneId } : {}),
+          ...(spec.language ? { language: spec.language } : {}),
+          mode: spec.mode,
+          text: spec.text,
+          reference_file_ids: spec.references,
+        },
+        job,
+      })
+    );
   },
 
-  // 進み具合の文(実行中でなければ空文字)
-  status() {
-    const j = this.current;
-    if (!j) return "";
-    if (j.stop) return t("aiBuild.batch.stopping");
-    const working = t("aiBuild.sendAll.working", { index: j.index + 1, total: j.total, scene: j.scene });
-    return j.waitSeconds ? `${working} ${t("common.waitingRateLimit", { seconds: j.waitSeconds })}` : working;
+  // 終わったことを知らせる。この作品のAI Editorを出していなければ、開けば確かめられることを添える
+  finish(job, spec, { changed = false, message = "", kind = "ok" } = {}) {
+    const panel = openedPanel("ai-build-panel");
+    const shown = !!panel && panel.projectId === spec.projectId && panel.dramaturgyId === spec.dramaturgyId;
+    if (message) {
+      showToast(shown || kind === "error" ? message : `${spec.title ? `${spec.title}: ` : ""}${message}${t("common.sentenceSeparator")} ${t("aiBuild.sendAll.openToReview")}`, kind);
+    }
+    AiJob.end(job, { changed });
   },
 
-  // targets({sceneId, label})に1シーンずつ送る。失敗したシーンは飛ばす。設定の誤り(400等)・接続の失敗・続けての失敗では止める
-  async run({ projectId, dramaturgyId, title, draftId, step, language, mode, text, references, skipped, targets }) {
-    if (this.current) return;
-    const result = { step, language, mode, text, total: targets.length, skipped, done: 0, stopped: false, seen: false, items: [], failures: [] };
-    const job = (this.current = { projectId, dramaturgyId, title, step, language, total: targets.length, index: 0, scene: "", waitSeconds: 0, stop: false, result });
-    this.results.set(this.key(projectId, dramaturgyId), result);
+  // 次も失敗する見込みが高い失敗(設定の誤り・接続の失敗・1日の上限・続けての失敗)か
+  hopeless(e, failuresInRow) {
+    return (e.status !== 502 && e.status !== 429) || e.limit === "rpd" || failuresInRow >= AI_BUILD_BATCH_MAX_FAILURES;
+  },
+
+  // 1回の送信。失敗した発言は記録されないので、指示を入力欄に戻す
+  async runSend(spec, { label, sceneId }) {
+    const job = this.begin(spec, { label, sceneId });
+    if (!job) return false;
+    this.send(job, spec, sceneId).then(
+      () => this.finish(job, spec, { message: t("aiBuild.replied") }),
+      (e) => {
+        this.unsent.set(this.key(spec.projectId, spec.dramaturgyId), spec.text);
+        this.finish(job, spec, { message: e.detail || e.message || String(e), kind: "error" });
+      }
+    );
+    return true;
+  },
+
+  // Send to All Scenes: targets({sceneId, label})に1シーンずつ送り、提案を集める(下書きは変えない)。失敗したシーンは飛ばす
+  async runSendAll(spec, { skipped, targets }) {
+    const job = this.begin(spec, {
+      total: targets.length,
+      label: (j) => t("aiBuild.sendAll.working", { index: j.index + 1, total: j.total, scene: j.scene }),
+    });
+    if (!job) return;
+    const key = this.key(spec.projectId, spec.dramaturgyId);
+    const result = { step: spec.step, language: spec.language, text: spec.text, total: targets.length, skipped, done: 0, stopped: false, running: true, items: [], failures: [] };
+    this.results.set(key, result);
     let failuresInRow = 0;
     for (const [i, target] of targets.entries()) {
       if (job.stop) {
         result.stopped = true;
         break;
       }
-      Object.assign(job, { index: i, scene: target.label, waitSeconds: 0 });
-      this.changed();
+      AiJob.step(job, i, target.label);
       try {
-        const reply = await withRateLimitRetry(
-          () =>
-            apiFetch(`/projects/${projectId}/ai-build/${step}/messages`, {
-              method: "POST",
-              bodyObj: {
-                draft_id: draftId,
-                dramaturgy_id: dramaturgyId,
-                scene_id: target.sceneId,
-                mode,
-                text,
-                reference_file_ids: references,
-                ...(language ? { language } : {}),
-              },
-            }),
-          (left) => {
-            job.waitSeconds = left;
-            this.changed();
-          },
-          () => job.stop
-        );
-        result.items.push({ label: target.label, sceneId: target.sceneId, message: reply });
+        result.items.push({ label: target.label, sceneId: target.sceneId, message: await this.send(job, spec, target.sceneId) });
         result.done += 1;
         failuresInRow = 0;
       } catch (e) {
         result.failures.push(`${target.label}: ${e.detail || e.message}`);
         failuresInRow += 1;
-        if ((e.status !== 502 && e.status !== 429) || e.limit === "rpd" || failuresInRow >= AI_BUILD_BATCH_MAX_FAILURES) {
+        if (this.hopeless(e, failuresInRow)) {
           result.stopped = i + 1 < targets.length;
           break;
         }
       }
     }
-    this.current = null;
-    const panel = openedPanel("ai-build-panel");
-    result.seen = !!panel && panel.projectId === projectId && panel.dramaturgyId === dramaturgyId;
-    if (!result.seen) {
-      const count = result.items.filter((i) => i.message.proposal).length;
-      const head = result.stopped
-        ? t("aiBuild.sendAll.stopped", { done: result.done, total: result.total, count })
-        : t("aiBuild.sendAll.result", { total: result.total, count });
-      showToast(`${title ? `${title}: ` : ""}${head} ${t("aiBuild.sendAll.openToReview")}`, result.failures.length || result.stopped ? "warn" : "ok");
+    result.running = false;
+    if (!result.done && result.failures.length) this.unsent.set(key, spec.text);
+    const count = result.items.filter((i) => i.message.proposal).length;
+    this.finish(job, spec, {
+      message: result.stopped ? t("aiBuild.sendAll.stopped", { done: result.done, total: result.total, count }) : t("aiBuild.sendAll.result", { total: result.total, count }),
+      kind: result.failures.length || result.stopped ? "warn" : "ok",
+    });
+  },
+
+  // 一括の下書き: targetsを順に、1シーンずつワンショットで書かせて、できるごとに下書きに反映する(1シーンに1回の呼び出しなので、応答の
+  // 長さの上限はシーンごと)。失敗したシーンは飛ばす
+  async runDraftAll(spec, { noun, targets }) {
+    const job = this.begin(spec, {
+      total: targets.length,
+      label: (j) => t("aiBuild.batch.working", { noun, index: j.index + 1, total: j.total, scene: j.scene }),
+    });
+    if (!job) return;
+    const key = this.key(spec.projectId, spec.dramaturgyId);
+    const result = { step: spec.step, done: 0, total: targets.length, stopped: false, failures: [], warnings: [] };
+    this.drafts.delete(key);
+    let failuresInRow = 0;
+    for (const [i, target] of targets.entries()) {
+      if (job.stop) {
+        result.stopped = true;
+        break;
+      }
+      AiJob.step(job, i, target.label);
+      try {
+        const reply = await this.send(job, spec, target.sceneId);
+        result.warnings.push(...(reply.warnings || []).map((w) => `${target.label}: ${w}`));
+        if (!reply.proposal) throw new ApiError(502, t("aiBuild.batch.nothingToApply", { noun }));
+        await apiFetch(`/projects/${spec.projectId}/ai-build/messages/${reply.id}/apply`, {
+          method: "POST",
+          bodyObj: { draft_id: spec.draftId },
+          job,
+        });
+        result.done += 1;
+        failuresInRow = 0;
+      } catch (e) {
+        result.failures.push(`${target.label}: ${e.detail || e.message}`);
+        failuresInRow += 1;
+        if (this.hopeless(e, failuresInRow)) {
+          result.stopped = i + 1 < targets.length;
+          break;
+        }
+      }
     }
-    this.changed();
+    this.drafts.set(key, result);
+    this.finish(job, spec, {
+      changed: result.done > 0,
+      message: t("aiBuild.batch.saved", { done: result.done, total: result.total, noun }),
+      kind: result.failures.length || result.stopped ? "warn" : "ok",
+    });
   },
 };
-
-// メニューバーのバッジ(Send to All Scenesの実行中だけ出す)
-function renderAiBuildJobBadge() {
-  const badge = document.getElementById("ai-build-badge");
-  if (!badge) return;
-  const j = AiBuildJob.current;
-  badge.hidden = !j;
-  if (!j) {
-    badge.innerHTML = "";
-    return;
-  }
-  badge.innerHTML = `${iconLabel("ai_all", escapeHtml(`${j.title ? `${j.title} · ` : ""}${j.index + 1}/${j.total}`))}
-    <button type="button" class="btn" id="ai-build-badge-stop" ${j.stop ? "disabled" : ""}>${escapeHtml(t("common.button.stop"))}</button>`;
-  badge.title = AiBuildJob.status();
-  badge.querySelector("#ai-build-badge-stop").addEventListener("click", () => AiBuildJob.requestStop());
-}
 
 customElements.define(
   "ai-build-panel",
@@ -246,22 +292,22 @@ customElements.define(
       this.sceneId = null; // シーンごとの工程で選んだシーン
       this.translationLanguage = null; // 言語ごとの工程(Translation)で訳す言語(右側の欄で選ぶ)
       this.sendAllResult = null; // Send to All Scenesの結果({step, language, mode, text, total, skipped, done, stopped, items: [{label, message}], failures})
-      this.busy = null; // 生成AIの応答待ち等の説明(null=待っていない)
+      this.busy = null; // 反映・保存を待つ間の説明(null=待っていない。生成AIの処理はAiJobが持つ)
       this.chatInput = "";
-      this.batch = null; // Draft All Scenesの進行中の状態({stop})
       this.batchResult = null; // 直前のDraft All Scenesの結果({step, done, total, stopped, failures, warnings})
-      this.followedJob = null; // この画面に進み具合を出している、Send to All Scenesの処理(AiBuildJob.current)
       this.onJobChanged = () => this.jobChanged();
+      this.onJobFinished = (ev) => this.jobFinished(ev.detail);
     }
 
     disconnectedCallback() {
-      document.removeEventListener("ai-build-job-changed", this.onJobChanged);
-      // 一括の下書きは下書きを書き換えながら進むので、画面を離れたら止める(黙って止めない)
-      if (this.batch && this.batch !== this.followedJob) showToast(t("aiBuild.batch.leftPanel"), "warn");
+      document.removeEventListener("ai-job-changed", this.onJobChanged);
+      document.removeEventListener("ai-job-finished", this.onJobFinished);
+      if (this.dramaturgyId && this.chatInput.trim()) AiBuildJob.unsent.set(this.key(), this.chatInput); // 書きかけの指示を残す
     }
 
     connectedCallback() {
-      document.addEventListener("ai-build-job-changed", this.onJobChanged);
+      document.addEventListener("ai-job-changed", this.onJobChanged);
+      document.addEventListener("ai-job-finished", this.onJobFinished);
       this.innerHTML = `
         <div class="panel-header" id="ab-header"></div>
         <div class="panel-body ab-body" id="ab-body"><p class="placeholder">${escapeHtml(t("common.loading"))}</p></div>
@@ -272,6 +318,7 @@ customElements.define(
       this.projectId = projectId;
       this.dramaturgyId = dramaturgyId;
       this.draft = new EditorDraft(projectId);
+      const running = AiJob.current;
       try {
         if (!(await this.draft.ensure())) {
           this.dispatchEvent(new CustomEvent("ai-build-closed", { bubbles: true }));
@@ -286,20 +333,24 @@ customElements.define(
         const first = this.steps.find((s) => s.available);
         this.activeStep = first ? first.key : null;
         // 実行中か、まだ見ていない結果があれば、その工程を開く
-        const last = AiBuildJob.results.get(AiBuildJob.key(projectId, dramaturgyId)) || null;
-        this.sendAllResult = last;
+        const last = AiBuildJob.latest.get(this.key());
         if (last && !last.seen) {
           this.activeStep = last.step;
           if (last.language) this.translationLanguage = last.language;
+          if (last.sceneId) this.sceneId = last.sceneId;
         }
         await this.reloadContent();
         await this.reloadMessages();
+        if (running && AiJob.current !== running) {
+          // 読む間に処理が終わった
+          await this.draft.refresh();
+          await this.reloadContent();
+          await this.reloadMessages();
+        }
       } catch (e) {
         showApiError(e);
       }
-      const job = this.ownJob();
-      if (job) this.followJob(job);
-      else if (this.sendAllResult) this.sendAllResult.seen = true;
+      this.takeResults();
       this.render();
     }
 
@@ -355,9 +406,18 @@ customElements.define(
       return editor ? editor.unsavedSynopsisCount() : 0;
     }
 
+    // SceneEditsで未保存の入力を引くときの工程の名前(訳文は言語ごと)
+    editStep() {
+      return this.activeStep === "translation" ? SceneEdits.translationStep(this.translationLanguage) : this.activeStep;
+    }
+
     // 未保存の入力があれば、先に保存するよう知らせてtrueを返す
     blockedByUnsaved() {
       const count = this.unsavedCount();
+      if (!count && UnsavedInput.dirty()) {
+        showToast(t("aiBuild.unsavedViewFirst"), "error");
+        return true;
+      }
       if (!count) return false;
       const message = this.activeStep === "scenes" ? t("aiBuild.unsavedSynopsisFirst", { count }) : t("scriptCsv.unsavedFirst", { count });
       showToast(message, "error");
@@ -425,7 +485,7 @@ customElements.define(
         </div>`;
       attachSplitter(body.querySelector("#ab-splitter"), "--ab-left", (left, width) => `${((left / width) * 100).toFixed(1)}%`);
       this.renderView(body.querySelector("#ab-view"));
-      this.lockSynopsisEditor();
+      UnsavedInput.clear();
       this.refreshChat();
     }
 
@@ -586,11 +646,11 @@ customElements.define(
       const entries = this.sceneEntries();
       const sceneSelect = this.querySelector("#ab_scene");
       if (sceneSelect) {
-        sceneSelect.disabled = !!this.busy; // 生成の途中でシーンを切り替えさせない
+        sceneSelect.disabled = !!this.busy;
         const labels = new Map(entries.map((e) => [e.scene.id, e.label]));
         for (const option of sceneSelect.options) {
           const label = labels.get(option.value) || option.textContent;
-          option.textContent = SceneEdits.has(this.activeStep, option.value) ? `● ${label} ${t("aiBuild.unsavedMark")}` : label;
+          option.textContent = SceneEdits.has(this.editStep(), option.value) ? `● ${label} ${t("aiBuild.unsavedMark")}` : label;
         }
       }
       const sendAll = this.querySelector("#ab_send_all"); // 対象のシーンの数は、右側で作ったり消したりすると変わる
@@ -609,10 +669,7 @@ customElements.define(
       const r = this.batchResult && this.batchResult.step === this.activeStep ? this.batchResult : null;
       const list = (title, items) =>
         items.length ? `<div>${escapeHtml(title)}</div><ul>${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>` : "";
-      const batchButtons = () =>
-        this.batch
-          ? `<button type="button" class="btn" id="ab_batch_stop" ${this.batch.stop ? "disabled" : ""}>${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>`
-          : `<button type="button" class="btn btn-primary" id="ab_batch" ${targets && !this.busy ? "" : "disabled"}
+      const batchButtons = () => `<button type="button" class="btn btn-primary" id="ab_batch" ${targets && !this.busy ? "" : "disabled"}
               title="${escapeAttr(t("aiBuild.batch.title", { noun: batchStep.noun }))}">${iconLabel("ai_all", escapeHtml(batchStep.button))}</button>
             ${ownSave ? "" : `<button type="button" class="btn btn-primary" id="ab_save_all" ${unsaved && !this.busy ? "" : "disabled"}
               title="${escapeAttr(t("aiBuild.saveAllTitle"))}">${iconLabel("save", escapeHtml(`${t("aiBuild.saveAll")}${unsaved ? ` (${unsaved})` : ""}`))}</button>`}`;
@@ -620,7 +677,7 @@ customElements.define(
         ${batchStep ? batchButtons() : ""}
         ${withCsv ? ScriptCsv.buttonsHtml(!entries.length || !!this.busy, csvKind) : ""}
         ${resettable ? `<button type="button" class="btn" id="ab_reset" title="${escapeAttr(t("sceneReset.stepTitle", { kind: SceneReset.kindLabel(this.activeStep) }))}"
-            ${!this.busy && !this.batch && SceneReset.hasAny(this.activeStep, this.dramaturgy) ? "" : "disabled"}>${iconLabel("reset", escapeHtml(t("sceneReset.stepButton", { kind: SceneReset.kindLabel(this.activeStep) })))}</button>` : ""}
+            ${!this.busy && SceneReset.hasAny(this.activeStep, this.dramaturgy) ? "" : "disabled"}>${iconLabel("reset", escapeHtml(t("sceneReset.stepButton", { kind: SceneReset.kindLabel(this.activeStep) })))}</button>` : ""}
         ${this.activeStep === "script" ? ScriptCsv.pdfButtonHtml(!entries.length || !!this.busy) : ""}
         ${
           batchStep
@@ -631,6 +688,7 @@ customElements.define(
         ${
           r
             ? `<div class="ab-batch-result"><b>${escapeHtml(r.stopped ? t("aiBuild.batch.stoppedResult", { done: r.done, total: r.total }) : t("aiBuild.batch.finishedResult", { done: r.done, total: r.total }))}</b>
+                <button type="button" class="btn" id="ab_batch_close">${escapeHtml(t("common.button.close"))}</button>
                 ${list(t("aiBuild.batch.failures", { button: aiBuildBatchStep(r.step).button }), r.failures)}${list(t("reconcile.warnings"), r.warnings)}</div>`
             : ""
         }
@@ -657,6 +715,7 @@ customElements.define(
             showApiError(e);
           }
           this.batchResult = null;
+          AiBuildJob.drafts.delete(this.key());
           this.render();
         });
       }
@@ -664,16 +723,12 @@ customElements.define(
       if (start) start.addEventListener("click", () => this.draftAllScenes());
       const saveAll = tools.querySelector("#ab_save_all");
       if (saveAll) saveAll.addEventListener("click", () => this.saveAll());
-      const stop = tools.querySelector("#ab_batch_stop");
-      if (stop) {
-        stop.addEventListener("click", () => {
-          if (this.batch === AiBuildJob.current) {
-            AiBuildJob.requestStop();
-            return;
-          }
-          this.batch.stop = true;
-          this.busy = t("aiBuild.batch.stopping");
-          this.refreshChat();
+      const close = tools.querySelector("#ab_batch_close");
+      if (close) {
+        close.addEventListener("click", () => {
+          this.batchResult = null;
+          AiBuildJob.drafts.delete(this.key());
+          this.drawSceneTools();
         });
       }
     }
@@ -691,7 +746,7 @@ customElements.define(
 
     sendAllButtonHtml(disabled) {
       const count = this.sendAllTargets().length;
-      return `<button type="button" class="btn btn-primary" id="ab_send_all" ${count && !disabled && !AiBuildJob.current ? "" : "disabled"}
+      return `<button type="button" class="btn btn-primary" id="ab_send_all" ${count && !disabled ? "" : "disabled"}
         title="${escapeAttr(t("aiBuild.sendAll.title"))}">${iconLabel("ai_all", escapeHtml(`${t("aiBuild.sendAll.button")} (${count})`))}</button>`;
     }
 
@@ -713,9 +768,11 @@ customElements.define(
         })
         .join("");
       const failures = r.failures.length ? `<div>${escapeHtml(t("aiBuild.sendAll.failures"))}</div><ul>${r.failures.map((f) => `<li>${escapeHtml(f)}</li>`).join("")}</ul>` : "";
-      const head = r.stopped
-        ? t("aiBuild.sendAll.stopped", { done: r.done, total: r.total, count: proposals })
-        : t("aiBuild.sendAll.result", { total: r.total, count: proposals });
+      const head = r.running
+        ? t("aiBuild.sendAll.partial", { done: r.done, total: r.total, count: proposals })
+        : r.stopped
+          ? t("aiBuild.sendAll.stopped", { done: r.done, total: r.total, count: proposals })
+          : t("aiBuild.sendAll.result", { total: r.total, count: proposals });
       const skipped = r.skipped ? ` · ${t("aiBuild.sendAll.skipped", { count: r.skipped })}` : "";
       return `<div class="ab-batch-result"><b>${escapeHtml(head)}</b>
         <div class="field-hint">${escapeHtml(t("aiBuild.sendAll.instruction", { text: r.text || t("aiBuild.noRequest") }))}${escapeHtml(skipped)}</div>
@@ -738,14 +795,14 @@ customElements.define(
       if (close) {
         close.addEventListener("click", () => {
           this.sendAllResult = null;
-          AiBuildJob.results.delete(AiBuildJob.key(this.projectId, this.dramaturgyId));
+          AiBuildJob.results.delete(this.key());
           this.drawSceneTools();
         });
       }
     }
 
     async sendToAllScenes() {
-      if (this.busy || AiBuildJob.current) return;
+      if (this.busy || AiJob.busy()) return;
       const text = this.chatInput.trim();
       const mode = this.mode;
       if (mode === "dialogue" && !text) {
@@ -778,74 +835,73 @@ customElements.define(
       if (!confirm(message)) return;
       // 送った指示は入力欄から消す(各シーンの会話に記録される)
       this.chatInput = "";
-      AiBuildJob.run({
-        projectId: this.projectId,
-        dramaturgyId: this.dramaturgyId,
-        title: this.dramaturgy.title || "",
-        draftId: this.draft.draftId,
-        step,
-        language,
-        mode,
-        text,
-        references: [...this.selectedRefs],
+      AiBuildJob.runSendAll(this.jobSpec(mode, text), {
         skipped,
         targets: targets.map((entry) => ({ sceneId: entry.scene.id, label: entry.label })),
       });
     }
 
-    // このパネルの作品の、Send to All Scenesの実行中の処理(無ければnull)
-    ownJob() {
-      const job = AiBuildJob.current;
-      return job && job.projectId === this.projectId && job.dramaturgyId === this.dramaturgyId ? job : null;
+    key() {
+      return AiBuildJob.key(this.projectId, this.dramaturgyId);
     }
 
-    // 実行中の処理の状態を、この画面に写す
-    followJob(job) {
-      this.followedJob = job;
-      this.batch = job;
-      this.busy = AiBuildJob.status();
-      this.sendAllResult = job.result;
+    // 生成AIの処理が始まった・進んだ: 集まった提案を出す(進み具合と停止は、上の帯)
+    jobChanged() {
+      if (!this.dramaturgy || !AiJob.locks(this.projectId)) return;
+      this.sendAllResult = AiBuildJob.results.get(this.key()) || null;
+      this.drawSceneTools();
     }
 
-    // Send to All Scenesの進み具合が変わった・終わった
-    async jobChanged() {
-      if (!this.dramaturgy) return; // 読み込み中(loadが状態を写す)
-      const job = this.ownJob();
-      if (job) {
-        const started = this.followedJob !== job;
-        this.followJob(job);
-        if (started) this.lockSynopsisEditor();
-        this.refreshChat();
-        return;
-      }
-      const finished = this.followedJob;
-      if (!finished) {
-        this.drawSceneTools(); // ほかの作品の処理: 送信のボタンの可否だけが変わる
-        return;
-      }
-      this.followedJob = null;
-      this.batch = null;
-      this.busy = null;
-      const result = finished.result;
-      if (!result.done && result.failures.length && !this.chatInput) this.chatInput = result.text; // 1つも送れなければ、指示を入力欄に戻す
+    // 生成AIの処理が終わった: 返事と結果を出す。下書きが変わっていなければ、右側は描き直さない
+    async jobFinished({ job, changed, owner }) {
+      if (!this.dramaturgy || job.projectId !== this.projectId || (owner && this.contains(owner))) return;
+      this.takeResults();
       try {
+        if (changed) {
+          await this.draft.refresh();
+          await this.reloadContent();
+        }
         await this.reloadMessages();
       } catch (e) {
         showApiError(e);
       }
-      this.render();
+      if (changed) this.render();
+      else this.refreshChat();
     }
 
-    // Scenesの題・あらすじの欄: 処理が終わると描き直すので、途中の入力が消えないように、その間は入力させない
-    lockSynopsisEditor() {
-      const editor = this.embeddedEditor();
-      if (this.activeStep === "scenes" && editor && this.ownJob()) editor.inert = true;
+    // AiBuildJobが持つ、この作品の結果を画面に写す
+    takeResults() {
+      const key = this.key();
+      this.sendAllResult = AiBuildJob.results.get(key) || null;
+      this.batchResult = AiBuildJob.drafts.get(key) || null;
+      const latest = AiBuildJob.latest.get(key);
+      if (latest && !AiJob.locks(this.projectId)) latest.seen = true;
+      if (AiBuildJob.unsent.has(key)) {
+        this.chatInput = this.chatInput || AiBuildJob.unsent.get(key);
+        AiBuildJob.unsent.delete(key);
+      }
+    }
+
+    // 生成AIに送るものの、工程に共通の部分
+    jobSpec(mode, text) {
+      return {
+        projectId: this.projectId,
+        dramaturgyId: this.dramaturgyId,
+        title: this.dramaturgy.title || "",
+        draftId: this.draft.draftId,
+        step: this.activeStep,
+        language: this.perLanguage() ? this.translationLanguage : null,
+        mode,
+        text,
+        references: [...this.selectedRefs],
+      };
     }
 
     // Send to All Scenesで集めた提案を反映する(下書きに入る。Undoは各シーンの会話から)
     async applySendAll(messageIds) {
       if (this.busy || !messageIds.length) return;
       if (this.activeStep === "scenes" && this.blockedByUnsaved()) return; // 反映すると右側を描き直す
+      if (!UnsavedInput.confirmLeave("tab")) return;
       this.busy = t("aiBuild.applying");
       this.refreshChat();
       let applied = 0;
@@ -902,11 +958,9 @@ customElements.define(
       return batchStep ? this.sceneEntries().filter(({ scene }) => batchStep.target(scene, { language: this.translationLanguage })) : [];
     }
 
-    // まだ書いていないシーンを順に、1シーンずつワンショットで書かせて下書きに反映する(1シーンに1回の呼び出しなので、応答の長さの
-    // 上限はシーンごと)。失敗したシーンは飛ばす。設定の誤り(400等)・接続の失敗・続けての失敗では止める
+    // まだ書いていないシーンを順に書かせて下書きに反映する(AiBuildJob.runDraftAll)
     async draftAllScenes() {
-      if (this.busy) return;
-      if (this.blockedByUnsaved()) return;
+      if (this.busy || AiJob.busy() || this.blockedByUnsaved()) return;
       const step = this.activeStep;
       const { noun, notice } = aiBuildBatchStep(step);
       try {
@@ -927,75 +981,10 @@ customElements.define(
         t("aiBuild.batch.continue"),
       ].join("\n");
       if (!confirm(message)) return;
-      const batch = (this.batch = { stop: false });
-      const result = { step, done: 0, total: targets.length, stopped: false, failures: [], warnings: [] };
-      this.batchResult = null;
-      const references = [...this.selectedRefs];
-      const view = this.embeddedEditor();
-      if (view) view.inert = true; // 反映の途中の下書きに、古い内容をSaveさせない
-      let failuresInRow = 0;
-      for (const [i, entry] of targets.entries()) {
-        if (batch.stop || !this.isConnected) {
-          result.stopped = true;
-          break;
-        }
-        const working = t("aiBuild.batch.working", { noun, index: i + 1, total: targets.length, scene: entry.label });
-        this.busy = working;
-        this.refreshChat();
-        try {
-          // 生成AIの上限(429)なら待って同じシーンを送り直す(失敗の数には数えない)
-          const reply = await withRateLimitRetry(
-            () =>
-              apiFetch(`/projects/${this.projectId}/ai-build/${step}/messages`, {
-                method: "POST",
-                bodyObj: {
-                  draft_id: this.draft.draftId,
-                  dramaturgy_id: this.dramaturgyId,
-                  scene_id: entry.scene.id,
-                  mode: "one_shot",
-                  text,
-                  reference_file_ids: references,
-                  ...(this.perLanguage() ? { language: this.translationLanguage } : {}),
-                },
-              }),
-            (left) => {
-              this.busy = `${working} ${t("common.waitingRateLimit", { seconds: left })}`;
-              this.refreshChat();
-            },
-            () => batch.stop || !this.isConnected
-          );
-          this.busy = working;
-          if (!this.isConnected) return; // 別のパネルに移った(提案は会話に残り、後からApplyできる)
-          result.warnings.push(...(reply.warnings || []).map((w) => `${entry.label}: ${w}`));
-          if (!reply.proposal) throw new ApiError(502, t("aiBuild.batch.nothingToApply", { noun }));
-          await apiFetch(`/projects/${this.projectId}/ai-build/messages/${reply.id}/apply`, {
-            method: "POST",
-            bodyObj: { draft_id: this.draft.draftId },
-          });
-          this.draft.noteChange();
-          result.done += 1;
-          failuresInRow = 0;
-        } catch (e) {
-          result.failures.push(`${entry.label}: ${e.detail || e.message}`);
-          failuresInRow += 1;
-          if ((e.status !== 502 && e.status !== 429) || e.limit === "rpd" || failuresInRow >= AI_BUILD_BATCH_MAX_FAILURES) {
-            result.stopped = i + 1 < targets.length;
-            break;
-          }
-        }
-      }
-      this.batch = null;
-      this.busy = null;
-      if (!this.isConnected) return;
-      this.batchResult = result;
-      try {
-        await this.reloadContent();
-        await this.reloadMessages();
-      } catch (e) {
-        showApiError(e);
-      }
-      this.render();
-      showToast(t("aiBuild.batch.saved", { done: result.done, total: result.total, noun }), result.failures.length ? "warn" : "ok");
+      AiBuildJob.runDraftAll(this.jobSpec("one_shot", text), {
+        noun,
+        targets: targets.map((entry) => ({ sceneId: entry.scene.id, label: entry.label })),
+      });
     }
 
     // シーンごとの工程の、シーンの選択(切り替えると、そのシーンの会話と内容に描き直す)
@@ -1012,6 +1001,11 @@ customElements.define(
       const select = box.querySelector("#ab_scene");
       if (select) {
         select.addEventListener("change", async () => {
+          // Scenesの工程は右側を描き直さないので、入力は残る
+          if (this.activeStep !== "scenes" && !UnsavedInput.confirmLeave("tab")) {
+            select.value = this.sceneId;
+            return;
+          }
           this.sceneId = select.value;
           try {
             await this.reloadMessages();
@@ -1196,29 +1190,15 @@ customElements.define(
         showToast(t("aiBuild.enterMessage"), "error");
         return;
       }
-      this.busy = t("aiBuild.thinking");
+      if (this.blockedByUnsaved()) return;
+      const stepLabel = this.step() ? this.step().label : "";
+      this.chatInput = "";
+      const started = await AiBuildJob.runSend(this.jobSpec(this.mode, text), {
+        sceneId: this.perScene() ? this.sceneId : null,
+        label: () => t("aiBuild.thinking", { step: stepLabel }),
+      });
+      if (!started) this.chatInput = text;
       this.refreshChat();
-      try {
-        await apiFetch(`/projects/${this.projectId}/ai-build/${this.activeStep}/messages`, {
-          method: "POST",
-          bodyObj: {
-            draft_id: this.draft.draftId,
-            dramaturgy_id: this.dramaturgyId,
-            ...(this.perScene() ? { scene_id: this.sceneId } : {}),
-            ...(this.perLanguage() ? { language: this.translationLanguage } : {}),
-            mode: this.mode,
-            text,
-            reference_file_ids: [...this.selectedRefs],
-          },
-        });
-        this.chatInput = "";
-        await this.reloadMessages();
-      } catch (e) {
-        showApiError(e); // 失敗した発言は記録されないので、入力はそのまま残す
-      } finally {
-        this.busy = null;
-        this.refreshChat();
-      }
     }
 
     async clear() {
@@ -1238,15 +1218,14 @@ customElements.define(
 
     async proposalAction(messageId, action) {
       if (this.busy) return;
-      if (this.activeStep === "scenes" && this.unsavedCount() && !confirm(t("aiBuild.confirmDiscardSynopsis"))) return;
       if (
-        this.perScene() &&
-        SceneEdits.has(this.activeStep, this.sceneId) &&
-        !confirm(t("aiBuild.confirmDiscardUnsaved"))
+        this.perScene() && SceneEdits.has(this.editStep(), this.sceneId)
+          ? !confirm(t("aiBuild.confirmDiscardUnsaved"))
+          : !UnsavedInput.confirmLeave("tab")
       ) {
         return;
       }
-      if (this.perScene()) SceneEdits.discard(this.activeStep, this.sceneId);
+      let changed = false;
       this.busy = action === "apply" ? t("aiBuild.applying") : t("aiBuild.undoing");
       this.refreshChat();
       try {
@@ -1257,6 +1236,8 @@ customElements.define(
         // Send to All Scenesの結果の一覧にも反映する(古いままだと「すべて反映」が反映済みの提案で断られて止まる)
         const collected = this.sendAllResult && this.sendAllResult.items.find((i) => i.message.id === messageId);
         if (collected) collected.message = message;
+        changed = true;
+        if (this.perScene()) SceneEdits.discard(this.editStep(), this.sceneId);
         this.draft.noteChange();
         await this.reloadContent();
         await this.reloadMessages();
@@ -1268,7 +1249,8 @@ customElements.define(
         showApiError(e);
       } finally {
         this.busy = null;
-        this.render();
+        if (changed) this.render();
+        else this.refreshChat(); // 断られたら、右側の入力を残す
       }
     }
 

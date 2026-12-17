@@ -58,7 +58,8 @@
       "title": "Title",
       "synopsis": "Synopsis"
     },
-    "untitled": "(Untitled)"
+    "untitled": "(Untitled)",
+    "confirmUnsaved": "There is unsaved input. If you continue, that input is lost. Continue?"
   },
   "api": {
     "notConnected": "Not connected to a server. Run Connection > Connect to Server... first.",
@@ -347,7 +348,6 @@
     "target": "Target: about {{count}} characters"
   },
   "draft": {
-    "waitForSendAll": "The generative AI is processing the instruction to all scenes. Save the version after it finishes, or stop it with the badge at the top first.",
     "staleConfirm": "The editing draft is based on an old version (v{{base}}), so it cannot be confirmed. Discard the unconfirmed changes ({{count}}) and reopen from the current version (v{{current}})?",
     "noVersion": "No version",
     "unconfirmedChanges_one": "{{count}} unconfirmed change",
@@ -722,6 +722,8 @@
     "defaultLogTitle": "Reconciliation after editing the script",
     "addToLog": "Add to Change Log",
     "startOver": "Start Over",
+    "finishHere": "Finish Here",
+    "finishedElsewhere": "Reconcile from Script finished its work. Open it from Tools to continue.",
     "current": "Current:",
     "workSynopsis": "Synopsis of the whole work",
     "noTextChanges": "No text fields change.",
@@ -838,6 +840,9 @@
       "registeredInWork": "Registered (in This Work)",
       "generating": "Generating...",
       "checking": "Checking...",
+      "working": "Making the character settings of \"{{name}}\"…",
+      "workingCheck": "Checking \"{{name}}\" for conflicts…",
+      "checked": "Finished checking \"{{name}}\" for conflicts. Open the Character Editor to see the result.",
       "check": "Check",
       "merge": "Merge",
       "replace": "Replace",
@@ -896,6 +901,12 @@
       "neutral": "neutral"
     }
   },
+  "aiJob": {
+    "busy": "The generative AI is busy with another job (one at a time): {{status}}",
+    "locked": "You cannot edit while the generative AI is working. Wait until it finishes, or stop it with Stop at the top.",
+    "lockHint": "Until it finishes, works, characters and locations are view-only.",
+    "stopping": "Stopping after the current item…"
+  },
   "aiBuild": {
     "title": "AI Editor — {{title}}",
     "mode": {
@@ -914,7 +925,6 @@
       "translation": "Translates all lines of the selected scene into the language chosen on the right (natural phrasing rather than literal translation, following the translation guidelines)"
     },
     "batch": {
-      "leftPanel": "The batch draft was stopped because you left the AI Editor (finished scenes are saved to the draft; press the button again to write the rest).",
       "scenesNoun": "synopsis",
       "scenesButton": "Draft All Scenes",
       "scriptNoun": "lines",
@@ -928,7 +938,6 @@
       "stoppedResult": "Stopped midway: saved {{done}}/{{total}} scenes to the draft (no need to Save each scene)",
       "finishedResult": "Finished: saved {{done}}/{{total}} scenes to the draft (no need to Save each scene)",
       "failures": "Scenes that could not be written (press {{button}} again to write the rest)",
-      "stopping": "Stopping after the current scene…",
       "confirm": "Write {{count}} scene(s) without {{noun}} in order, saving each to the draft as it is done (calls the generative AI {{count}} times, which may cost money).",
       "request": "Request: {{text}}",
       "noRequest": "(none; text in the input on the left is used for all scenes)",
@@ -971,6 +980,7 @@
       "mode": "Mode: {{mode}}",
       "collect": "Proposals are collected, not applied (review them, then apply per scene or all at once).",
       "working": "Sending to all scenes… {{index}}/{{total}}: {{scene}}",
+      "partial": "Sending: {{done}}/{{total}} scenes answered, {{count}} with proposals",
       "result": "Finished: {{count}} of {{total}} scenes have proposals",
       "stopped": "Stopped: sent to {{done}}/{{total}} scenes; {{count}} have proposals",
       "instruction": "Instruction: {{text}}",
@@ -983,7 +993,7 @@
     "stepNotReady": "This step is not available yet.",
     "unsavedMark": "(unsaved)",
     "saveAll": "Save All",
-    "saveAllTitle": "Save the unsaved line and direction input of all scenes to the draft at once.",
+    "saveAllTitle": "Save the unsaved line, direction and translation input of all scenes to the draft at once.",
     "unsavedScenes": "Unsaved: {{count}} scene(s)",
     "allSaved": "All saved to the draft",
     "savingToDraft": "Saving to the draft…",
@@ -1008,10 +1018,11 @@
     "proposedLines": "Proposed lines",
     "proposalDetails": "Proposal details",
     "enterMessage": "Enter a message.",
-    "thinking": "The generative AI is thinking… (a local generative AI may take minutes)",
+    "thinking": "Waiting for the reply in the AI Editor ({{step}})… (a local generative AI may take minutes)",
+    "replied": "The generative AI replied.",
     "confirmClear": "Clear the conversation of {{target}}? (The content of the work does not change.)",
     "confirmDiscardUnsaved": "This scene has unsaved input on the right. If you continue, that input is lost. Continue?",
-    "confirmDiscardSynopsis": "There is unsaved title or synopsis input on the right. If you continue, that input is lost. Continue?",
+    "unsavedViewFirst": "There is unsaved input on the right. Save it with Save on the right first.",
     "unsavedSynopsisFirst": "{{count}} scene(s) have unsaved title or synopsis input. Save them with Save on the right first.",
     "applying": "Applying the proposal to the draft…",
     "undoing": "Undoing the proposal…",
@@ -1315,8 +1326,8 @@
       "stale": "The directed script disagrees with the current line (the current line is translated)",
       "confirmReplace": "Replace the {{language}} translation fields with the generative AI's translation (the draft does not change until you Save)?",
       "filled": "Filled in the translations. Check them and Save.",
-      "noChanges": "No translations changed.",
-      "saved": "Saved the {{language}} translations to the draft (confirm with Save Version).",
+      "filledElsewhere": "Translated \"{{scene}}\" into {{language}}. Check it on that scene's Translation tab and Save.",
+      "working": "Translating \"{{scene}}\" into {{language}}…",
       "notes": "Translation Guidelines ({{language}})",
       "notesHint": "Added to the StageManager's instructions every time this language is translated (e.g. level of politeness, how to handle forms of address and proper nouns). Saved to the draft as part of the work.",
       "notesSave": "Save Guidelines",
@@ -1396,11 +1407,9 @@
     "confirmOne": "Synthesize {{count}} line(s) (this costs money)?",
     "confirmAll": "Synthesize {{scenes}} scene(s), {{lines}} line(s) in order (this costs money; existing audio is overwritten).",
     "skipped": "{{count}} scene(s) with missing items are skipped.",
-    "working": "Making audio… {{index}}/{{total}}: {{scene}} (tens of seconds to minutes per scene)",
-    "waitingRateLimit": "(waiting for the speech synthesis limit… {{seconds}} s left)",
+    "working": "Making audio ({{language}})… {{index}}/{{total}}: {{scene}} (tens of seconds to minutes per scene)",
     "done": "Made audio for {{count}} scene(s).",
     "stoppedAfter": "Stopped after making audio for {{count}} scene(s).",
-    "otherJob": "Making audio for another dramaturgy ({{title}}): {{status}}",
     "readsText": "Reads Direction Text",
     "readsTranslation": "Reads Translation",
     "reset_one": "Reset Recordings ({{count}})",

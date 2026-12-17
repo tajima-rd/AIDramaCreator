@@ -93,13 +93,28 @@ class ProjectGenaiTab {
 
     setInfo(info) {
       this.info = info;
+      this.form = this.savedForm();
+    }
+
+    // 保存してある設定の、フォームの値
+    savedForm() {
       const toForm = (s) => ({
         client: s ? s.client : PREFERENCE_NO_CLIENT,
         model: s ? s.model : "",
         api_url: (s && s.api_url) || "",
       });
-      this.form = {};
-      for (const kind of PREFERENCE_KINDS) this.form[kind] = toForm(info[kind]);
+      return Object.fromEntries(PREFERENCE_KINDS.map((kind) => [kind, toForm(this.info[kind])]));
+    }
+
+    // 保存していない設定・APIキーの入力があるか(タブを切り替えても残る。パネルを離れると消える)
+    hasUnsaved() {
+      if (!this.info) return false;
+      const saved = this.savedForm();
+      return PREFERENCE_KINDS.some(
+        (kind) =>
+          ["client", "model", "api_url"].some((key) => (this.form[kind][key] || "") !== (saved[kind][key] || "")) ||
+          !!(this.assist[kind] && this.assist[kind].keyInput)
+      );
     }
 
     render() {
