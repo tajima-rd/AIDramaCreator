@@ -13,7 +13,7 @@
  *   中身はproject_genai_tab.jsのProjectGenaiTab
  * - Dataset: プロジェクト内の全Datasetの一覧+メタデータの閲覧・編集+新規Dataset追加
  *
- * Datasetとして追加できるのは参考資料のファイル(PDF・DOCX・XLSX)だけ(POST .../datasets/files)。
+ * Datasetとして追加できるのは参考資料のファイル(DATASET_FILE_FORMATS)だけ(POST .../datasets/files)。
  * Datasetとドラマの結び付けは未決定(docs/future_design.md)なので、割り当ての操作は置かない。
  */
 
@@ -24,14 +24,17 @@
 const SQLITE_COLUMN_TYPES = ["TEXT", "NUMERIC", "INTEGER", "REAL", "BLOB"];
 
 // DatasetSummary.file_format(データ本体の形式、拡張子から決まる)の表示名
-const DATASET_FORMAT_LABELS = { csv: "CSV", pdf: "PDF", docx: "Word (DOCX)", xlsx: "Excel (XLSX)" };
+const DATASET_FORMAT_LABELS = { csv: "CSV", pdf: "PDF", docx: "Word (DOCX)", xlsx: "Excel (XLSX)", txt: "Text", md: "Markdown", html: "HTML", json: "JSON", xml: "XML" };
 // Datasetとして追加できる形式(POST .../datasets/files)
-const DATASET_FILE_FORMATS = ["pdf", "docx", "xlsx"];
+const DATASET_FILE_FORMATS = ["pdf", "docx", "xlsx", "csv", "txt", "md", "html", "json", "xml"];
+// 形式の名前と違う拡張子(サーバーのcore.project.dataset.FILE_FORMATSと同じ)
+const DATASET_EXTENSION_ALIASES = { text: "txt", markdown: "md", htm: "html" };
 
 function datasetFileFormat(filename) {
   const m = /\.([a-z0-9]+)$/i.exec(filename || "");
   const ext = m ? m[1].toLowerCase() : "";
-  return ext === "csv" || DATASET_FILE_FORMATS.includes(ext) ? ext : "other";
+  const format = DATASET_EXTENSION_ALIASES[ext] || ext;
+  return DATASET_FILE_FORMATS.includes(format) ? format : "other";
 }
 
 // provenance.parameters(dict)の表示用の文字列
@@ -356,7 +359,7 @@ customElements.define(
         this.newDatasetForm = {
           filename: "",
           filenameEditedByUser: false,
-          fileFormat: "", // "pdf" | "docx" | "xlsx"(選んだファイルの拡張子から決める)
+          fileFormat: "", // DATASET_FILE_FORMATSのどれか(選んだファイルの拡張子から決める)
           fileBase64: "", // ファイルの中身(base64)
           datasetCategory: "reference",
           description: "",
@@ -583,7 +586,7 @@ customElements.define(
         <div class="panel-form">
           <div class="field">
             <label for="nd_file">${escapeHtml(t("dataset.file"))}</label>
-            <div class="field-file-row"><input type="file" id="nd_file" accept=".pdf,.docx,.xlsx"></div>
+            <div class="field-file-row"><input type="file" id="nd_file" accept="${[...DATASET_FILE_FORMATS, ...Object.keys(DATASET_EXTENSION_ALIASES)].map((ext) => `.${ext}`).join(",")}"></div>
             <div class="field-hint">${escapeHtml(t("dataset.fileHint"))}</div>
             <div class="field-error" id="err_nd_file"></div>
           </div>

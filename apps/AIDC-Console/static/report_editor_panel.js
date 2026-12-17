@@ -4,9 +4,10 @@
  * 中身は<production-report-view>(下)。報告書・変更の記録は下書きを通らずにすぐ保存されるので、Save Versionは置かない。
  *
  * <production-report-view>:
+ * 上: 選んだ報告書・変更の記録への操作の行(保存・生成AI・PDF/Markdownの出力・Finalize(発行)等。Dramaturgy EditorのScenesタブ・用語辞書と同じ置き方)。
  * 左: 報告書の一覧(第1報・第2報…)・New Report(段階を選ぶ)・Change Log(変更の記録)。
  * 右: 選んだ報告書の編集(Basic Infoの見出しの横の歯車で基本情報の固定項目を入れる。章ごとにDraft(生成AIのアイコン)を選び、文章を書く/書かせる。
- *     協議事項)・PDF/Markdownの出力・Finalize(発行)。
+ *     協議事項)。
  * 画面の文字列はt()で引く(i18n.js。キーはreport.*)。報告書の中身(基本情報の表の行・事実・章の文章・出力)は報告書の言語(日本語)のまま。
  * - 事実(表・一覧)は確定した正本から集める。未確定の変更は入らないので、Reload Factsの前にSave Versionする
  * - 発行した報告書は直せない(出力だけ)。発行の前でもPDFを下書きとして出せる
@@ -46,6 +47,11 @@ function rpProfileFields() {
     ["person_in_charge", t("report.profile.personInCharge")],
   ];
 }
+function rpSourceLabel(source) {
+  if (source === "reconcile") return t("report.log.sourceReconcile");
+  if (source === "comparison") return t("report.log.sourceComparison");
+  return t("report.log.sourceManual");
+}
 const rpStatusLabel = (status) => (status === "issued" ? t("report.status.finalized") : t("report.status.draft"));
 // 見出しと、報告書(出力)での章の名前が違えば、出力の名前を説明として添える
 const rpOutputNameHint = (heading, outputName) =>
@@ -78,7 +84,7 @@ customElements.define(
       this.draft = null;
       this.reports = [];
       this.stages = {};
-      this.selected = null; // 報告書の番号、または"log"(変更の記録)
+      this.selected = null; // 報告書の番号、または"log"(変更の記録)・"compare"(企画書との比較。proposal_comparison.js)
       this.report = null; // 選んだ報告書(ProductionReportInfo)
       this.log = []; // 変更の記録
       this.busy = null;
@@ -89,10 +95,16 @@ customElements.define(
       this.dramaturgyId = dramaturgyId;
       this.draft = draft;
       this.innerHTML = `
+        <div class="script-csv-bar" id="rp-bar"></div>
         <div class="panel-master-detail panel-master-detail--fill">
           <div class="panel-master" id="rp-master"></div>
           <div class="panel-detail" id="rp-detail"><p class="placeholder">${escapeHtml(t("common.loading"))}</p></div>
         </div>`;
+      try {
+        await ProposalComparison.fetch(projectId, dramaturgyId); // 企画書との比較の途中経過があれば、一覧に出す
+      } catch (e) {
+        showApiError(e);
+      }
       await this.reloadList();
       const last = this.reports[this.reports.length - 1];
       await this.select(last ? last.number : "log");
@@ -121,7 +133,9 @@ customElements.define(
       this.selected = key;
       this.report = null;
       try {
-        if (key === "log") {
+        if (key === "compare") {
+          // 比較の結果は画面が持つ(読み込むものは無い)
+        } else if (key === "log") {
           this.log = (await apiFetch(`/projects/${this.projectId}/change-log?${this.query()}`)).entries || [];
         } else {
           this.report = await apiFetch(`${this.base}/${key}?${this.query()}`);
@@ -159,6 +173,10 @@ customElements.define(
       list.innerHTML = `
         <div class="panel-master-item ${this.selected === "log" ? "selected" : ""}" data-report="log"><b>${escapeHtml(t("report.log.title"))}</b>
           <div class="field-hint">${escapeHtml(t("report.list.changeLogHint"))}</div></div>
+        ${ProposalComparison.find(this.projectId, this.dramaturgyId)
+          ? `<div class="panel-master-item ${this.selected === "compare" ? "selected" : ""}" data-report="compare"><b>${escapeHtml(t("comparison.title"))}</b>
+          <div class="field-hint">${escapeHtml(t("comparison.listHint"))}</div></div>`
+          : ""}
         ${items || `<div class="panel-master-empty">${escapeHtml(t("report.list.empty"))}</div>`}`;
       list.scrollTop = scrollTop;
       bar.innerHTML = `
@@ -167,7 +185,7 @@ customElements.define(
           ${iconOnlyAttrs(hasDraft ? t("report.list.newReportBlocked") : t("report.list.newReport"))}>${iconSvg("new_file")}</button>`;
       master.querySelector("#rp_new").addEventListener("click", () => this.create());
       master.querySelectorAll("[data-report]").forEach((el) =>
-        el.addEventListener("click", () => this.select(el.dataset.report === "log" ? "log" : Number(el.dataset.report)))
+        el.addEventListener("click", () => this.select(/^\d+$/.test(el.dataset.report) ? Number(el.dataset.report) : el.dataset.report))
       );
     }
 
@@ -224,9 +242,55 @@ customElements.define(
     // 右: 報告書・変更の記録
     // -------------------------------------------------------------------
 
+    // 上の行: 選んだ報告書(または変更の記録)への操作
+    renderBar() {
+      const bar = this.querySelector("#rp-bar");
+      if (!bar) return;
+      const r = this.report;
+      if (this.selected === "log") {
+        bar.innerHTML = `
+          <button type="button" class="btn btn-primary" id="rp_log_add">${iconLabel("logging", escapeHtml(t("report.log.addEntry")))}</button>
+          <button type="button" class="btn" id="rp_compare" title="${escapeAttr(t("comparison.buttonTitle"))}">${iconLabel("generate", escapeHtml(`${t("comparison.title")}...`))}</button>`;
+        bar.querySelector("#rp_compare").addEventListener("click", () => this.startComparison());
+        bar.querySelector("#rp_log_add").addEventListener("click", () => this.addLogEntry());
+        return;
+      }
+      if (!r) {
+        bar.innerHTML = "";
+        return;
+      }
+      const draft = r.status === "draft";
+      const lock = this.busy ? "disabled" : "";
+      const button = (name, icon, label, title = "", primary = false) =>
+        `<button type="button" class="btn ${primary ? "btn-primary" : ""}" data-rp="${name}" ${lock} title="${escapeAttr(title)}">${iconLabel(icon, escapeHtml(label))}</button>`;
+      bar.innerHTML = [
+        draft ? button("save", "save", t("common.button.save"), "", true) : "",
+        draft ? button("generate", "generate", t("report.action.draftChecked"), t("report.action.draftCheckedTitle")) : "",
+        draft ? button("refresh", "reload", t("report.action.reloadFacts"), t("report.action.reloadFactsTitle")) : "",
+        button("pdf", "download", draft ? t("report.action.downloadPdfDraft") : t("report.action.downloadPdf")),
+        button("md", "download", t("report.action.downloadMarkdown")),
+        draft ? button("issue", "stamp", t("report.action.finalize"), t("report.action.finalizeTitle")) : "",
+        draft ? button("delete", "delete", t("common.button.delete")) : "",
+        this.busy ? `<span class="rc-busy">${escapeHtml(this.busy)}</span>` : "",
+      ].join("");
+      bar.querySelectorAll("[data-rp]").forEach((b) => b.addEventListener("click", () => this.action(b.dataset.rp)));
+    }
+
+    startComparison() {
+      const unconfirmed = !!(this.draft && this.draft.changeCount > 0);
+      return ProposalComparison.open(this.projectId, this.dramaturgyId, unconfirmed, async (comparison) => {
+        await this.select("compare");
+        comparison.start();
+      });
+    }
+
     renderDetail() {
       const detail = this.querySelector("#rp-detail");
       if (!detail) return;
+      if (this.selected === "compare") {
+        return ProposalComparison.find(this.projectId, this.dramaturgyId).render(this);
+      }
+      this.renderBar();
       if (this.selected === "log") return this.renderLog(detail);
       const r = this.report;
       if (!r) {
@@ -280,18 +344,7 @@ ${draft ? "" : `<div class="field-hint">${escapeHtml(t("report.profile.finalized
         <div class="rp-section">
           <h3 class="panel-section-title">${escapeHtml(t("report.section.consultation"))}</h3>
           <div class="field"><textarea class="prose" id="rp_consultation" ${lock} placeholder="${escapeAttr(t("report.detail.consultationPlaceholder"))}">${escapeHtml(r.consultation.join("\n"))}</textarea></div>
-        </div>
-        <div class="panel-actions panel-actions--sticky rp-actions">
-          ${draft ? `<button type="button" class="btn btn-primary" data-rp="save" ${lock}>${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
-            <button type="button" class="btn" data-rp="generate" ${lock} title="${escapeAttr(t("report.action.draftCheckedTitle"))}">${iconLabel("generate", escapeHtml(t("report.action.draftChecked")))}</button>
-            <button type="button" class="btn" data-rp="refresh" ${lock} title="${escapeAttr(t("report.action.reloadFactsTitle"))}">${iconLabel("reload", escapeHtml(t("report.action.reloadFacts")))}</button>` : ""}
-          <button type="button" class="btn" data-rp="pdf" ${this.busy ? "disabled" : ""}>${iconLabel("download", escapeHtml(draft ? t("report.action.downloadPdfDraft") : t("report.action.downloadPdf")))}</button>
-          <button type="button" class="btn" data-rp="md" ${this.busy ? "disabled" : ""}>${iconLabel("download", escapeHtml(t("report.action.downloadMarkdown")))}</button>
-          ${draft ? `<button type="button" class="btn" data-rp="issue" ${lock} title="${escapeAttr(t("report.action.finalizeTitle"))}">${iconLabel("stamp", escapeHtml(t("report.action.finalize")))}</button>
-            <button type="button" class="btn" data-rp="delete" ${lock}>${iconLabel("delete", escapeHtml(t("common.button.delete")))}</button>` : ""}
-          ${this.busy ? `<span class="rc-busy">${escapeHtml(this.busy)}</span>` : ""}
         </div>`;
-      detail.querySelectorAll("[data-rp]").forEach((b) => b.addEventListener("click", () => this.action(b.dataset.rp)));
       detail.querySelector("#rp_profile").addEventListener("click", () => this.editProfile());
     }
 
@@ -401,7 +454,7 @@ ${draft ? "" : `<div class="field-hint">${escapeHtml(t("report.profile.finalized
       const entry = (e) => `
         <div class="rp-section rp-log" data-entry="${escapeAttr(e.id)}">
           <div class="rp-section-head"><b>${escapeHtml(e.created_at.slice(0, 10))}</b>
-            <span class="field-hint">${escapeHtml(e.source === "reconcile" ? t("report.log.sourceReconcile") : t("report.log.sourceManual"))}</span></div>
+            <span class="field-hint">${escapeHtml(rpSourceLabel(e.source))}</span></div>
           <div class="field"><label>${escapeHtml(t("report.log.fieldTitle"))}</label><input type="text" data-f="title" value="${escapeAttr(e.title)}"></div>
           <div class="field"><label>${escapeHtml(t("report.log.fieldIntent"))}</label><textarea data-f="intent">${escapeHtml(e.intent)}</textarea></div>
           <div class="field"><label>${escapeHtml(t("report.log.fieldScenes"))}</label><textarea data-f="scenes">${lines(e.scenes)}</textarea></div>
@@ -415,7 +468,6 @@ ${draft ? "" : `<div class="field-hint">${escapeHtml(t("report.profile.finalized
       detail.innerHTML = `
         <div class="rp-head"><h2>${escapeHtml(t("report.log.title"))}</h2>
           <p class="field-hint">${escapeHtml(t("report.log.hint"))}</p>
-          <div class="panel-actions rp-actions"><button type="button" class="btn btn-primary" id="rp_log_add">${iconLabel("logging", escapeHtml(t("report.log.addEntry")))}</button></div>
         </div>
         ${this.log.length ? [...this.log].reverse().map(entry).join("") : `<p class="field-hint">${escapeHtml(t("report.log.empty"))}</p>`}`;
       const values = (box) => {
@@ -423,7 +475,6 @@ ${draft ? "" : `<div class="field-hint">${escapeHtml(t("report.profile.finalized
         const list = (f) => get(f).split("\n").map((x) => x.trim()).filter(Boolean);
         return { title: get("title"), intent: get("intent"), scenes: list("scenes"), changes: list("changes"), proposal_points: list("proposal_points") };
       };
-      detail.querySelector("#rp_log_add").addEventListener("click", () => this.addLogEntry());
       detail.querySelectorAll("[data-log-save]").forEach((b) =>
         b.addEventListener("click", async () => {
           const box = b.closest("[data-entry]");

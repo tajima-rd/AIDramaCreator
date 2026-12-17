@@ -4,7 +4,7 @@
 場所付きで生成AIに渡すための部品。genaiと同じく、使う側のコードに依存しない。
 
 - chunk: 資料の構成要素(Block)と検索の単位(Chunk)の型
-- document_reader: PDF・DOCX・XLSX・CSVから場所付きのBlockの列/資料全体のテキストを取り出す
+- document_reader: PDF・DOCX・XLSX・CSV・テキスト・Markdown・HTML・JSON・XMLから場所付きのBlockの列/資料全体のテキストを取り出す
 - document_chunker: Blockの列を検索の単位に分ける(表は見出しの行と題を保つ)
 - chunk_index: 1つの資料の索引(断片と埋め込み)。保存先は使う側がパスで渡す
 - retriever: 検索の抽象。lexical_retriever(BM25)・embedding_retriever(埋め込み)・
@@ -27,7 +27,7 @@ from .chunk import Block, Chunk
 from .chunk_index import ChunkIndex
 from .context_builder import build_context
 from .document_chunker import chunk_blocks
-from .document_reader import document_blocks, document_text
+from .document_reader import TEXT_FORMATS, decode_text, document_blocks, document_text
 from .embedding_retriever import EmbeddingRetriever
 from .factory import create_retriever, index_document
 from .hybrid_retriever import HybridRetriever, search_many
@@ -50,6 +50,8 @@ __all__ = [
     "build_context",
     "chunk_blocks",
     "create_retriever",
+    "TEXT_FORMATS",
+    "decode_text",
     "document_blocks",
     "document_text",
     "index_document",

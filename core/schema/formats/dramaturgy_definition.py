@@ -34,7 +34,7 @@ Character・CharacterGroup・Relationship)は、dramaturgyと並ぶ最上位の�
       casts: [{id, key, character, performance: {title, description, pace}, voice_gender, language, accent, billing}]   # voice_genderはmale・female・neutral、
                                                                                                                 # billingはlead(主役)・supporting(脇役)・minor(端役)
       acts: [{id, key, order, title, synopsis,
-              scenes: [{id, key, order, title, synopsis, period, location,
+              scenes: [{id, key, order, title, synopsis, expected_minutes, period, location,   # expected_minutesは想定再生時間(分。任意)
                         situation: {location, description, time_of_day, environment},
                         script: {lines: [{id, key, order, cast, text}]},
                         elements: [{type: dialogue, id, key, order, line, cast, text, action, direction,
@@ -328,6 +328,7 @@ class SceneSpec(_Spec):
     order: Optional[int] = None
     title: Optional[str] = None
     synopsis: Optional[str] = None
+    expected_minutes: Optional[float] = Field(default=None, gt=0, le=60)  # 想定再生時間(分)
     period: Optional[Ref] = None  # TemporalNodeへの参照
     location: Optional[Ref] = None  # Locationへの参照
     situation: Optional[SituationSpec] = None

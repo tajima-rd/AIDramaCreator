@@ -45,6 +45,37 @@ def add_entry(layout: ProjectLayout, dramaturgy_id: str, source: str, values: di
     return entry
 
 
+COMPARISON_KINDS = {"differs": "企画と違う", "missing": "企画にあるが作品に無い", "added": "作品で加わった"}
+
+
+def add_comparison_entries(layout: ProjectLayout, dramaturgy_id: str, items: list[dict[str, Any]]) -> list[ChangeLogEntry]:
+    """企画書との比較で利用者が選んだ違いを、1件ずつ記録する(1回の書き込みでまとめて)。文は報告書の言語(日本語)に合わせる。"""
+    if not items:
+        raise ValueError("記録する違いを選んでください。")
+    log = change_log_store.read_change_log(layout, dramaturgy_id)
+    now = _now()
+    entries: list[ChangeLogEntry] = []
+    for item in items:
+        before, after = str(item["proposal_text"]).strip(), str(item["work_text"]).strip()
+        if not (str(item["title"]).strip() or before or after):
+            raise ValueError("見出しも内容も無い違いは記録できません。")
+        sides = [f"{name}: {text}" for name, text in (("企画書", before), ("今の作品", after)) if text]
+        point = "【" + COMPARISON_KINDS[item["kind"]] + "】" + " → ".join(sides)
+        fields = _clean(
+            {
+                "title": item["title"],
+                "intent": item["reason"],
+                "scenes": item["places"],
+                "changes": [after],
+                "proposal_points": [point],
+            }
+        )
+        entries.append(ChangeLogEntry(id=new_id(), created_at=now, updated_at=now, source="comparison", **fields))
+    log.entries.extend(entries)
+    change_log_store.write_change_log(layout, log)
+    return entries
+
+
 def update_entry(layout: ProjectLayout, dramaturgy_id: str, entry_id: str, values: dict[str, Any]) -> ChangeLogEntry:
     log = change_log_store.read_change_log(layout, dramaturgy_id)
     index = next((i for i, e in enumerate(log.entries) if e.id == entry_id), None)

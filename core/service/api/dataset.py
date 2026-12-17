@@ -15,10 +15,13 @@ Datasetはfile_idを主キーとして受け取り、実際のファイル操作
 import base64
 import binascii
 import io
+import json
 import os
 import zipfile
 from typing import Optional
+from xml.etree import ElementTree
 
+from core.genai.rag.document_reader import TEXT_FORMATS, decode_text
 from core.infra.store.dataset_file_store import read_metadata as read_dataset_metadata
 from core.infra.store.dataset_registry_store import (
     get_or_create_file_id,
@@ -132,14 +135,24 @@ def list_datasets(project_id: str) -> DatasetListResult:
 
 
 def get_dataset_content(project_id: str, file_id: str) -> DatasetContent:
-    """CSVのDatasetの中身(文字列)。CSV以外(PDF等)はValueError(ファイルそのものはget_dataset_file)。"""
+    """文字のファイルのDatasetの中身(CSVはcsv、ほかはtext)。文字のファイルでないもの(PDF等)はValueError
+    (ファイルそのものはget_dataset_file)。"""
     filename = _resolve_existing_dataset(project_id, file_id)
-    if file_format(filename) != "csv":
-        raise ValueError(f"CSVのDatasetではありません: {filename}")
-    with open(_dataset_path(project_id, filename), encoding="utf-8") as f:
-        csv_text = f.read()
+    fmt = file_format(filename)
+    if fmt not in TEXT_FORMATS:
+        raise ValueError(f"文字のファイルのDatasetではありません: {filename}")
+    with open(_dataset_path(project_id, filename), "rb") as f:
+        text = decode_text(f.read())
     drama_id = _dataset_drama_map(project_id).get(filename)
-    return DatasetContent(file_id=file_id, filename=filename, drama_id=drama_id, csv=csv_text)
+    if fmt == "csv":
+        return DatasetContent(file_id=file_id, filename=filename, drama_id=drama_id, csv=text)
+    return DatasetContent(
+        file_id=file_id,
+        filename=filename,
+        drama_id=drama_id,
+        text=text[:MAX_VIEW_CHARS],
+        truncated=len(text) > MAX_VIEW_CHARS,
+    )
 
 
 def get_dataset_file(project_id: str, file_id: str) -> DatasetFileLocation:
@@ -164,17 +177,50 @@ def _is_office_file(data: bytes, required_member: str) -> bool:
         return False
 
 
+def _is_text(data: bytes) -> bool:
+    try:
+        decode_text(data, strict=True)
+    except ValueError:
+        return False
+    return True
+
+
+def _is_json(data: bytes) -> bool:
+    try:
+        json.loads(decode_text(data, strict=True))
+    except (ValueError, RecursionError):
+        return False
+    return True
+
+
+def _is_xml(data: bytes) -> bool:
+    try:
+        ElementTree.fromstring(decode_text(data, strict=True))
+    except (ValueError, ElementTree.ParseError):
+        return False
+    return True
+
+
+# 画面に見せる文字のファイルの長さの上限(文字数。長いファイルで画面が止まらないように)
+MAX_VIEW_CHARS = 200_000
+
 # ファイルとして追加できる形式と、その中身の確かめ方(拡張子だけでなく中身も確かめる)
 UPLOADABLE_FILE_CHECKS = {
     "pdf": lambda data: data.startswith(b"%PDF-"),
     "docx": lambda data: _is_office_file(data, "word/document.xml"),
     "xlsx": lambda data: _is_office_file(data, "xl/workbook.xml"),
+    "csv": _is_text,
+    "txt": _is_text,
+    "md": _is_text,
+    "html": _is_text,
+    "json": _is_json,
+    "xml": _is_xml,
 }
 MAX_UPLOAD_BYTES = 30 * 1024 * 1024
 
 
 def upload_dataset_file(project_id: str, request: DatasetFileUploadRequest) -> DatasetSummary:
-    """PDF・DOCX・XLSXのファイルをDatasetとして追加する(同名ファイルは上書き)。ドラマには未割当。
+    """参考資料のファイル(UPLOADABLE_FILE_CHECKSの形式)をDatasetとして追加する(同名ファイルは上書き)。ドラマには未割当。
 
     参考資料として追加するため、dataset_categoryの既定はreference。
     """
@@ -188,7 +234,7 @@ def upload_dataset_file(project_id: str, request: DatasetFileUploadRequest) -> D
     if len(data) > MAX_UPLOAD_BYTES:
         raise ValueError(f"ファイルが大きすぎます(上限{MAX_UPLOAD_BYTES // (1024 * 1024)}MB)。")
     if not UPLOADABLE_FILE_CHECKS[fmt](data):
-        raise ValueError(f"{fmt.upper()}ファイルではありません: {request.filename}")
+        raise ValueError(f"{fmt.upper()}として読めないファイルです(中身が壊れているか、別の形式です): {request.filename}")
 
     saved_filename, saved_file_id = save_project_file_dataset(
         project_id,

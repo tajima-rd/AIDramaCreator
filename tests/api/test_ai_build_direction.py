@@ -13,6 +13,7 @@ import pytest
 import yaml
 
 from core.prompt.ai_build.direction import DialogueDirectionDraft, DirectionReply
+from core.service.process.genai import ai_builder
 from tests.api.test_ai_build import _action, _FakeGenerator
 from tests.conftest import parse_yaml
 
@@ -181,3 +182,19 @@ def test_direction_keeps_existing_translations(client, ctx, fake):
     assert _action(client, ctx, second["id"], "apply").status_code == 200
     element = _elements(client, ctx)[0][1]
     assert element["direction"] == {"style": "Bright"} and element["translations"] == translations
+
+
+def test_output_limit_grows_with_the_lines(client, ctx, fake, monkeypatch):
+    """推論も出力の上限に数えられるので、Directionの上限は既定より大きく、台詞の量に応じて増やす。"""
+    limits = []
+
+    def build(project, task_code, config=None):
+        limits.append(config.max_output_tokens)
+        return fake["generator"]
+
+    monkeypatch.setattr(ai_builder, "build_task_text_generator", build)
+    fake["generator"] = _FakeGenerator(_reply(has_proposal=False))
+    assert _send(client, ctx).status_code == 200
+    chars = len("ようこそ、ハチ北へ。" + "よろしくお願いします。" + "ほな、行こか。")
+    assert limits == [ai_builder.DIRECTION_MAX_OUTPUT_TOKENS + chars * ai_builder.DIRECTION_TOKENS_PER_CHAR]
+    assert limits[0] > ai_builder.MAX_OUTPUT_TOKENS

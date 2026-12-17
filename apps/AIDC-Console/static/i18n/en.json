@@ -94,7 +94,8 @@
     },
     "tools": {
       "title": "Tools",
-      "reconcile": "Reconcile from Script..."
+      "reconcile": "Reconcile from Script...",
+      "analysis": "Analyze Dramaturgy"
     },
     "connection": {
       "title": "Connection",
@@ -311,7 +312,7 @@
     },
     "log": {
       "title": "Change Log",
-      "hint": "A record of changes of direction made during production and their reasons. It appears in \"Consistency with Proposal\" and \"Production Results\" of the reports. Entries are added automatically by Done in Tools > Reconcile from Script....",
+      "hint": "A record of changes of direction made during production and their reasons. It appears in \"Consistency with Proposal\" and \"Production Results\" of the reports. Entries are added automatically by Done in Tools > Reconcile from Script.... Use Compare with Proposal... to find and add differences from the proposal.",
       "addEntry": "Add Entry",
       "empty": "No entries yet.",
       "sourceReconcile": "Reconcile",
@@ -323,7 +324,8 @@
       "fieldProposalPoints": "Changes from Proposal (differences from the proposal; one item per line)",
       "saved": "Entry saved.",
       "confirmDelete": "Delete this entry?",
-      "addDialogTitle": "Add Change Log Entry"
+      "addDialogTitle": "Add Change Log Entry",
+      "sourceComparison": "Proposal comparison"
     }
   },
   "dataViewer": {
@@ -331,9 +333,21 @@
     "cannotShow": "This format ({{format}}) cannot be shown in the browser. Download it and open it.",
     "loadFailed": "Failed to get the data.",
     "empty": "No data.",
+    "truncated": "This file is long, so only the beginning is shown. Download it to see the whole file.",
     "titleWithFile": "Data Viewer — {{file}}"
   },
+  "sceneDuration": {
+    "add": "Add Expected Duration",
+    "label": "Expected Duration",
+    "unit": "min",
+    "hint": "Target length of the lines: about {{count}} characters ({{perMinute}} characters per minute). Save it empty to remove the setting.",
+    "defaultHint": "If empty, scripts are written at the default length (about {{count}} characters).",
+    "invalid": "Enter an expected duration greater than 0 and up to {{max}} minutes.",
+    "save": "Save Duration",
+    "target": "Target: about {{count}} characters"
+  },
   "draft": {
+    "waitForSendAll": "The generative AI is processing the instruction to all scenes. Save the version after it finishes, or stop it with the badge at the top first.",
     "staleConfirm": "The editing draft is based on an old version (v{{base}}), so it cannot be confirmed. Discard the unconfirmed changes ({{count}}) and reopen from the current version (v{{current}})?",
     "noVersion": "No version",
     "unconfirmedChanges_one": "{{count}} unconfirmed change",
@@ -556,11 +570,11 @@
     "deleted": "Dataset deleted.",
     "metadataSaved": "Metadata saved.",
     "file": "File",
-    "fileHint": "Choose reference material (PDF, Word (DOCX), Excel (XLSX)).",
+    "fileHint": "Choose reference material (PDF, Word (DOCX), Excel (XLSX), CSV, text, Markdown, HTML, JSON, XML).",
     "filename": "Filename",
     "filenameHint": "e.g. paper.pdf (set automatically from the chosen file unless you edit it)",
     "metadataOptional": "Metadata (Optional)",
-    "chooseFile": "Choose a PDF, DOCX or XLSX file.",
+    "chooseFile": "Choose a PDF, DOCX, XLSX, CSV, TXT, MD, HTML, JSON or XML file.",
     "added": "Dataset added."
   },
   "genai": {
@@ -894,12 +908,15 @@
     "oneShot": {
       "updateOnly": "Proposes the content of this step in one go from your request, the references and the current content (only additions and updates; nothing is deleted).",
       "synopsis": "Proposes the synopses of the work and its existing acts in one go from your request, the references and the current content (acts are neither added nor removed).",
-      "scenes": "Proposes the titles and synopses of the existing scenes in one go from your request, the references and the current content (scenes are neither added nor removed).",
+      "scenes": "Proposes the title and synopsis of the chosen scene in one go from your request, the references and the current content (other scenes are not changed).",
       "script": "Proposes all the lines of the chosen scene in one go from your request, the references and the current content (Apply replaces the lines entirely).",
       "direction": "Proposes the direction of all lines of the chosen scene in one go from your request, the references and the current content (the wording of the lines is not changed; translations are made with Translation in the Scenes tab).",
       "translation": "Translates all lines of the selected scene into the language chosen on the right (natural phrasing rather than literal translation, following the translation guidelines)"
     },
     "batch": {
+      "leftPanel": "The batch draft was stopped because you left the AI Editor (finished scenes are saved to the draft; press the button again to write the rest).",
+      "scenesNoun": "synopsis",
+      "scenesButton": "Draft All Scenes",
       "scriptNoun": "lines",
       "scriptButton": "Draft All Scenes",
       "scriptNotice": "{{count}} scene(s) have no synopsis (writing them first in the Scenes step is recommended).",
@@ -946,6 +963,7 @@
     "sendCurrent": "Send to Current Scene",
     "sendCurrentTitle": "Sends the instruction in the input only to the scene selected on the right",
     "sendAll": {
+      "openToReview": "Open the AI Editor to review and apply them.",
       "button": "Send to All Scenes",
       "title": "Sends the instruction in the input to every scene already made in this step, one scene at a time (scenes not made yet are skipped). Proposals are collected, not applied; apply them after reviewing",
       "confirm": "{{step}}: send the instruction to the {{count}} scenes already made, one at a time (calls the generative AI {{count}} times).",
@@ -993,6 +1011,8 @@
     "thinking": "The generative AI is thinking… (a local generative AI may take minutes)",
     "confirmClear": "Clear the conversation of {{target}}? (The content of the work does not change.)",
     "confirmDiscardUnsaved": "This scene has unsaved input on the right. If you continue, that input is lost. Continue?",
+    "confirmDiscardSynopsis": "There is unsaved title or synopsis input on the right. If you continue, that input is lost. Continue?",
+    "unsavedSynopsisFirst": "{{count}} scene(s) have unsaved title or synopsis input. Save them with Save on the right first.",
     "applying": "Applying the proposal to the draft…",
     "undoing": "Undoing the proposal…",
     "applied": "Applied the proposal to the draft (confirm with Save Version).",
@@ -1391,7 +1411,24 @@
     "resetDone_one": "Deleted {{count}} recording.",
     "resetDone_other": "Deleted {{count}} recordings.",
     "readings": "Spoken as readings: {{items}}",
-    "readingsTitle": "Terms in the Term Dictionary are replaced with their readings in the text sent to speech synthesis (the script does not change). A reading written in the script in parentheses is used first."
+    "readingsTitle": "Terms in the Term Dictionary are replaced with their readings in the text sent to speech synthesis (the script does not change). A reading written in the script in parentheses is used first.",
+    "setting": {
+      "title": "Common Voice Settings (Optional)",
+      "hint": "Sent as the same instruction with every line of every scene, to keep the voice from changing between scenes. You can record with these left empty. Write in English (text in other languages may be read aloud by the speech synthesis). If you write in another language, Auto Set turns it into English.",
+      "freedom": "Freedom",
+      "freedomLowest": "Lowest (Most Consistent)",
+      "freedomLow": "Low",
+      "freedomStandard": "Standard",
+      "freedomHigh": "High (More Variation)",
+      "common": "Instruction for All Casts",
+      "castProfile": "Voice Profile: {{name}}",
+      "unsaved": "Not saved (saved when you start recording)",
+      "suggest": "Auto Set",
+      "suggesting": "Making a suggestion…",
+      "suggestTitle": "The generative AI suggests these settings from the cast and the parts of the character settings that affect the voice. Check them, then save.",
+      "suggested": "Filled in the suggested settings. Check them, then save.",
+      "saved": "Saved the common voice settings. They apply from the next recording."
+    }
   },
   "term": {
     "title": "Term Editor",
@@ -1522,5 +1559,112 @@
       "aborted": "Stopped because the generative AI could not be used (usage limit or connection).",
       "moreScenes": "{{scenes}} and {{rest}} more"
     }
+  },
+  "comparison": {
+    "title": "Compare with Proposal",
+    "listHint": "Review and record changes from the proposal",
+    "buttonTitle": "Have the Researcher (generative AI) compare the proposal with the current work, and add the differences you select to the change log",
+    "hint": "Compares the scenes, the work, the acts and the characters in turn, then organizes the results into a summary. Select the differences to keep from the summary, write why they were changed, and record them. Neither the proposal nor the work is modified. Progress is saved temporarily, but your selection and unfinished reasons are not saved until you record them.",
+    "start": "Start Comparison",
+    "continue": "Continue ({{count}} left)",
+    "record": "Record Selected ({{count}})",
+    "recorded": "Added {{count}} to the change log.",
+    "selectFirst": "Select the differences to record.",
+    "alreadyRunning": "A comparison is running. Wait for it to finish or stop it.",
+    "noProposal": "There is no proposal to compare with. Write a proposal and save a version.",
+    "confirmReplace": "The previous comparison is discarded and replaced (entries already in the change log are kept). Continue?",
+    "progress": "Compared: {{done}} / {{total}}",
+    "waitingRateLimit": "Waiting for the generative AI rate limit… {{seconds}} s left",
+    "noDifference": "No differences from the proposal.",
+    "kind": {
+      "differs": "Differs from proposal",
+      "missing": "In proposal, not in work",
+      "added": "Added in work"
+    },
+    "baseline": {
+      "first": "First proposal (v{{version}}, {{date}})",
+      "current": "Current proposal (v{{version}}, {{date}})"
+    },
+    "status": {
+      "waiting": "Not compared yet",
+      "running": "The Researcher is comparing…",
+      "summaryWaiting": "The results are summarized here when every comparison is done"
+    },
+    "dialog": {
+      "hint": "Compares the saved work (v{{version}}) with the proposal.",
+      "unconfirmed": "Unsaved changes are not compared. To include them, save a version first.",
+      "baseline": "Baseline proposal",
+      "lines": "{{count}} lines",
+      "count": "Calls to the generative AI: {{count}} (including the final summary)",
+      "scenes": "Scenes (one scene at a time)",
+      "sceneContent": "Compare",
+      "contentSynopsis": "Synopsis",
+      "contentScript": "Synopsis and script",
+      "acts": "Act synopses (one act at a time)",
+      "partial": "Select every scene to also find content of the proposal that is missing from the work."
+    },
+    "card": {
+      "select": "Record",
+      "recorded": "Recorded",
+      "missingHint": "Judged from the results of each step. Check that it is not in the work",
+      "proposal": "In the proposal",
+      "work": "In the current work",
+      "place": "Where (one item per line)",
+      "reason": "Reason for the change",
+      "reasonPlaceholder": "Why it was changed (appears in the report)"
+    },
+    "sceneLabel": "Act {{act}}, Scene {{scene}}: {{title}}",
+    "confirmDiscard": "Discard this comparison and its summary? Entries already in the change log are kept.",
+    "discard": "Discard Comparison",
+    "progressTitle": "Progress",
+    "workVersion": "Compared work: v{{version}}",
+    "covered": "Proposal content found here",
+    "differenceCount": "Differences: {{count}}",
+    "partialHint": "Some scenes were not compared, so content missing from the work is not listed.",
+    "stage": {
+      "work": "Work synopsis",
+      "characters": "Characters, relationships and casting",
+      "summary": "Summary"
+    }
+  },
+  "analysis": {
+    "title": "Dramaturgy Analysis — {{title}}",
+    "reload": "Reload: recount from the current work and recordings",
+    "failed": "The analysis failed.",
+    "empty": "There are no scenes yet.",
+    "language": "Recording language",
+    "sourceDraft": "Analyzing the work being edited (includes unconfirmed changes)",
+    "sourceConfirmed": "Analyzing the confirmed version",
+    "tab": {
+      "scenes": "By Scene",
+      "acts": "By Act"
+    },
+    "chart": {
+      "chars": "Script length (characters)",
+      "time": "Playback time (min:sec)"
+    },
+    "table": "Figures",
+    "act": "Act",
+    "scene": "Scene",
+    "total": "Total",
+    "unreadable": "Unreadable",
+    "value": {
+      "chars": "Characters",
+      "estimated": "Estimated time (from characters)",
+      "expected": "Expected time (set)",
+      "recorded": "Actual time (recording)",
+      "difference": "Actual − estimated",
+      "lines": "Lines",
+      "scenes": "Scenes"
+    },
+    "tile": {
+      "charsHint": "Scenes: {{scenes}} · Lines: {{lines}}",
+      "estimatedHint": "{{count}} characters = 1 minute",
+      "expectedHint": "Set for {{count}} of {{total}} scenes",
+      "recordedHint": "Recorded {{count}} of {{total}} scenes with lines",
+      "difference": "{{time}} vs. estimate",
+      "noLanguage": "The work has no language set"
+    },
+    "tableHint": "Characters exclude spaces and line breaks; the estimate uses the script in the production language. A mark like (2/5) means the total covers only the scenes that have a value. The difference is omitted from totals with missing recordings."
   }
 }

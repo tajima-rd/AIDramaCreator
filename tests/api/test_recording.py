@@ -7,6 +7,7 @@
 - 台詞の順に演者の声(読む言語の声があればそれ、無ければ既定の声)で読み、台詞の後の間を挟んでmp3にする。音声合成への指示は
   演出(英語)・ト書き・声の性別から作り、「TRANSCRIPTだけを読む」と明記する。利用者の書いた設定(名前・演じ方・訛り・場所等)は渡さない
 - 音声は<プロジェクト>/recordings/<作品>/<言語>/<シーン>.mp3に置き、生成し直すと上書きする
+- 音声の共通設定(任意。recordings/<作品>.yaml)は、すべての台詞に同じ文と自由度で渡す。英語でない指示は断る。自動設定は提案だけを返す
 """
 
 import io
@@ -17,7 +18,10 @@ import pytest
 import yaml
 from pydub import AudioSegment
 
+from core.prompt.recording_setting import CastProfileDraft, RecordingSettingReply
+from core.service.process.genai import recording_setting_suggester
 from core.service.process.production import scene_recorder
+from tests.api.test_ai_build import _FakeGenerator
 from tests.conftest import parse_yaml
 
 WORLD = """
@@ -80,12 +84,13 @@ def _wav() -> bytes:
 
 
 class _FakeSpeech:
-    def __init__(self, key, calls):
+    def __init__(self, key, calls, config):
         self.key = key
+        self.config = config
         self.calls = calls
 
     def synthesize(self, text, voice):
-        self.calls.append({"generator": self.key, "voice": voice, "text": str(text)})
+        self.calls.append({"generator": self.key, "voice": voice, "text": str(text), "temperature": self.config.temperature})
         return _wav()
 
 
@@ -93,7 +98,7 @@ class _FakeSpeech:
 def speech(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        scene_recorder, "build_actor_speech_generator", lambda project, client, model: _FakeSpeech((client, model), calls)
+        scene_recorder, "build_actor_speech_generator", lambda project, client, model, config: _FakeSpeech((client, model), calls, config)
     )
     return calls
 
@@ -236,7 +241,7 @@ def test_tts_failure_is_502_and_keeps_previous_file(client, ctx, speech, monkeyp
         def synthesize(self, text, voice):
             raise RuntimeError("quota")
 
-    monkeypatch.setattr(scene_recorder, "build_actor_speech_generator", lambda project, client, model: Broken())
+    monkeypatch.setattr(scene_recorder, "build_actor_speech_generator", lambda project, client, model, config: Broken())
     resp = _record(client, ctx, 0, "ja")
     assert resp.status_code == 502 and "quota" in resp.text
     assert _list(client, ctx)["scenes"][0]["recorded_at"] == before["recorded_at"]
@@ -305,3 +310,97 @@ def test_record_speaks_term_readings(client, ctx, speech):
     assert "[excited] ようこそ。" in texts
     # 辞書に表記の無い言語は置き換えない
     assert _list(client, ctx, "en")["scenes"][0]["readings"] == []
+
+
+def _casts(client, ctx):
+    dramaturgy = parse_yaml(client.get(f"/projects/{ctx['pid']}/drama-drafts/{ctx['draft_id']}/content"))["dramaturgies"][0]
+    return [c["id"] for c in dramaturgy["casts"]]
+
+
+def _setting(client, ctx):
+    resp = client.get(f"{ctx['url']}/{ctx['dramaturgy_id']}/setting", params={"draft_id": ctx["draft_id"]})
+    assert resp.status_code == 200, resp.text
+    return parse_yaml(resp)
+
+
+def _put_setting(client, ctx, body):
+    return client.put(f"{ctx['url']}/{ctx['dramaturgy_id']}/setting", content=yaml.safe_dump(body, allow_unicode=True))
+
+
+def test_common_setting_is_sent_with_every_line(client, ctx, speech):
+    nishitani, guest = _casts(client, ctx)
+    path = os.path.join(ctx["root"], "recordings", ctx["dramaturgy_id"] + ".yaml")
+    # 無くてもよい(既定の値。今の配役の欄だけを返す)
+    assert _setting(client, ctx) == {
+        "freedom": "standard",
+        "common": "",
+        "casts": [{"cast_id": nishitani, "name": "西谷", "profile": ""}, {"cast_id": guest, "name": "客", "profile": ""}],
+    }
+    assert _record(client, ctx, 0, "ja").status_code == 200
+    assert {c["temperature"] for c in speech} == {1.0}
+    assert all("AUDIO PROFILE the same" not in c["text"] for c in speech)
+    speech.clear()
+
+    body = {
+        "freedom": "lowest",
+        "common": "Intimate audio-guide narration.",
+        "casts": [{"cast_id": nishitani, "profile": " A calm café owner in his 60s. "}, {"cast_id": guest, "profile": ""}],
+    }
+    assert _put_setting(client, ctx, body).status_code == 200
+    with open(path, encoding="utf-8") as f:
+        assert yaml.safe_load(f)["casts"] == [{"cast_id": nishitani, "profile": "A calm café owner in his 60s."}]
+    assert _setting(client, ctx)["casts"][0]["profile"] == "A calm café owner in his 60s."
+    for _ in range(2):
+        assert _record(client, ctx, 0, "ja").status_code == 200
+    assert {c["temperature"] for c in speech} == {0.3}
+    assert all("Intimate audio-guide narration." in c["text"] and "AUDIO PROFILE wins" in c["text"] for c in speech)
+    # 声の基準は、その配役の台詞だけに付く
+    assert ["in his 60s" in c["text"] for c in speech] == [True, False, True, False]
+
+    # 音声をすべて消しても設定は残り、既定の値に戻すとファイルを消す
+    assert client.delete(f"{ctx['url']}/{ctx['dramaturgy_id']}").status_code == 200
+    assert _setting(client, ctx)["freedom"] == "lowest"
+    assert _put_setting(client, ctx, {"freedom": "standard"}).status_code == 200
+    assert not os.path.exists(path)
+
+
+def test_common_setting_must_be_english(client, ctx, speech):
+    resp = _put_setting(client, ctx, {"common": "落ち着いた声で"})
+    assert resp.status_code == 400 and "英語で書いてください" in resp.text
+    # ファイルを手で直したときも、音声合成を呼ぶ前に断る
+    path = os.path.join(ctx["root"], "recordings", ctx["dramaturgy_id"] + ".yaml")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    for text in ("common: 落ち着いた声で\n", "freedom: wild\n"):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        assert _record(client, ctx, 0, "ja").status_code == 400
+    assert speech == []
+
+
+def test_suggest_common_setting_from_casts(client, ctx, monkeypatch):
+    nishitani, guest = _casts(client, ctx)
+    generator = _FakeGenerator(
+        RecordingSettingReply(common="Audio guide.", casts=[CastProfileDraft(number=1, profile="Slow and calm."),
+                                                            CastProfileDraft(number=9, profile="?")], warnings=["訛りが弱い"])
+    )
+    tasks = []
+    monkeypatch.setattr(
+        recording_setting_suggester, "build_task_text_generator", lambda project, task, config: (tasks.append(task), generator)[1]
+    )
+    current = {"freedom": "low", "common": "耳元で話す", "casts": [{"cast_id": guest, "profile": "Cheerful."}]}
+    resp = client.post(
+        f"{ctx['url']}/{ctx['dramaturgy_id']}/setting/suggest",
+        content=yaml.safe_dump({"draft_id": ctx["draft_id"], "current": current}, allow_unicode=True),
+    )
+    assert resp.status_code == 200, resp.text
+    result = parse_yaml(resp)
+    # 自由度は変えない。提案の無い配役は今の値を残して知らせる
+    assert result["setting"]["freedom"] == "low" and result["setting"]["common"] == "Audio guide."
+    assert [c["profile"] for c in result["setting"]["casts"]] == ["Slow and calm.", "Cheerful."]
+    assert result["warnings"] == ["訛りが弱い", "「客」の声の基準は提案されませんでした。"]
+    assert tasks == ["suggest_recording_setting"]
+    context = generator.calls[0]["messages"][0].text
+    for text in ("Reliable Guide", "Kansai dialect", "話す速さ: Slow", "耳元で話す", "* 配役2: Cheerful."):
+        assert text in context, text
+    # 保存はしない
+    assert _setting(client, ctx)["common"] == ""

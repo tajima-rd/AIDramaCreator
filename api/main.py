@@ -42,12 +42,14 @@ from api.routers import (
     change_log,
     character_import,
     dataset,
+    drama_analysis,
     drama_draft,
     drama_model,
     language,
     preference,
     production_report,
     project,
+    proposal_comparison,
     reconcile,
     recording,
     scene_translation,
@@ -82,6 +84,7 @@ app.include_router(project.router)
 app.include_router(preference.router)
 app.include_router(dataset.router)
 app.include_router(drama_model.router)
+app.include_router(drama_analysis.router)
 app.include_router(drama_draft.router)
 app.include_router(agent_default.router)
 app.include_router(ai_build.router)
@@ -95,6 +98,7 @@ app.include_router(script_pdf.router)
 app.include_router(workspace.router)
 app.include_router(reconcile.router)
 app.include_router(change_log.router)
+app.include_router(proposal_comparison.router)
 app.include_router(production_report.router)
 app.include_router(term.router)
 

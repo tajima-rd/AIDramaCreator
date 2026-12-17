@@ -114,7 +114,7 @@ customElements.define(
       this.resizeObserver = null;
       this.tableMode = false; // 属性テーブルを出している(3列を隠している)
       this.tableKind = "scene"; // 属性テーブルの種類(scene・site_flow・location)
-      this.sceneEdits = new Map(); // 属性テーブルで直した、まだ保存していないシーン(sceneId→{title, synopsis, locationId})
+      this.sceneEdits = new Map(); // 属性テーブルで直した、まだ保存していないシーン(sceneId→{title, synopsis, minutes, locationId}。minutesは想定再生時間で、正しくない入力はundefined)
     }
 
     connectedCallback() {
@@ -408,14 +408,14 @@ customElements.define(
       }, { sceneId });
     }
 
-    // シーン(sceneId)の題・あらすじを書き換える(空の欄はその属性を消す)
-    async saveSceneText(sceneId, title, synopsis) {
+    // シーン(sceneId)の題・あらすじ・想定再生時間を書き換える(空の欄はその属性を消す)
+    async saveSceneText(sceneId, title, synopsis, minutes) {
       if (!(await this.saveIfDirty())) return;
       await this.editScenes(() => {
         const row = this.sceneRows.find((r) => r.scene.id === sceneId);
         if (!row) return null;
         return {
-          acts: [{ id: row.act.id, scenes: [{ id: row.scene.id, title, synopsis }] }],
+          acts: [{ id: row.act.id, scenes: [{ id: row.scene.id, title, synopsis, expected_minutes: minutes }] }],
           message: t("location.sceneTextSaved", { scene: t("common.actScene", { act: row.actNumber, scene: row.sceneNumber }) }),
         };
       }, { sceneId });
@@ -1200,6 +1200,7 @@ customElements.define(
             <textarea id="lm_scene_synopsis" class="prose">${escapeHtml(row.scene.synopsis || "")}</textarea>
             <div class="field-hint">${escapeHtml(t("location.sceneSynopsisHint"))}</div>
           </div>
+          ${SceneDuration.fieldHtml("lm_scene_duration", row.scene.expected_minutes)}
           <div class="panel-actions panel-actions--sticky">
             <button type="button" class="btn btn-primary" id="lm_scene_save">${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
             <button type="button" class="btn btn-danger" id="lm_scene_delete">${iconLabel("delete", escapeHtml(t("common.button.delete")))}</button>
@@ -1225,10 +1226,13 @@ customElements.define(
             ${row.locationId ? `<button type="button" class="btn" id="lm_scene_unassign">${iconLabel("link_off", escapeHtml(t("location.unassign")))}</button>` : ""}
           </div>
         </div>`;
+      SceneDuration.wire(detail);
       detail.querySelector("#lm_scene_save").addEventListener("click", (ev) =>
         this.withButtonBusy(ev.currentTarget, t("common.saving"), () => {
           const value = (id) => detail.querySelector(`#${id}`).value.trim() || null; // nullはその属性を消す
-          return this.saveSceneText(row.scene.id, value("lm_scene_title"), value("lm_scene_synopsis"));
+          const minutes = SceneDuration.read(detail, "lm_scene_duration");
+          if (minutes === undefined) return null;
+          return this.saveSceneText(row.scene.id, value("lm_scene_title"), value("lm_scene_synopsis"), minutes);
         })
       );
       wireSceneOrderSection(detail, "lm", this.workActs, row.act, row.scene, (actId, index) => this.moveScene(row.scene.id, actId, index));
@@ -1305,6 +1309,10 @@ customElements.define(
     async saveAll() {
       if (this.dirty && !(await this.saveMap())) return false;
       if (!this.sceneEdits.size) return true;
+      if ([...this.sceneEdits.values()].some((edit) => edit.minutes === undefined)) {
+        showToast(t("sceneDuration.invalid", { max: SCENE_MAX_MINUTES }), "error");
+        return false;
+      }
       try {
         // 場所のkeyは書き出すたびに振り直されるので、保存の直前の中身から引く
         this.setContent(await this.draft.content());
@@ -1326,6 +1334,7 @@ customElements.define(
             id: sceneId,
             title: (edit.title || "").trim() || null,
             synopsis: (edit.synopsis || "").trim() || null,
+            expected_minutes: edit.minutes,
             location: key ? { ref: key } : null,
           });
         }
@@ -1417,6 +1426,9 @@ customElements.define(
         const edit = this.sceneEdits.get(row.scene.id);
         const title = edit ? edit.title : row.scene.title;
         const synopsis = edit ? edit.synopsis : row.scene.synopsis;
+        // 描き直すと正しくない入力は欄に残らないので、保存済みの値に戻す
+        if (edit && edit.minutes === undefined) edit.minutes = row.scene.expected_minutes ?? null;
+        const minutes = edit ? edit.minutes : row.scene.expected_minutes;
         const locationId = edit ? edit.locationId : row.locationId;
         const options = [`<option value="">${escapeHtml(t("common.none"))}</option>`]
           .concat(
@@ -1434,12 +1446,14 @@ customElements.define(
           <td class="attr-readonly">${t("common.actScene", { act: row.actNumber, scene: row.sceneNumber })}</td>
           ${this.attrTextCell("title", title)}
           ${this.attrTextCell("synopsis", synopsis)}
+          <td><input type="number" data-attr="minutes" min="0" max="${SCENE_MAX_MINUTES}" step="any" value="${escapeAttr(String(minutes ?? ""))}"
+            aria-label="${escapeAttr(t("sceneDuration.label"))}" title="${escapeAttr(t("sceneDuration.defaultHint", { count: SCENE_DEFAULT_CHARS }))}"></td>
           <td><select data-attr="location">${options}</select></td>
         </tr>`;
       });
       wrap.innerHTML =
         this.attrTableHtml(
-          [[t("aiBuild.scene"), "9em"], [t("common.field.title"), "20%"], [t("common.field.synopsis"), "auto"], [t("location.location"), "16em"]],
+          [[t("aiBuild.scene"), "9em"], [t("common.field.title"), "20%"], [t("common.field.synopsis"), "auto"], [`${t("sceneDuration.label")} (${t("sceneDuration.unit")})`, "9em"], [t("location.location"), "16em"]],
           rows,
           t("reconcile.noScenes")
         ) + `<p class="field-hint">${escapeHtml(t("location.tableHint"))}</p>`;
@@ -1449,6 +1463,7 @@ customElements.define(
           this.sceneEdits.set(sceneId, {
             title: tr.querySelector('[data-attr="title"]').value,
             synopsis: tr.querySelector('[data-attr="synopsis"]').value,
+            minutes: SceneDuration.parse(tr.querySelector('[data-attr="minutes"]')),
             locationId: tr.querySelector('[data-attr="location"]').value || null,
           });
           tr.classList.add("attr-row-edited");

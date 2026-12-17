@@ -576,6 +576,7 @@ def _scene(scene: Scene, keys: _Keys) -> dict[str, Any]:
             "order": scene.order,
             "title": scene.title,
             "synopsis": scene.synopsis,
+            "expected_minutes": scene.expected_minutes,
             "period": keys.ref(scene.period),
             "location": keys.ref(scene.location),
             "situation": _situation(scene.situation, keys),

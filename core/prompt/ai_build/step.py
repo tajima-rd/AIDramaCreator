@@ -2,7 +2,7 @@
 """
 AI Editorの工程(右側のタブ)と、相談相手のエージェント・タスクの対応表(QIDMのSTEP_PROMPTSにあたる)。
 チャットは今開いているタブの工程に結び付く。プロンプトの無い工程(available=False)は、タブを並べるが選べない。
-シーンごとの工程(per_scene=True。Script)は、右側で選んだシーンが対象で、会話もシーンごとに分ける。
+シーンごとの工程(per_scene=True。Scenes・Script・Direction・Translation)は、右側で選んだシーンが対象で、会話もシーンごとに分ける。
 """
 
 
@@ -37,7 +37,8 @@ BUILD_STEPS: list[BuildStep] = [
     BuildStep("groups", "Groups", "scriptwriter", "create_character_group", True),
     BuildStep("relationships", "Relationships", "scriptwriter", "create_relationship", True),
     BuildStep("synopsis", "Synopsis", "scriptwriter", "write_synopsis", True),
-    BuildStep("scenes", "Scenes", "scriptwriter", "write_synopsis", True),
+    # 全シーンを1回で書かせると応答の長さの上限に達するので、1シーンずつ(2026-12-16ユーザー決定)
+    BuildStep("scenes", "Scenes", "scriptwriter", "write_synopsis", True, per_scene=True),
     # 声を選ぶタスク(assign_voice)も、この工程で担う(core.prompt.ai_build.casting)
     BuildStep("casting", "Casting", "casting_director", "cast_character", True),
     BuildStep("script", "Script", "scriptwriter", "write_dialogue", True, per_scene=True),

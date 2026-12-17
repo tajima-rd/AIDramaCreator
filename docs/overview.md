@@ -40,7 +40,8 @@ Web GUIで、利用者が書くか、生成AIのエージェントに提案さ�
 音声(Dramaturgy EditorのRecordingタブ。言語ごと・シーンごとのmp3)
 ```
 
-- 台本を直した後に上の工程を合わせる遡り修正(Tools > Reconcile from Script...)と、制作報告書(Edit > Report Editor)がある。
+- 台本の文字数と再生時間を数値とグラフで見る作品の分析(Tools > Analyze Dramaturgy)がある。
+- 台本を直した後に上の工程を合わせる遡り修正(Tools > Reconcile from Script...)と、制作報告書(Edit > Report Editor。企画書と今の作品の比較もここ)がある。
 - 2026-12-12に、旧来の制作の流れ(`main.py`。テキストの作業ファイルであらすじ → 台詞 → 原稿 → 音声を通すスクリプト)を削除した
   (同じ工程が新しいモデルでGUI・公開APIにそろったため。ユーザー決定)。
 

@@ -14,6 +14,8 @@ write_modelは、すべての行を消してから書き直す(コミットし�
 - sort_orderは、Act・Scene・Line・ScriptElementではモデルのorder、それ以外は一覧の中の位置。並びの無い一覧(人物・場所等)は
   書いた順(rowid)に読む。
 - Character.relationshipsは保存しない(人物関係を組み立てるとそろう)。
+- scene.expected_minutes(想定再生時間。2026-12-16に足した列)は、それより前に作ったDBには無い。無ければ未設定として読み、
+  値のあるシーンを書くときに初めて列を足す(write_model)。
 - 場所(location)・移動(site_flow)は形の列(geom)を持つGeoPackageの地物の表(core.gis.io.geopackage。2026-10-02)。
   GeoPackageは地物の表に整数の主キーを求めるので、この2つはfid(整数)を主キーにし、識別子(id)は一意の列にする。
 - エージェント(core.model.agent。作品が所有する)は1テーブル+職能の列(kind)。rules・prohibitions(文字列の一覧)はJSONの列、
@@ -257,7 +259,8 @@ CREATE TABLE IF NOT EXISTS scene (
     situation_location_id TEXT REFERENCES location(id),
     situation_description TEXT,
     situation_time_of_day TEXT,
-    situation_environment TEXT
+    situation_environment TEXT,
+    expected_minutes REAL
 );
 CREATE TABLE IF NOT EXISTS line (
     id TEXT PRIMARY KEY,
@@ -417,12 +420,19 @@ def _situation_columns(situation: Optional[Situation]) -> dict[str, Any]:
     }
 
 
+def _has_expected_minutes(conn: sqlite3.Connection) -> bool:
+    return any(row[1] == "expected_minutes" for row in conn.execute("PRAGMA table_info(scene)"))
+
+
 def write_model(conn: sqlite3.Connection, definition: ModelDefinition) -> None:
     """
     正本のすべての行を消し、definition(プロジェクトの作品モデル全体)を書く。コミットしない(呼ぶ側のトランザクション)。
     外部キーの検査はコミットの時まで遅らせる(書く順に左右されないため)。
     """
     conn.execute("PRAGMA defer_foreign_keys = ON")
+    scenes = [scene for d in definition.dramaturgies for act in d.acts for scene in act.scenes]
+    if any(scene.expected_minutes is not None for scene in scenes) and not _has_expected_minutes(conn):
+        conn.execute("ALTER TABLE scene ADD COLUMN expected_minutes REAL")
     for table in _TABLES:
         conn.execute(f"DELETE FROM {table}")
 
@@ -712,6 +722,8 @@ def _write_dramaturgy(conn: sqlite3.Connection, dramaturgy: Dramaturgy, index: i
                     "period_id": _id(scene.period),
                     "location_id": _id(scene.location),
                     **_situation_columns(scene.situation),
+                    # 列の無いDBでは、値が無ければ書かない(あればwrite_modelが列を足している)
+                    **({} if scene.expected_minutes is None else {"expected_minutes": scene.expected_minutes}),
                 },
             )
             for line in scene.script.lines:
@@ -1140,6 +1152,7 @@ def _read_dramaturgy(
                     _situation(scene, locations),
                     Script(lines),
                     elements,
+                    scene["expected_minutes"] if "expected_minutes" in scene.keys() else None,
                     id=scene["id"],
                 )
             )

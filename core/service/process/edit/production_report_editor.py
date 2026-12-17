@@ -73,15 +73,16 @@ def _proposal_dict(proposal: Any) -> dict[str, Any]:
     return {**{key: (get(key) or "").strip() for key, _ in PROPOSAL_FIELDS}, "characters": [n for n in names if n]}
 
 
-def _baseline(db_path: str, dramaturgy_id: str) -> tuple[Optional[int], Optional[str], Optional[dict[str, Any]]]:
-    """企画書の入った最初の確定版(版の番号・確定した日時・その企画書)。無ければすべてNone。"""
+def baseline_proposal(db_path: str, dramaturgy_id: str) -> tuple[Optional[int], Optional[str], Optional[dict[str, Any]]]:
+    """企画書の入った最初の確定版(版の番号・確定した日時・版の写しのままの企画書)。無ければすべてNone。"""
     for version in drama_draft_editor.list_versions(db_path):
         documents = load_documents(drama_draft_editor.version_yaml(db_path, version.version))
         content = documents[0] if documents else {}
         spec = next((d for d in content.get("dramaturgies", []) if d.get("id") == dramaturgy_id), None)
-        proposal = _proposal_dict((spec or {}).get("proposal") or {})
+        raw = (spec or {}).get("proposal") or {}
+        proposal = _proposal_dict(raw)
         if any(proposal[key] for key, _ in PROPOSAL_FIELDS) or proposal["characters"]:
-            return version.version, version.created_at, proposal
+            return version.version, version.created_at, raw
     return None, None, None
 
 
@@ -131,7 +132,8 @@ def collect_facts(layout: ProjectLayout, dramaturgy_id: str, previous: Optional[
     proposal = _proposal_dict(dramaturgy.proposal)
     versions = drama_draft_editor.list_versions(db_path)
     log = change_log_store.read_change_log(layout, dramaturgy_id)
-    baseline_version, baseline_date, baseline = _baseline(db_path, dramaturgy_id)
+    baseline_version, baseline_date, baseline_raw = baseline_proposal(db_path, dramaturgy_id)
+    baseline = _proposal_dict(baseline_raw) if baseline_raw is not None else None
 
     overview = {
         "title": dramaturgy.title,

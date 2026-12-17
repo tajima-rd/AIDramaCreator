@@ -470,6 +470,7 @@ def _dramaturgy(dramaturgy_spec: DramaturgySpec, refs: "_References") -> Dramatu
                 refs.resolve("Location", scene_spec.location, where),
                 _situation(scene_spec.situation, refs, where),
                 Script(lines),
+                expected_minutes=scene_spec.expected_minutes,
                 id=scene_spec.id,
             )
             refs.register("Scene", scene_spec.key, scene)

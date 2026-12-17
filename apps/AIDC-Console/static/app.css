@@ -40,6 +40,10 @@
   --info: #2f5fa8; /* 報告(トースト等) */
   --incomplete-bg: #fdecef; /* 書き足す所が残っている一覧の項目(あらすじの無いシーン等) */
 
+  /* ---- グラフ(色覚の違いでも見分けられ、地とのコントラストが3:1以上の組) ---- */
+  --chart-script: #2f5fa8;   /* 台本の文字数・目安の時間 */
+  --chart-recorded: #eb6834; /* 音声の実再生時間 */
+
   /* ---- タイポグラフィスケール ---- */
   --fs-2xs: 0.68rem;  /* 小さなバッジ・注記 */
   --fs-xs: 0.72rem;   /* 補足・muted気味のメタ情報 */
@@ -751,6 +755,7 @@ input[type=file]:disabled::file-selector-button { opacity: 0.5; cursor: default;
 }
 .data-table th { background: var(--panel); position: sticky; top: 0; }
 /* Data Viewer: PDF(論文等)をブラウザのPDF表示で見せる */
+.text-viewer { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-base); }
 .pdf-viewer {
   flex: 1 1 auto;
   width: 100%;
@@ -811,6 +816,10 @@ ai-build-panel .panel-tab:disabled { color: var(--text-disabled); cursor: defaul
 /* Scriptの工程: シーンの選択と、台詞の行(話者・台詞・削除) */
 .ab-scene-select { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--divider); }
 .ab-scene-select select { flex: 1 1 auto; min-width: 0; }
+.scene-duration [hidden] { display: none; }
+.scene-duration input[type="number"] { width: 8em; flex: 0 0 auto; }
+/* Scenesの工程: 一覧の中の、会話と送信の対象に選んだシーン */
+.panel-section-title.dz-selected { color: var(--accent); }
 .ab-script-lines { display: flex; flex-direction: column; gap: 6px; container-type: inline-size; }
 .ab-script-line { display: grid; grid-template-columns: 160px 1fr auto; gap: 6px; align-items: start; }
 .ab-script-line textarea { width: 100%; box-sizing: border-box; min-height: 2.6em; }
@@ -850,9 +859,10 @@ ai-build-panel .panel-tab:disabled { color: var(--text-disabled); cursor: defaul
   white-space: normal; overflow-wrap: anywhere; }
 .attr-table th { position: sticky; top: -8px; z-index: 1; background: var(--panel); padding: 6px 6px; } /* -8px: .lm-table-wrapの上の余白の分 */
 .attr-table td.attr-readonly { padding: 6px; color: var(--text-muted); }
-.attr-table textarea, .attr-table select { width: 100%; box-sizing: border-box; font: inherit; border: 1px solid transparent; background: transparent; }
+.attr-table textarea, .attr-table select, .attr-table input { width: 100%; box-sizing: border-box; font: inherit; border: 1px solid transparent; background: transparent; }
 .attr-table textarea { resize: none; min-height: 0; padding: 4px; }
-.attr-table textarea:focus, .attr-table select:focus { border-color: var(--accent); background: var(--surface); outline: none; }
+.attr-table input { padding: 4px; }
+.attr-table textarea:focus, .attr-table select:focus, .attr-table input:focus { border-color: var(--accent); background: var(--surface); outline: none; }
 .attr-table tr.attr-row-edited td { background: var(--warn-bg); } /* 保存していない変更のある行 */
 
 /* 背景地図の不透明度のスライダー(アイコン・スライダー・値)。ボタンとの間を少し空ける */
@@ -913,6 +923,12 @@ body.lm-tree-hidden .sidebar, body.lm-tree-hidden #tree-splitter { display: none
 /* Dramaturgy EditorのRecordingタブ: シーンごとの、足りないもの・音声・生成のボタン */
 .dr-root { display: flex; flex-direction: column; gap: 6px; max-width: 1100px; }
 .dr-head { align-items: flex-end; max-width: 640px; }
+/* 音声の共通設定(任意)。言語の欄の下 */
+.dr-setting { padding: 6px 10px; border: 1px solid var(--divider); border-radius: var(--radius-sm); background: var(--surface); }
+.dr-setting summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); }
+.dr-setting-body { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.dr-setting-body select { max-width: 320px; }
+.dr-setting .panel-actions { align-items: center; }
 .dr-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .dr-row { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(260px, 1fr) auto; gap: 10px; align-items: center;
   padding: 6px 8px; border: 1px solid var(--divider); border-radius: var(--radius-sm); background: var(--surface); }
@@ -1007,6 +1023,12 @@ production-report-view { display: flex; flex-direction: column; flex: 1 1 0; min
 .rp-fact-table th, .rp-fact-table td { border: 1px solid var(--divider); padding: 4px 8px; text-align: left; vertical-align: top; }
 .rp-fact-table th { font-weight: normal; color: var(--text-muted); background: var(--surface); white-space: nowrap; }
 .rp-log { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; }
+/* 企画書との比較(proposal_comparison.js) */
+.pc-card { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.pc-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: var(--fs-sm); }
+.pc-check { font-weight: 600; }
+.pc-choices { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.pc-scenes { display: flex; flex-direction: column; gap: 4px; max-height: 30vh; overflow-y: auto; padding-left: 1.4em; }
 
 /* ---------------- Import > Model Definition YAML(model_import.js) ---------------- */
 
@@ -1049,3 +1071,47 @@ production-report-view { display: flex; flex-direction: column; flex: 1 1 0; min
 .scene-reset-option { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
 .scene-reset-option > span { display: flex; flex-direction: column; gap: 2px; }
 .scene-reset-option--off { opacity: 0.55; cursor: default; }
+
+/* ---------------- 作品の分析(drama_analysis_panel.js) ---------------- */
+
+.da-loading { opacity: 0.5; }
+.da-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; max-width: 1200px; margin-bottom: 8px; }
+.da-tile { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); padding: 10px 14px; }
+.da-tile-label { font-size: var(--fs-sm); color: var(--text-muted); }
+.da-tile-value { font-size: var(--fs-lg); font-weight: 600; line-height: 1.3; }
+.da-legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: var(--fs-sm); color: var(--text-muted); margin-bottom: 4px; }
+.da-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.da-key { width: 12px; height: 10px; border-radius: 2px; }
+.da-key-mark { width: 2px; height: 14px; background: var(--text); }
+.da-bar--script { background: var(--chart-script); }
+.da-bar--recorded { background: var(--chart-recorded); }
+/* 行は「名前・棒」の2列。棒の右に値の文字の分を空ける */
+.da-chart { position: relative; max-width: 1200px; margin-bottom: 12px; padding: 4px 0 0; }
+.da-row, .da-grid, .da-axis { display: grid; grid-template-columns: minmax(120px, 220px) 1fr; column-gap: 10px; }
+.da-row { position: relative; align-items: center; padding: 4px 0; border-radius: var(--radius-sm); }
+.da-row:hover, .da-row:focus-visible { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.da-row-label { font-size: var(--fs-sm); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.da-group { position: relative; font-size: var(--fs-sm); font-weight: 600; padding: 6px 0 2px; }
+.da-plot { position: relative; margin-right: 64px; min-width: 0; }
+.da-bar-line { display: flex; align-items: center; gap: 6px; height: 14px; }
+.da-bar-line + .da-bar-line { margin-top: 2px; }
+.da-bar { flex: 0 0 auto; height: 12px; min-width: 2px; border-radius: 0 4px 4px 0; }
+.da-bar-value { font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.da-mark { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--text); box-shadow: 0 0 0 1px var(--bg); }
+.da-grid { position: absolute; inset: 0 0 20px; }
+.da-grid i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--control-active-bg); }
+.da-axis { height: 20px; }
+.da-axis span { position: absolute; top: 3px; transform: translateX(-50%); font-size: var(--fs-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.da-table-wrap { max-width: 1200px; max-height: none; }
+.da-table { width: 100%; }
+.da-table th:not(:first-child), .da-table td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.da-table tfoot td { font-weight: 600; background: var(--panel); }
+.da-tooltip { position: fixed; z-index: 50; pointer-events: none; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-md);
+  background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); font-size: var(--fs-sm); max-width: 320px; }
+.da-tooltip-title { font-weight: 600; margin-bottom: 4px; }
+.da-tooltip-row { display: grid; grid-template-columns: 12px auto 1fr; align-items: center; gap: 6px; }
+.da-tooltip-row i { height: 3px; border-radius: 2px; }
+.da-tooltip-row span { color: var(--text-muted); }
+
+/* 企画書との比較の途中経過の1段階 */
+.pc-stage { padding: 4px 0; font-size: var(--fs-sm); }

@@ -26,6 +26,27 @@ TASK = "write_dialogue"
 # 前のシーンの台詞のうち、つながりを見せるために渡す末尾の行数
 PREVIOUS_LINES = 5
 
+# 台詞の長さの目安: 1分に読む文字数(台本のPDFのCHARS_PER_MINUTE・画面のSCRIPT_CHARS_PER_MINUTEと同じ)と、想定再生時間が無いシーンの既定
+CHARS_PER_MINUTE = 350
+DEFAULT_SCENE_CHARS = 350
+
+# 台詞の1行の文字数の目安(2026-12-16ユーザー決定。2〜3文ほど。同じ人物が続けて話すときも、この長さで行を分ける)
+LINE_CHARS = 140
+
+
+def scene_target_chars(scene: Scene) -> int:
+    """シーンの台詞全体の文字数の目安(想定再生時間が無ければ既定)。"""
+    if scene.expected_minutes is None:
+        return DEFAULT_SCENE_CHARS
+    return max(1, round(scene.expected_minutes * CHARS_PER_MINUTE))
+
+
+def _length_text(scene: Scene) -> str:
+    chars = scene_target_chars(scene)
+    if scene.expected_minutes is None:
+        return f"台詞全体で{chars}字程度(想定再生時間の指定は無い)"
+    return f"台詞全体で{chars}字程度(想定再生時間 {scene.expected_minutes:g}分。{CHARS_PER_MINUTE}字を1分として換算)"
+
 
 class LineDraft(BaseModel):
     speaker: str = Field(description="話す人物の名前(「話せる人物」の名前のまま)")
@@ -43,14 +64,37 @@ class ScriptReply(BaseModel):
     warnings: list[str] = Field(description="利用者が確かめるとよい注意。無ければ空")
 
 
+# 台詞を書く(新しく書く・作り直す)ときも、今の台詞を直すときも守ること
 GUIDE = [
-    "音声ドラマとして読み上げる、このシーンの台詞(人物どうしの掛け合い)を書く。",
-    "シーンのあらすじに従い、別の話を混ぜない。作品と幕のあらすじ、前後のシーンと流れがつながるようにする。",
-    "台詞の口調には、人物の一人称・口調・語尾・話し方と、人物関係の呼び方・口調を深く反映させる。配役の演じ方も参考にする。",
-    "シーンの場所に「この場所で案内すること」があれば、人物の台詞の中で聞き手に案内する。「この場所の事実」と食い違うことを言わせない。",
-    "台詞だけで場面が伝わるように書く(音声だけの作品なので、場所・状況・動作も台詞で伝える)。",
-    "長さは利用者の指定に従う。指定が無ければ、あらすじを過不足なく描ける長さ(目安は台詞全体で350字程度)にする。",
+    "音声ドラマとして読み上げる、このシーンの台詞(人物どうしの掛け合い)を扱う。別のシーンの話を混ぜない。",
+    "台詞の口調は、人物の一人称・口調・語尾・話し方と、人物関係の呼び方・口調に合わせる。配役の演じ方も参考にする。",
+    "「この場所の事実」と食い違うことを言わせない。",
     "台詞は、作品の入力の言語(無ければ利用者の言語)で書く。",
+]
+
+# 台詞を新しく書く・作り直すときだけのこと。今の台詞を直すときに求めると、あらすじから書き直してしまう(2026-12-16)
+WRITING_GUIDE = [
+    f"1行(linesの1要素)は2〜3文、{LINE_CHARS}字程度を単位にする。1人が長く話すときは、1行にまとめず、話の切れ目で分けて、"
+    "同じ人物の行を続けて並べる。短い相づち・返事は1文だけの行でよい。文の途中では分けない。",
+    "台詞の口調には、人物の一人称・口調・語尾・話し方と、人物関係の呼び方・口調を深く反映させる。",
+    "シーンのあらすじに従って書く。作品と幕のあらすじ、前後のシーンと流れがつながるようにする。",
+    "シーンの場所に「この場所で案内すること」があれば、人物の台詞の中で聞き手に案内する。",
+    "台詞だけで場面が伝わるように書く(音声だけの作品なので、場所・状況・動作も台詞で伝える)。",
+    "長さは利用者の指定に従う。指定が無ければ、「台詞の長さの目安」に合わせ、その長さの中であらすじを過不足なく描く。",
+]
+
+# 今の台詞を直すときのこと(対話)
+REVISING_GUIDE = [
+    "今の台詞が原文である。原文を1行ずつ見て、利用者の指示に当たる語句だけを書き換える。あらすじから書き起こさない。",
+    "指示に当たらない行は、一字一句そのまま写す。直す行も、指示に当たらない部分の言葉・言い回し・情報は原文のまま残す。",
+    "口調を直す指示なら、一人称・語尾・感嘆の表現等だけを替え、話す内容・話題・例・固有名詞・数字は変えない。",
+    "行の数・順番・話者を変えない。行を足す・消す・分ける・まとめるのは、利用者がそれを求めたときだけにする。"
+    f"行を分けるときは、1行を2〜3文、{LINE_CHARS}字程度にする(文の途中では分けない)。",
+    "あらすじ・場所の案内は、原文と矛盾する所(両方が同時には成り立たない所)を見つけるためだけに使う。"
+    "あらすじにあって原文に無い内容を足さず、原文にあってあらすじに無い話題を消さない・差し替えない。"
+    "そのような違いは直さずに、どの行のことかをwarningsに書いて利用者に任せる。",
+    "「台詞の長さの目安」は、利用者が長さを合わせるよう求めたときだけ使う(そのときは行を足す・消す・縮めてよい)。",
+    "返事(message)には、直した行の番号と、何をどう直したかを書く。",
 ]
 
 ONE_SHOT_RULES = [
@@ -61,6 +105,8 @@ ONE_SHOT_RULES = [
 
 DIALOGUE_RULES = [
     "利用者と相談する。考えや選択肢を示し、利用者の判断を助ける。",
+    "今の台詞があれば、「今の台詞を直すとき」に従う。今の台詞が無いとき、または利用者が新しく書く・作り直すことをはっきり求めたときだけ、"
+    "「台詞を新しく書くとき」に従う。この決まりは、担当のタスクの説明(あらすじから台詞を書く等)より優先する。",
     "台詞を変える提案があるときだけhas_proposalをtrueにし、linesに変えた後の台詞の全体(変えない行もそのまま)を入れる。",
     "提案が無いときはhas_proposalをfalseにし、linesは空にする。",
     "利用者が求めていない行を勝手に変えない。",
@@ -68,7 +114,7 @@ DIALOGUE_RULES = [
 
 PROHIBITIONS = [
     "「話せる人物」にいない人物に話させない(ナレーターも、配役に無ければ使わない)。",
-    "台詞(text)に、話者の名前・ト書き・(ため息をつく)のような括弧書きの動作・演出の指示を書かない。",
+    "台詞(text)に、行の番号・話者の名前・ト書き・(ため息をつく)のような括弧書きの動作・演出の指示を書かない。",
     "シーンの設定(あらすじ・場所・時期・状況)と人物の設定を書き換えない。",
 ]
 
@@ -80,15 +126,24 @@ def script_prompt(agent: Optional[BaseAgent], mode: BuildMode) -> Prompt:
         if mode is BuildMode.ONE_SHOT
         else "シーンの台詞について利用者と相談する"
     )
+    if mode is BuildMode.ONE_SHOT:
+        guide, cases = GUIDE + WRITING_GUIDE, []
+    else:
+        guide = GUIDE
+        cases = [
+            Section(title="今の台詞を直すとき", children=[BulletInstruction(items=REVISING_GUIDE)]),
+            Section(title="台詞を新しく書くとき", children=[BulletInstruction(items=WRITING_GUIDE)]),
+        ]
     return Prompt(
         components=[
             *agent_task_sections(agent, TASK),
             Section(
                 title=title,
                 children=[
-                    BulletInstruction(items=GUIDE),
+                    BulletInstruction(items=guide),
                     MandatoryRule(BulletInstruction(items=rules)),
                     ForbiddenRule(BulletInstruction(items=PROHIBITIONS)),
+                    *cases,
                 ],
             ),
         ]
@@ -149,6 +204,8 @@ def script_context(dramaturgy: Dramaturgy, scene_id: str) -> str:
     lines += ["", f"# 台詞を書くシーン(第{act_number}幕のシーン{scene_number})"]
     lines += scene_text(scene_number, scene)
 
+    lines += ["", "# 台詞の長さの目安", _length_text(scene)]
+
     lines += ["", "# 話せる人物(配役)"]
     lines += [cast_text(cast) for cast in dramaturgy.casts]
     lines += ["", "# 話せる人物の設定"]
@@ -156,7 +213,8 @@ def script_context(dramaturgy: Dramaturgy, scene_id: str) -> str:
     lines += [("##" + character_profile(cast.character)).replace("\n## ", "\n#### ") for cast in dramaturgy.casts]
 
     lines += ["", "# このシーンの今の台詞"]
-    lines += _script_lines(scene) or ["(まだ無い)"]
+    # 番号は、直した行を返事で指すためのもの(台詞には含めない)
+    lines += [f"{n}. {line}" for n, line in enumerate(_script_lines(scene), start=1)] or ["(まだ無い。このシーンの台詞は新しく書く)"]
     return "\n".join(lines)
 
 

@@ -76,8 +76,38 @@ def test_upload_docx_and_xlsx(client, project):
     assert resp.headers["content-type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
+def test_upload_text_formats(client, project):
+    """文字のファイルも追加でき、中身を文字列で得られる。ファイルそのものは(スクリプトが動かないよう)ダウンロードで返る。"""
+    files = {
+        "notes.txt": ("txt", "ゲレンデの案内".encode("cp932"), "ゲレンデの案内"),
+        "guide.markdown": ("md", "# 案内\n本文".encode(), "# 案内\n本文"),
+        "page.htm": ("html", "<p>案内</p><script>alert(1)</script>".encode(), "<p>案内</p>"),
+        "data.json": ("json", '{"名前": "リフト"}'.encode(), '{"名前": "リフト"}'),
+        "data.xml": ("xml", '<?xml version="1.0" encoding="Shift_JIS"?><a>山頂</a>'.encode("cp932"), "<a>山頂</a>"),
+    }
+    for filename, (fmt, data, expected) in files.items():
+        resp = _upload(client, project, filename, data)
+        assert resp.status_code == 200, resp.text
+        summary = parse_yaml(resp)
+        assert summary["file_format"] == fmt
+        base = f"/projects/{project.project_id}/datasets/{summary['file_id']}"
+        content = parse_yaml(client.get(base))
+        assert expected in content["text"] and content["csv"] is None and content["truncated"] is False
+        resp = client.get(f"{base}/file")
+        assert resp.content == data and resp.headers["content-disposition"].startswith("attachment")
+    summary = parse_yaml(_upload(client, project, "table.csv", "場所,高さ\n山頂,1221\n".encode("cp932")))
+    assert parse_yaml(client.get(f"/projects/{project.project_id}/datasets/{summary['file_id']}"))["csv"].startswith("場所,高さ")
+
+
+def test_upload_rejects_broken_text_files(client, project):
+    png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+    for filename, data in (("a.txt", png), ("a.json", b"{broken"), ("a.xml", b"<a><b></a>"), ("a.html", png)):
+        assert _upload(client, project, filename, data).status_code == 400, filename
+    assert parse_yaml(client.get(f"/projects/{project.project_id}/datasets"))["datasets"] == []
+
+
 def test_upload_rejects_invalid_files(client, project, monkeypatch):
-    assert _upload(client, project, "notes.txt", b"hello").status_code == 400  # 追加できない形式
+    assert _upload(client, project, "tool.exe", b"hello").status_code == 400  # 追加できない形式
     assert _upload(client, project, "fake.pdf", b"not a pdf").status_code == 400  # 中身がPDFでない
     assert _upload(client, project, "fake.docx", _zip("xl/workbook.xml")).status_code == 400  # Word本体が無い
     assert _upload(client, project, "fake.xlsx", TINY_PDF).status_code == 400  # ZIPでない

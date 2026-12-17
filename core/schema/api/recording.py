@@ -8,6 +8,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel
 
+from core.schema.formats.recording_setting import RecordingFreedom, RecordingSetting
+
 
 class RecordingLanguageInfo(BaseModel):
     code: str  # 言語のコード(例: ja)
@@ -40,6 +42,30 @@ class RecordingCreateRequest(BaseModel):
     dramaturgy_id: str
     scene_id: str
     language: str
+
+
+class CastVoiceProfileInfo(BaseModel):
+    cast_id: str
+    name: str  # 人物の名前(画面の表示用)
+    profile: str = ""
+
+
+class RecordingSettingInfo(BaseModel):
+    """音声の共通設定。castsは作品の今の配役すべて(声の基準が無ければ空文字)。"""
+
+    freedom: RecordingFreedom
+    common: str = ""
+    casts: list[CastVoiceProfileInfo] = []
+
+
+class RecordingSettingSuggestRequest(BaseModel):
+    draft_id: str  # 配役・人物を読む編集用の下書き
+    current: RecordingSetting = RecordingSetting()  # 画面の今の入力(未保存でもよい。提案に活かす)
+
+
+class RecordingSettingSuggestResult(BaseModel):
+    setting: RecordingSettingInfo  # 提案(保存はしていない)
+    warnings: list[str] = []
 
 
 class RecordingResetResult(BaseModel):

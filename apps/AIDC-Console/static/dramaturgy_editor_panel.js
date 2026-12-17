@@ -416,6 +416,7 @@ customElements.define(
       this.languages = []; // 作品の言語の一覧(LanguageInfo[])
       this.recordingLanguage = ""; // Recordingタブで選んだ言語(空なら最初の言語)
       this.recordingList = null; // RecordingListResult(読み込み中・失敗ならnull)
+      this.resetVoiceSetting();
       // 音声の生成の進み具合・止め方はRecordingJob(パネルの外)が持つ。表示中なら、変わるたびに描き直す
       this.onRecordingJobChanged = () => this.recordingJobChanged();
     }
@@ -434,6 +435,7 @@ customElements.define(
     }
 
     async load(projectId, dramaturgyId) {
+      this.resetVoiceSetting();
       this.projectId = projectId;
       this.dramaturgyId = dramaturgyId;
       this.activeTab = "properties";
@@ -467,6 +469,7 @@ customElements.define(
       try {
         await this.ensureLanguages();
         await this.reloadContent();
+        if (tab === "scene_synopsis") this.showSynopsisScene(sceneId, false);
       } catch (e) {
         showApiError(e);
       }
@@ -643,6 +646,166 @@ customElements.define(
       this.reloadRecordings();
     }
 
+    // 音声の共通設定の、画面の状態(保存していない入力は、タブを切り替えても残す。作品を切り替えたら捨てる)
+    resetVoiceSetting() {
+      this.voiceSetting = null; // RecordingSettingInfo(入力中の値。読み込み前・失敗ならnull)
+      this.voiceSettingDirty = false;
+      this.voiceSettingBusy = false; // 自動設定を待っている
+      this.voiceSettingWarnings = []; // 自動設定の注意
+      this.voiceSettingOpen = true;
+    }
+
+    // 共通設定を読む。保存していない入力があれば、今の配役に重ねて残す
+    async loadVoiceSetting() {
+      const dramaturgyId = this.dramaturgyId;
+      const params = new URLSearchParams({ draft_id: this.draft.draftId });
+      const saved = await apiFetch(`/projects/${this.projectId}/recordings/${dramaturgyId}/setting?${params}`);
+      if (dramaturgyId !== this.dramaturgyId) return;
+      const mine = this.voiceSetting;
+      if (mine && this.voiceSettingDirty) {
+        const profiles = new Map(mine.casts.map((c) => [c.cast_id, c.profile]));
+        saved.freedom = mine.freedom;
+        saved.common = mine.common;
+        saved.casts.forEach((c) => (c.profile = profiles.has(c.cast_id) ? profiles.get(c.cast_id) : c.profile));
+      }
+      this.voiceSetting = saved;
+    }
+
+    voiceSettingBody() {
+      const v = this.voiceSetting;
+      return { freedom: v.freedom, common: v.common, casts: v.casts.map((c) => ({ cast_id: c.cast_id, profile: c.profile })) };
+    }
+
+    // 下書きではなくプロジェクトのrecordings/<作品>.yamlに保存する。保存できたらtrue
+    async saveVoiceSetting() {
+      try {
+        await apiFetch(`/projects/${this.projectId}/recordings/${this.dramaturgyId}/setting`, {
+          method: "PUT",
+          bodyObj: this.voiceSettingBody(),
+        });
+        this.voiceSettingDirty = false;
+        this.voiceSettingWarnings = [];
+        return true;
+      } catch (e) {
+        showApiError(e);
+        return false;
+      }
+    }
+
+    // 配役・人物の設定から生成AIに提案させて、欄に入れる(保存はしない)
+    async suggestVoiceSetting() {
+      const dramaturgyId = this.dramaturgyId;
+      this.voiceSettingBusy = true;
+      this.drawRecordings();
+      try {
+        const result = await apiFetch(`/projects/${this.projectId}/recordings/${dramaturgyId}/setting/suggest`, {
+          method: "POST",
+          bodyObj: { draft_id: this.draft.draftId, current: this.voiceSettingBody() },
+        });
+        if (dramaturgyId !== this.dramaturgyId) return;
+        this.voiceSetting = result.setting;
+        this.voiceSettingDirty = true;
+        this.voiceSettingWarnings = result.warnings || [];
+        showToast(t("recording.setting.suggested"), "ok");
+      } catch (e) {
+        showApiError(e);
+      } finally {
+        if (dramaturgyId === this.dramaturgyId) {
+          this.voiceSettingBusy = false;
+          this.drawRecordings();
+        }
+      }
+    }
+
+    voiceSettingHtml(locked) {
+      const v = this.voiceSetting;
+      if (!v) return "";
+      const off = locked ? "disabled" : "";
+      const freedoms = [
+        ["lowest", t("recording.setting.freedomLowest")],
+        ["low", t("recording.setting.freedomLow")],
+        ["standard", t("recording.setting.freedomStandard")],
+        ["high", t("recording.setting.freedomHigh")],
+      ]
+        .map(([value, label]) => `<option value="${value}" ${value === v.freedom ? "selected" : ""}>${escapeHtml(label)}</option>`)
+        .join("");
+      const casts = v.casts
+        .map(
+          (c, i) => `
+          <div class="field">
+            <label for="dr_setting_cast_${i}">${escapeHtml(t("recording.setting.castProfile", { name: c.name }))}</label>
+            <textarea id="dr_setting_cast_${i}" data-setting-cast="${i}" ${off}>${escapeHtml(c.profile)}</textarea>
+          </div>`
+        )
+        .join("");
+      const warnings = this.voiceSettingWarnings.length
+        ? `<ul class="dr-notices">${this.voiceSettingWarnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul>`
+        : "";
+      return `
+        <details class="dr-setting" id="dr_setting" ${this.voiceSettingOpen ? "open" : ""}>
+          <summary>${escapeHtml(t("recording.setting.title"))}</summary>
+          <div class="dr-setting-body">
+            <div class="field-hint">${escapeHtml(t("recording.setting.hint"))}</div>
+            <div class="field">
+              <label for="dr_setting_freedom">${escapeHtml(t("recording.setting.freedom"))}</label>
+              <select id="dr_setting_freedom" ${off}>${freedoms}</select>
+            </div>
+            <div class="field">
+              <label for="dr_setting_common">${escapeHtml(t("recording.setting.common"))}</label>
+              <textarea id="dr_setting_common" ${off}>${escapeHtml(v.common)}</textarea>
+            </div>
+            ${casts}
+            ${warnings}
+            <div class="panel-actions">
+              <span class="field-hint" id="dr_setting_unsaved" ${this.voiceSettingDirty ? "" : "hidden"}>${escapeHtml(t("recording.setting.unsaved"))}</span>
+              <button type="button" class="btn" id="dr_setting_suggest" title="${escapeAttr(t("recording.setting.suggestTitle"))}"
+                ${locked || !v.casts.length ? "disabled" : ""}>${iconLabel("generate", escapeHtml(this.voiceSettingBusy ? t("recording.setting.suggesting") : t("recording.setting.suggest")))}</button>
+              <button type="button" class="btn" id="dr_setting_revert" ${locked || !this.voiceSettingDirty ? "disabled" : ""}>${iconLabel("undo", escapeHtml(t("dramaturgyEditor.revert")))}</button>
+              <button type="button" class="btn btn-primary" id="dr_setting_save" ${locked || !this.voiceSettingDirty ? "disabled" : ""}>${iconLabel("save", escapeHtml(t("common.button.save")))}</button>
+            </div>
+          </div>
+        </details>`;
+    }
+
+    bindVoiceSetting(root) {
+      const box = root.querySelector("#dr_setting");
+      if (!box) return;
+      const v = this.voiceSetting;
+      // 入力中に描き直すとカーソルが飛ぶので、ボタンと表示だけを変える
+      const changed = () => {
+        this.voiceSettingDirty = true;
+        box.querySelector("#dr_setting_unsaved").hidden = false;
+        box.querySelector("#dr_setting_revert").disabled = false;
+        box.querySelector("#dr_setting_save").disabled = false;
+      };
+      box.addEventListener("toggle", () => (this.voiceSettingOpen = box.open));
+      box.querySelector("#dr_setting_freedom").addEventListener("change", (ev) => {
+        v.freedom = ev.target.value;
+        changed();
+      });
+      box.querySelector("#dr_setting_common").addEventListener("input", (ev) => {
+        v.common = ev.target.value;
+        changed();
+      });
+      box.querySelectorAll("[data-setting-cast]").forEach((area) =>
+        area.addEventListener("input", () => {
+          v.casts[Number(area.dataset.settingCast)].profile = area.value;
+          changed();
+        })
+      );
+      box.querySelector("#dr_setting_suggest").addEventListener("click", () => this.suggestVoiceSetting());
+      box.querySelector("#dr_setting_revert").addEventListener("click", () => {
+        this.voiceSettingDirty = false;
+        this.voiceSettingWarnings = [];
+        this.reloadRecordings();
+      });
+      box.querySelector("#dr_setting_save").addEventListener("click", async () => {
+        if (!(await this.saveVoiceSetting())) return;
+        showToast(t("recording.setting.saved"), "ok");
+        this.drawRecordings();
+      });
+    }
+
     async reloadRecordings() {
       try {
         const params = new URLSearchParams({
@@ -652,6 +815,7 @@ customElements.define(
         });
         this.recordingList = await apiFetch(`/projects/${this.projectId}/recordings?${params}`);
         this.recordingLanguage = this.recordingList.language || "";
+        await this.loadVoiceSetting();
       } catch (e) {
         this.recordingList = null;
         showApiError(e);
@@ -693,6 +857,7 @@ customElements.define(
       const job = RecordingJob.current;
       const busy = !!job; // 同時に走らせるのは1つだけ(ほかの作品の生成中も、ここからは始めさせない)
       const mine = !!job && job.projectId === this.projectId && job.dramaturgyId === this.dramaturgyId;
+      const locked = busy || this.voiceSettingBusy; // 共通設定の自動設定を待つ間も、録音を始めさせない
       const sourceLabel = { text: t("recording.readsText"), translation: t("recording.readsTranslation") };
       const options = list.languages
         .map(
@@ -720,7 +885,7 @@ customElements.define(
             <div class="dr-row">
               <div class="dr-scene"><b>${label}</b>${status}</div>
               <div class="dr-audio">${audio}</div>
-              <div><button type="button" class="btn" data-record="${escapeAttr(s.scene_id)}" ${busy || s.problems.length ? "disabled" : ""}>
+              <div><button type="button" class="btn" data-record="${escapeAttr(s.scene_id)}" ${locked || s.problems.length ? "disabled" : ""}>
                 ${iconLabel("mic", escapeHtml(s.recorded ? t("recording.rerecord") : t("recording.record")))}</button></div>
             </div>`;
         })
@@ -733,15 +898,17 @@ customElements.define(
           </div>
           <div class="panel-actions">
             ${busy ? `<button type="button" class="btn btn-danger" id="dr_stop" ${job.stop ? "disabled" : ""}>${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>` : ""}
-            <button type="button" class="btn btn-primary" id="dr_all" ${busy || !ready.length ? "disabled" : ""}>${iconLabel("mic", escapeHtml(t("recording.recordAll", { count: ready.length })))}</button>
+            <button type="button" class="btn btn-primary" id="dr_all" ${locked || !ready.length ? "disabled" : ""}>${iconLabel("mic", escapeHtml(t("recording.recordAll", { count: ready.length })))}</button>
             <button type="button" class="btn" id="dr_reset" title="${escapeAttr(t("recording.resetTitle"))}"
               ${busy || !list.recorded_total ? "disabled" : ""}>${iconLabel("reset", escapeHtml(t("recording.reset", { count: list.recorded_total || 0 })))}</button>
           </div>
         </div>
+        ${this.voiceSettingHtml(locked)}
         <div class="field-hint">${escapeHtml(t("recording.hint"))}</div>
         ${busy ? `<div class="field-hint ab-busy">${escapeHtml(mine ? RecordingJob.status() : t("recording.otherJob", { title: job.title, status: RecordingJob.status() }))}</div>` : ""}
         <div class="dr-list">${rows || `<p class="placeholder">${escapeHtml(t("reconcile.noScenes"))}</p>`}</div>
       `;
+      this.bindVoiceSetting(root);
       root.querySelector("#dr_language").addEventListener("change", (ev) => {
         this.recordingLanguage = ev.target.value;
         this.reloadRecordings();
@@ -786,6 +953,8 @@ customElements.define(
 
     // シーンを順に音声にする(RecordingJob。この画面を離れても続き、メニューバーのバッジで止められる)
     async recordScenes(scenes) {
+      // 画面に出ている共通設定で作る(保存していない入力は先に保存する。保存できなければ始めない)
+      if (this.voiceSettingDirty && !(await this.saveVoiceSetting())) return 0;
       const done = await RecordingJob.run({
         projectId: this.projectId,
         dramaturgyId: this.dramaturgyId,
@@ -847,12 +1016,13 @@ customElements.define(
             .map((scene, i) => {
               const place = scene.location ? names.get(scene.location.ref) : null;
               return `
-              <div class="panel-section-title">${escapeHtml(t("common.actScene", { act: a + 1, scene: i + 1 }))}${place ? ` <span class="field-hint">${escapeHtml(place)}</span>` : ""}</div>
+              <div class="panel-section-title${scene.id === this.selectedSceneId ? " dz-selected" : ""}" data-synopsis-scene="${escapeAttr(scene.id)}">${escapeHtml(t("common.actScene", { act: a + 1, scene: i + 1 }))}${place ? ` <span class="field-hint">${escapeHtml(place)}</span>` : ""}</div>
               ${textField(`dz_title_${a}_${i}`, escapeHtml(t("common.field.title")), scene.title || "")}
               <div class="field">
                 <label for="dz_synopsis_${a}_${i}">${escapeHtml(t("common.field.synopsis"))}</label>
                 <textarea id="dz_synopsis_${a}_${i}">${escapeHtml(scene.synopsis || "")}</textarea>
-              </div>`;
+              </div>
+              ${SceneDuration.fieldHtml(`dz_duration_${a}_${i}`, scene.expected_minutes)}`;
             })
             .join("");
           return fields;
@@ -877,6 +1047,7 @@ customElements.define(
           </div>
         </div>
       `;
+      SceneDuration.wire(body);
       body.querySelector("#dz_save").addEventListener("click", (ev) =>
         this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveSceneSynopsis(acts))
       );
@@ -887,6 +1058,7 @@ customElements.define(
           this.withButtonBusy(ev.currentTarget, t("location.inserting"), async () => {
             // 保存していない題・あらすじの入力は、描き直すと消えるので、同じ直接編集で一緒に保存する
             const edits = this.sceneSynopsisDirty(acts) ? this.sceneSynopsisPatch(acts) : [];
+            if (!edits) return;
             if (edits.length && !confirm(t("dramaturgyEditor.confirmSaveBeforeInsert"))) {
               return;
             }
@@ -898,9 +1070,15 @@ customElements.define(
       }
     }
 
-    // scene_synopsisの欄の値で、すべてのシーンの題・あらすじを書く部分YAML(acts[]。空の欄はその属性を消す)
+    // scene_synopsisの欄の値で、すべてのシーンの題・あらすじ・想定再生時間を書く部分YAML(acts[]。空の欄はその属性を消す)。
+    // 想定再生時間に正しくない値があれば、知らせてnullを返す
     sceneSynopsisPatch(acts) {
       const body = this.querySelector("#de-body");
+      const wrong = [...body.querySelectorAll("[data-duration] input")].find((el) => SceneDuration.parse(el) === undefined);
+      if (wrong) {
+        SceneDuration.read(body, wrong.id);
+        return null;
+      }
       const value = (id) => body.querySelector(`#${id}`).value.trim() || null; // nullはその属性を消す
       return acts
         .filter((act) => (act.scenes || []).length)
@@ -912,16 +1090,37 @@ customElements.define(
               id: scene.id,
               title: value(`dz_title_${a}_${i}`),
               synopsis: value(`dz_synopsis_${a}_${i}`),
+              expected_minutes: SceneDuration.parse(body.querySelector(`#dz_duration_${a}_${i}`)),
             })),
           };
         });
     }
 
-    // scene_synopsisの欄に、下書きと違う(保存していない)入力があるか
+    // scene_synopsisの一覧で、埋め込む側が選んだシーンを示して、見える所へ送る(欄は描き直さない)。
+    // forceがfalseなら、最初のシーンのときは送らない(上の挿入の欄が隠れないように)
+    showSynopsisScene(sceneId, force = true) {
+      this.selectedSceneId = sceneId;
+      const titles = [...this.querySelectorAll("[data-synopsis-scene]")];
+      titles.forEach((el) => el.classList.toggle("dz-selected", el.dataset.synopsisScene === sceneId));
+      const index = titles.findIndex((el) => el.dataset.synopsisScene === sceneId);
+      if (index > 0 || (index === 0 && force)) titles[index].scrollIntoView({ block: "start" });
+    }
+
+    // scene_synopsisの欄に、下書きと違う(保存していない)入力があるシーンの数
+    unsavedSynopsisCount() {
+      if (!this.dramaturgy || !this.querySelector("#dz_save")) return 0;
+      return this.unsavedSynopsisScenes(this.acts()).length;
+    }
+
     sceneSynopsisDirty(acts) {
+      return this.unsavedSynopsisScenes(acts).length > 0;
+    }
+
+    unsavedSynopsisScenes(acts) {
       const body = this.querySelector("#de-body");
-      return acts.some((act, a) =>
-        orderedScenes(act).some((scene, i) =>
+      return acts.flatMap((act, a) =>
+        orderedScenes(act).filter((scene, i) =>
+          SceneDuration.parse(body.querySelector(`#dz_duration_${a}_${i}`)) !== (scene.expected_minutes ?? null) ||
           [
             [`dz_title_${a}_${i}`, scene.title],
             [`dz_synopsis_${a}_${i}`, scene.synopsis],
@@ -931,8 +1130,10 @@ customElements.define(
     }
 
     async saveSceneSynopsis(acts) {
+      const patch = this.sceneSynopsisPatch(acts);
+      if (!patch) return;
       try {
-        await this.editDramaturgy({ acts: this.sceneSynopsisPatch(acts) });
+        await this.editDramaturgy({ acts: patch });
         showToast(t("draft.savedToDraft"), "ok");
       } catch (e) {
         showApiError(e);
@@ -958,7 +1159,20 @@ customElements.define(
     }
 
     // 台詞の行の編集(AI EditorのScriptの工程・ScenesタブのScript)。原稿のある行は、文言が原稿と食い違えば示す
-    renderScriptEditor(body, entry) {
+    renderScriptEditor(container, entry) {
+      // 想定再生時間は台詞とは別に保存する(台詞の行を足すたびに描き直す所の外に置く)
+      container.innerHTML = `
+        <div class="panel-form">${SceneDuration.fieldHtml(
+          "dt_duration",
+          entry.scene.expected_minutes,
+          `<button type="button" class="btn" id="dt_duration_save">${iconLabel("save", escapeHtml(t("sceneDuration.save")))}</button>`
+        )}</div>
+        <div data-script-body></div>`;
+      SceneDuration.wire(container);
+      container.querySelector("#dt_duration_save").addEventListener("click", (ev) =>
+        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveSceneDuration(entry, SceneDuration.read(container, "dt_duration")))
+      );
+      const body = container.querySelector("[data-script-body]");
       const casts = this.dramaturgy.casts || [];
       const dialogues = this.sceneDialogues(entry.scene);
       const directed = new Map(SceneEdits.lines(entry.scene).map((line) => [line.id, dialogues.get(line.key)]));
@@ -1025,7 +1239,7 @@ customElements.define(
             body.querySelector(`[data-line-length="${el.dataset.lineText}"]`).textContent = scriptLengthLabel(count);
           });
           body.querySelector("[data-script-total]").innerHTML =
-            `${escapeHtml(t("dramaturgyEditor.script.sceneTotal"))} <b>${escapeHtml(scriptLengthLabel(total))}</b> <span class="field-hint">${escapeHtml(t("dramaturgyEditor.script.lengthHint", { count: SCRIPT_CHARS_PER_MINUTE }))}</span>`;
+            `${escapeHtml(t("dramaturgyEditor.script.sceneTotal"))} <b>${escapeHtml(scriptLengthLabel(total))}</b> · ${escapeHtml(t("sceneDuration.target", { count: SceneDuration.targetChars(entry.scene.expected_minutes) }))} <span class="field-hint">${escapeHtml(t("dramaturgyEditor.script.lengthHint", { count: SCRIPT_CHARS_PER_MINUTE }))}</span>`;
         };
         showLength();
         body.querySelectorAll("[data-line-text]").forEach((el) => el.addEventListener("input", showLength));
@@ -1050,6 +1264,16 @@ customElements.define(
         body.querySelector("#dt_add").addEventListener("click", () => insert(rows.length));
       };
       draw();
+    }
+
+    async saveSceneDuration({ act, scene }, minutes) {
+      if (minutes === undefined) return;
+      try {
+        await this.editDramaturgy({ acts: [{ id: act.id, scenes: [{ id: scene.id, expected_minutes: minutes }] }] });
+        showToast(t("draft.savedToDraft"), "ok");
+      } catch (e) {
+        showApiError(e);
+      }
     }
 
     // シーンごとのSave・Revertと、保存の状態(台詞・原稿で共通。未保存の入力はscene_edits.jsが覚える)
@@ -2657,6 +2881,7 @@ customElements.define(
             <textarea id="ds_synopsis">${escapeHtml(scene.synopsis || "")}</textarea>
             <div class="field-hint">${escapeHtml(t("location.sceneSynopsisHint"))}</div>
           </div>
+          ${SceneDuration.fieldHtml("ds_duration", scene.expected_minutes)}
           <div class="field">
             <label for="ds_location">${escapeHtml(t("location.location"))}</label>
             <select id="ds_location">${options
@@ -2670,6 +2895,7 @@ customElements.define(
         </div>
         ${sceneOrderSectionHtml("ds")}
       `;
+      SceneDuration.wire(detail);
       detail.querySelector("#ds_save").addEventListener("click", (ev) =>
         this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveScene(act, scene))
       );
@@ -2697,6 +2923,8 @@ customElements.define(
       const detail = this.querySelector("#de-scene-detail");
       const value = (id) => detail.querySelector(`#${id}`).value.trim() || null;
       const location = detail.querySelector("#ds_location").value;
+      const minutes = SceneDuration.read(detail, "ds_duration");
+      if (minutes === undefined) return;
       try {
         await this.editDramaturgy({
           acts: [
@@ -2707,6 +2935,7 @@ customElements.define(
                   id: scene.id,
                   title: value("ds_title"),
                   synopsis: value("ds_synopsis"),
+                  expected_minutes: minutes,
                   location: location ? { ref: location } : null,
                 },
               ],
@@ -2759,6 +2988,7 @@ customElements.define(
             <label for="dsa_synopsis">${escapeHtml(t("common.field.synopsis"))}</label>
             <textarea id="dsa_synopsis"></textarea>
           </div>
+          ${SceneDuration.fieldHtml("dsa_duration", null)}
           <div class="field">
             <label for="dsa_location">${escapeHtml(t("location.location"))}</label>
             <select id="dsa_location"><option value="">(None)</option>${locations
@@ -2773,14 +3003,18 @@ customElements.define(
       `;
       const { act, index } = this.defaultSceneInsertPosition();
       const position = this.wireSceneInsertFields(detail, "dsa", act, index);
+      SceneDuration.wire(detail);
       detail.querySelector("#dsa_add").addEventListener("click", (ev) =>
         this.withButtonBusy(ev.currentTarget, t("location.adding"), async () => {
           const value = (id) => detail.querySelector(`#${id}`).value.trim() || null;
           const location = detail.querySelector("#dsa_location").value;
+          const minutes = SceneDuration.read(detail, "dsa_duration");
+          if (minutes === undefined) return;
           const { act: target, index: at } = position();
           const added = await this.insertScene(target, at, {
             title: value("dsa_title"),
             synopsis: value("dsa_synopsis"),
+            expected_minutes: minutes,
             location: location ? { ref: location } : null,
           });
           if (added) {

@@ -60,7 +60,7 @@ store(台帳)の側で持つ。
 | `proposal.py` | `Proposal` | `title`・`catchphrase`(キャッチコピー)・`logline`(ログライン)・`intent`(企画意図)・`target_area`(対象地域。文字列、暫定)・`synopsis`(企画書のあらすじ)・`characters`。作品制作の初期シードで、仮の設定が多いため、題・あらすじ・登場人物を作品と共有しない。`Dramaturgy.synopsis`は作品を確定する段階で(生成AIの力を借りて)作るもので別。後から修正できる(すべて省略可)(2026-10-01ユーザー決定。UMLへの反映はユーザー) |
 | | `ProposalCharacter` | `name`・`description`(企画書の登場人物。仮の設定で、`Character`とは別) |
 | `act.py` | `Act` | `id`・`order`・`title`・`synopsis`(メタストーリー)・`scenes` |
-| `scene.py` | `Scene` | `id`・`order`・`title`・`synopsis`・`period: TemporalNode`・`location: Location`・`situation: Situation`(場面の状況。場所はlocationが持つ)・`script`・`elements` |
+| `scene.py` | `Scene` | `id`・`order`・`title`・`synopsis`・`expected_minutes`(想定再生時間。分。任意)・`period: TemporalNode`・`location: Location`・`situation: Situation`(場面の状況。場所はlocationが持つ)・`script`・`elements` |
 | `situation.py` | `Situation` | `location: Location`(参照)・`description`(状況)・`time_of_day`(時間帯)・`environment`(天候・環境)。シーン・台詞が値として所有する(2026-10-01) |
 | `script.py` | `Script` | `lines` |
 | | `Line` | `id`・`order`・`cast: Cast`・`text` |

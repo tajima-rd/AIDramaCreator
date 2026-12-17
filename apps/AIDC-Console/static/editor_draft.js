@@ -95,6 +95,8 @@ class EditorDraft {
   // 下書きを確定し、新しい版から下書きを作り直す。確定した版の番号(変更が無ければnull)を返す。
   async confirm() {
     if (this.changeCount === 0) return null;
+    // 全シーンへの送信は、この下書きの中身を読みながら続いているので、終わるまで確定させない
+    if (AiBuildJob.current && AiBuildJob.current.projectId === this.projectId) throw new Error(t("draft.waitForSendAll"));
     const result = await apiFetch(`${this.base()}/confirm`, { method: "POST", bodyObj: {} });
     this.currentVersion = result.version;
     await this.create();

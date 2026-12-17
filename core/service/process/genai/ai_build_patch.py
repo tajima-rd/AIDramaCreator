@@ -13,8 +13,8 @@ AI Editorの生成AIの提案を、編集用の下書きへ重ねる部分YAML(d
   違う言語の声は外して注意を返す
 - あらすじ(Synopsis): 作品全体のあらすじと、今ある幕の題・あらすじの更新だけ(幕は番号で指し、追加・削除しない)。
   空の値では既存の値を消さない。無い番号の幕は外して注意を返す
-- シーンのあらすじ(Scenes): 今あるシーンの題・あらすじの更新だけ(シーンは幕とシーンの番号で指し、追加・削除しない)。
-  場所・時期・状況は変えない。空の値では既存の値を消さない。無い番号のシーンは外して注意を返す
+- シーンのあらすじ(Scenes): 選んだシーンの題・あらすじの更新だけ(シーンは幕とシーンの番号で指し、追加・削除しない)。
+  場所・時期・状況は変えない。空の値では既存の値を消さない。無い番号のシーン・選んでいないシーンは外して注意を返す
 - 演出付きの原稿(Direction): 選んだシーンの台詞の1行ごとに、演出付きの台詞(Dialogue)を作るか書き換える(台詞と対応付け、識別子を保つ)。
   音声にする文は、感情タグを除くと台詞の文言と同じでなければならない(違えば台詞のまま使い、注意を返す)。一覧に無い感情タグは外す。
   訳文(translations)は作らず、今の訳文を残す。演出の無い台詞は、今の原稿を残す(無ければ台詞のままの原稿を作る)
@@ -22,6 +22,9 @@ AI Editorの生成AIの提案を、編集用の下書きへ重ねる部分YAML(d
   指し、作品の配役にいない人物の行・空の行は外して注意を返す
 """
 
+import math
+import re
+from difflib import SequenceMatcher
 from typing import Any, Optional
 
 from core.genai import VoiceInfo
@@ -33,7 +36,7 @@ from core.prompt.ai_build.common import BuildMode
 from core.prompt.ai_build.direction import DialogueDirectionDraft, bare_text, remove_unknown_tags
 from core.prompt.ai_build.proposal import ProposalReply
 from core.prompt.ai_build.scene_synopsis import SceneSynopsisReply
-from core.prompt.ai_build.script import LineDraft
+from core.prompt.ai_build.script import LINE_CHARS, LineDraft
 from core.prompt.ai_build.synopsis import SynopsisReply, ordered_acts, ordered_scenes
 from core.prompt.scene_translation import LineTranslation
 from core.service.process.genai.voice_catalog import matches_language
@@ -183,6 +186,22 @@ def scene_synopsis_patch(dramaturgy: Dramaturgy, reply: SceneSynopsisReply) -> P
     if not patch_acts:
         return PatchOutcome(None, [], warnings)
     return PatchOutcome({"dramaturgies": [{"id": dramaturgy.id, "acts": patch_acts}]}, changes, warnings)
+
+
+def target_scene_synopsis_patch(dramaturgy: Dramaturgy, reply: SceneSynopsisReply, scene_ids: list[str]) -> PatchOutcome:
+    """scene_synopsis_patchと同じだが、対象のシーン(scene_ids)だけを書く。ほかのシーンの提案は外して注意を返す。"""
+    targets = {
+        (act_number, scene_number)
+        for act_number, act in enumerate(ordered_acts(dramaturgy), start=1)
+        for scene_number, scene in enumerate(ordered_scenes(act), start=1)
+        if scene.id in scene_ids
+    }
+    kept = [s for s in reply.scenes if (s.act, s.scene) in targets]
+    dropped = [s for s in reply.scenes if (s.act, s.scene) not in targets]
+    outcome = scene_synopsis_patch(dramaturgy, reply.model_copy(update={"scenes": kept}))
+    outcome.warnings += [f"第{s.act}幕のシーン{s.scene}は対象のシーンではないので、外しました。" for s in dropped]
+    outcome.shown = {"scenes": [s.model_dump() for s in kept]}
+    return outcome
 
 
 # ---------------------------------------------------------------------------
@@ -358,10 +377,57 @@ def translation_patch(
 # ---------------------------------------------------------------------------
 
 
+# 1行がこの文字数を超えたら、文の切れ目で分ける(目安のLINE_CHARSを少し超えただけの行は、そのままにする)
+MAX_LINE_CHARS = LINE_CHARS * 3 // 2
+# 文の切れ目: 句点・感嘆符・疑問符の後(続く記号と閉じ括弧は前の文に含める)
+_SENTENCE = re.compile(r".+?(?:[。！？!?]+[」』）)〜♪]*|$)", re.DOTALL)
+
+
+def split_long_line(text: str) -> list[str]:
+    """長い台詞を、文の切れ目でLINE_CHARSほどの長さに分ける(言葉は変えない)。長くない台詞・1文だけの台詞はそのまま。"""
+    if len(text) <= MAX_LINE_CHARS:
+        return [text]
+    target = len(text) / math.ceil(len(text) / LINE_CHARS)
+    pieces = [""]
+    for sentence in _SENTENCE.findall(text):
+        # 文の半分より多くが目安からはみ出すなら、次の行へ送る
+        if pieces[-1] and len(pieces[-1]) + len(sentence) / 2 > target:
+            pieces.append("")
+        pieces[-1] += sentence
+    return [piece.strip() for piece in pieces if piece.strip()]
+
+
+# 元の行と新しい行の文字の一致の割合が、どの行ともこれより低ければ「元の行が残っていない」とみなす(口調だけの直しは0.4を下回りにくい)
+SIMILAR_LINE_RATIO = 0.4
+
+
+def _rewrite_warnings(before: list[str], after: list[str]) -> list[str]:
+    """今の台詞を直したはずの提案で、元の行が残っていない・元に無い行があれば、その注意(元の台詞が無ければ空)。"""
+
+    def unmatched(texts: list[str], others: list[str]) -> list[str]:
+        return [
+            str(n)
+            for n, text in enumerate(texts, start=1)
+            if all(SequenceMatcher(None, text, other, autojunk=False).ratio() < SIMILAR_LINE_RATIO for other in others)
+        ]
+
+    if not before:
+        return []
+    warnings = []
+    lost, added = unmatched(before, after), unmatched(after, before)
+    if lost:
+        warnings.append(f"元の台詞{len(before)}行のうち、{'・'.join(lost)}行目の内容が残っていません(大きく書き換えたか、消えています)。")
+    if added:
+        warnings.append(f"提案の{'・'.join(added)}行目は、元の台詞に無い内容です。")
+    return warnings
+
+
 def script_patch(
-    content: dict[str, Any], dramaturgy_id: str, scene_id: str, drafts: list[LineDraft]
+    content: dict[str, Any], dramaturgy_id: str, scene_id: str, drafts: list[LineDraft], revising: bool = False
 ) -> PatchOutcome:
-    """シーンの台詞の提案を部分YAMLにする(台詞の全体を置き換える)。changesは変わる内容の説明。"""
+    """シーンの台詞の提案を部分YAMLにする(台詞の全体を置き換える)。changesは変わる内容の説明。
+    revising(対話で今の台詞を直す)なら、元の台詞が残っていない行を注意にする。新しく書いた台詞の長い行は、文の切れ目で分ける
+    (今の台詞を直すときは、行の数を変えないので分けない)。"""
     dramaturgy = _dramaturgy_spec(content, dramaturgy_id)
     act, scene = next(
         (a, sc) for a in dramaturgy.get("acts", []) for sc in a.get("scenes", []) if sc.get("id") == scene_id
@@ -372,6 +438,7 @@ def script_patch(
         for c in dramaturgy.get("casts", [])
         if c.get("character") and c["character"]["ref"] in names
     }
+    current = sorted((scene.get("script") or {}).get("lines") or [], key=lambda line: line.get("order", 0))
     warnings: list[str] = []
     new_lines: list[tuple[str, str]] = []  # (配役のkey, 台詞)
     shown: list[dict[str, str]] = []  # 画面に出す、反映する行
@@ -382,9 +449,9 @@ def script_patch(
         if speaker not in cast_keys:
             warnings.append(f"「{speaker}」は配役にいないので、その台詞「{text[:20]}」を外しました。")
             continue
-        new_lines.append((cast_keys[speaker], text))
-        shown.append({"speaker": speaker, "text": text})
-    current = sorted((scene.get("script") or {}).get("lines") or [], key=lambda line: line.get("order", 0))
+        for piece in [text] if revising and current else split_long_line(text):
+            new_lines.append((cast_keys[speaker], piece))
+            shown.append({"speaker": speaker, "text": piece})
     if not new_lines:
         if drafts:
             warnings.append("話せる人物の台詞が無いので、台詞は変えません。")
@@ -404,6 +471,8 @@ def script_patch(
             }
         ]
     }
+    if revising:
+        warnings += _rewrite_warnings([line["text"] for line in current], [text for _, text in new_lines])
     change = f"台詞を{len(new_lines)}行にする" + (f"(今は{len(current)}行)" if current else "")
     return PatchOutcome(patch, [change], warnings, {"lines": shown})
 

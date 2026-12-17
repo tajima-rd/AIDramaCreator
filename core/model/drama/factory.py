@@ -231,8 +231,9 @@ def build_scene(
     situation: Optional[Situation] = None,
     script: Optional[Script] = None,
     elements: Optional[list[ScriptElement]] = None,
+    expected_minutes: Optional[float] = None,
 ) -> Scene:
-    return Scene(order, title, synopsis, period, location, situation, script, elements)
+    return Scene(order, title, synopsis, period, location, situation, script, elements, expected_minutes)
 
 
 @_keeps_id

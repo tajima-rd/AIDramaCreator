@@ -38,6 +38,12 @@ from .dataset import (
     DatasetMetadataUpdateRequest,
     DatasetSummary,
 )
+from .drama_analysis import (
+    AnalysisActInfo,
+    AnalysisSceneInfo,
+    AnalysisTotalsInfo,
+    DramaAnalysisResult,
+)
 from .drama_draft import (
     DramaDraftChangeResult,
     DramaDraftConfirmRequest,
@@ -106,6 +112,16 @@ from .project import (
     ProjectPropertiesUpdateRequest,
     ProjectSaveAsRequest,
     ProjectUpdatePathRequest,
+)
+from .proposal_comparison import (
+    ProposalComparisonBaselineInfo,
+    ProposalComparisonOptions,
+    ProposalComparisonRecordItem,
+    ProposalComparisonRecordRequest,
+    ProposalComparisonRunResult,
+    ProposalComparisonSceneInfo,
+    ProposalComparisonStageRequest,
+    ProposalComparisonStartRequest,
 )
 from .reconcile import (
     ReconcileApplyRequest,
@@ -219,6 +235,18 @@ __all__ = [
     "ChangeLogEntryInfo",
     "ChangeLogEntryRequest",
     "ChangeLogListResult",
+    "AnalysisActInfo",
+    "AnalysisSceneInfo",
+    "AnalysisTotalsInfo",
+    "DramaAnalysisResult",
+    "ProposalComparisonBaselineInfo",
+    "ProposalComparisonOptions",
+    "ProposalComparisonRecordItem",
+    "ProposalComparisonRecordRequest",
+    "ProposalComparisonRunResult",
+    "ProposalComparisonSceneInfo",
+    "ProposalComparisonStageRequest",
+    "ProposalComparisonStartRequest",
     "ReconcileApplyRequest",
     "ReconcileApplyResult",
     "ReconcileFindingInfo",

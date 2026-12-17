@@ -122,8 +122,8 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
   New Dramaturgyはユーザー既定の6職能を必ず入れる。
   Proposalタブの`Import from YAML`は、企画書のYAML(最上位の`proposal:`か、モデル定義YAMLの`dramaturgy.proposal`)をフォームに読み込む
   (下書きにはSaveで入る。知らない項目があれば断る)。
-- パネル: Project Overview(Overview・Summary・Generative AI・Datasetのタブ。Datasetの追加はPDF・DOCX・XLSXだけ)、
-  Data Viewer(CSVは表、PDFはブラウザの表示、DOCX・XLSXはダウンロード)。
+- パネル: Project Overview(Overview・Summary・Generative AI・Datasetのタブ。Datasetの追加はPDF・DOCX・XLSX・CSV・テキスト・Markdown・HTML・JSON・XML)、
+  Data Viewer(CSVは表、テキスト・Markdown・JSON・XMLは文のまま、HTMLはスクリプトと外部の読み込みを止めた表示、PDFはブラウザの表示、DOCX・XLSXはダウンロード)。
 - 人物パネル(`character_editor_panel.js`、Edit > Character Editor、2026-10-02): プロジェクトの人物・まとまり・人物関係を編集する
   (Characters・Groups・Relationshipsのタブ。作品を選ばなくても開ける。名前だけで登録できる。使われている人物・人物関係は削除せず、使われている所を示す。
   経歴・人物関係の時期は、下書きにある時期から選ぶだけ)。Dramaturgy Editorと同じ編集用の下書き(`editor_draft.js`に共通化)を通し、Save Versionで確定する。
@@ -149,6 +149,13 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
 - AI EditorのScenesの工程(2026-10-05): Scriptwriterの`write_synopsis`で、今あるシーンの題・あらすじを書く(幕・シーンの番号で指し、増減しない。
   場所・時期・状況は変えない。空の値では消さない)。右側はDramaturgy Editorの埋め込み専用の`scene_synopsis`([architecture.md](architecture.md) 10節)。
   テストは`tests/api/test_ai_build_scenes.py`。headless Chromeで、Synopsisと同じ手順を確かめた。本物の生成AIではまだ確かめていない。
+- AI EditorのScenesの工程を1シーンずつに(2026-12-16): Scriptと同じく、シーンの選択・シーンごとの会話・Send to Current/All Scenes・Draft All Scenes
+  (あらすじの無いシーンを順に)。全シーンを1回で書かせると応答の長さの上限で止まったため([architecture.md](architecture.md) 10節)。
+  テストは`tests/api/test_ai_build_scenes.py`と`tests/gui`(headless Chrome、生成AIは偽物)。本物の生成AIではまだ確かめていない。
+- Send to All Scenesを、別の画面に移っても続くようにした(2026-12-16。メニューバーのバッジ・Stop・開き直したときの結果。[architecture.md](architecture.md) 10節)。
+  `tests/gui`で確かめた。
+- シーンの想定再生時間(2026-12-16): 任意の設定。AI EditorのScriptの台詞の長さの目安になる([architecture.md](architecture.md) 10節)。列の無いDBでも動く。
+  テストは`tests/core/test_drama_draft_editor.py`・`tests/api/test_ai_build_script.py`・`tests/gui`。
 - AI EditorのScriptの工程(読み上げ台本。2026-10-05): Scriptwriterの`write_dialogue`で、選んだ1シーンの台詞の全体を書く(話者は配役済みの人物だけ。
   演出付きの原稿があるシーン・配役の無い作品は断る)。会話はシーンごと(`ai_build_message.scene_id`、APIの`scene_id`)。右側はシーンの選択と、
   Dramaturgy Editorの埋め込み専用の`script`(行の話者・台詞の編集、追加・削除)。[architecture.md](architecture.md) 10節。
@@ -160,11 +167,19 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
 - UIの多言語化の第1段階(2026-12-12): `static/i18n.js`と翻訳ファイル(`static/i18n/en.json`・`ja.json`・`index.json`)、右上の言語の切り替え、メニュー・ダイアログ・Tree・Report Editorを英語と日本語で出す。抜けの検査`tests/core/test_console_i18n.py`、画面のテストを両方の言語で。[architecture.md](architecture.md) 8節「画面の言語」。
 - モデル定義YAMLの取り込み(2026-12-12): メニューImport > Model Definition YAML...(Editの隣)。keyが既存の要素と重なれば、取り込む前に要素ごとにYAML優先・DB優先を選ぶ(`tests/core/test_model_definition_patch.py`・`tests/api/test_drama_draft.py`・`tests/gui`)。[architecture.md](architecture.md) 7節。
 - Web GUIの動作確認のテスト(2026-12-12): `tests/gui`。playwrightとChromeで、主なパネルとタブを開いてJSのエラーが無いことを確かめる(`AIDC_GUI_SCREENSHOT_DIR`で画面の写真を残せる)。[architecture.md](architecture.md) 8節「GUIの動作確認」。
+- 作品の分析(2026-12-16): Tools > Analyze Dramaturgy。シーン・幕ごとと作品全体の文字数・目安の時間・想定再生時間・音声の実再生時間を、数値とグラフで見せる。
+  [architecture.md](architecture.md) 14節。テストは`tests/api/test_drama_analysis.py`・`tests/gui`。
+- 企画書と今の作品の比較(2026-12-16): Report EditorのChange LogのCompare with Proposal...で、Researcherがシーン(1シーンずつ)→作品のあらすじ→幕→登場人物の順に
+  企画書と比べ(途中経過を一時的に保存)、最後のサマリから選んだ違いを理由とともに変更の記録に残す。偽の生成AIで確かめた(**本物ではまだ確かめていない**)。
+  [architecture.md](architecture.md) 12節。テストは`tests/api/test_proposal_comparison.py`・`tests/gui`。
+- 音声の共通設定(2026-12-16): Dramaturgy EditorのRecordingタブの言語の欄の下で、全シーンに同じ文で渡す指示(全員に共通・配役ごとの声の基準)と
+  自由度(4段階)を決め、`recordings/<作品のid>.yaml`に残す。自動設定で、配役と人物の設定から生成AIが提案する。偽の生成AI・音声合成で確かめた
+  (**本物ではまだ確かめていない**)。[architecture.md](architecture.md) 8節。テストは`tests/api/test_recording.py`・`tests/gui`。
 - リセットと、音声合成の前の読みの置き換え(2026-12-15): Dramaturgy EditorのScenesタブのReset…(台詞・演出付きの原稿・訳文から選ぶ)、AI EditorのScript・Direction・TranslationのReset(その工程の分)で、作品のすべてのシーンの分をまとめて消す(結び付くものも消える。下書きへの変更)。RecordingタブのReset Recordingsで、作品の音声をすべての言語の分まで消す。音声合成に渡す文では、用語辞書の表記を読みに置き換える(台本は変えない。人が書いた注記を優先、決まらない語は表記のまま、かな・ハングル・発音の綴りの言語だけ)。Recordingタブのシーンごとに置き換える語を出す。テスト(`tests/api/test_recording.py`・`tests/core/test_term_reading_finder.py`・`tests/gui`)。TEST_PROJECT_01の写しで、置き換えた文を音声合成を呼ばずに確かめた。[architecture.md](architecture.md) 8節・13節。
 - Recordingの生成を画面から切り離す(2026-12-14): 別のタブ・画面に移っても生成は続き、メニューバーのバッジで進み具合を見てStopで止められる。Recordingタブを開き直すと進み具合が戻る。同時には1つだけ。偽の音声合成でheadless Chromeを通して確かめた。[architecture.md](architecture.md) 8節。
 - AI EditorのチャットのSend to Current Scene・Send to All Scenes(2026-12-14): シーンごとの工程(Script・Direction・Translation)で、1つの指示を作ってあるシーンすべてに1シーンずつ送り(作られていないシーンは飛ばす)、提案を集めてから反映する(Translationの当初のCheck All Scenesを置き換えた)。偽の生成AIでheadless Chromeを通して確かめた。[architecture.md](architecture.md) 10節。
 - 訳文の工程と翻訳の方針(2026-12-14): AI EditorのTranslationタブ(シーンごと・言語ごと。ワンショットで訳す・カスタム指示で確かめて直す・Translate All Scenes)、言語ごとの翻訳の方針(`Dramaturgy.translation_notes`。表`dramaturgy_translation_note`)、直訳しない翻訳の指示(ScenesタブのTranslationにも効く)。TEST_PROJECT_01の`project.db`に表を足した(元は`project.db.bak-20261214`)。テスト(`tests/api/test_ai_build_translation.py`)と、偽の生成AIでheadless Chromeを通して確かめた。[architecture.md](architecture.md) 10節。
-- 制作報告書と変更の記録の画面(2026-12-11): Edit > Report Editor(当初はDramaturgy EditorのReportタブ)。New Report(段階を選ぶ)・Basic Info(業務名等。2026-12-12から、見出しの横の歯車で入れ、画面では表で出す。各章のCollected Factsも表・箇条書きで出す)・章ごとに自分で書くか生成AIに書かせるかを選ぶ・協議事項・Reload Facts・PDF(下書き)/Markdownの出力・Finalize(発行して固定、次の報告書の差分の比較元)・Change Logの一覧と編集。テスト(`tests/api/test_production_report.py`)と、偽の生成AIでheadless Chromeを通して確かめた。[architecture.md](architecture.md) 12節。
+- 制作報告書と変更の記録の画面(2026-12-11): Edit > Report Editor(当初はDramaturgy EditorのReportタブ)。New Report(段階を選ぶ)・Basic Info(業務名等。2026-12-12から、見出しの横の歯車で入れ、画面では表で出す。各章のCollected Factsも表・箇条書きで出す)・章ごとに自分で書くか生成AIに書かせるかを選ぶ・協議事項・Reload Facts・PDF(下書き)/Markdownの出力・Finalize(発行して固定、次の報告書の差分の比較元)・Change Logの一覧と編集。テスト(`tests/api/test_production_report.py`)と、偽の生成AIでheadless Chromeを通して確かめた。[architecture.md](architecture.md) 12節。 2026-12-16に、操作のボタンの行を報告書の下端から、一覧と報告書の上の行へ移した。
 - 生成AIの上限への備え・第1段階(2026-12-10): 最小間隔2秒・上限なら待って送り直す(最大3回・60秒まで、1日の上限は送り直さない)・送った量の記録(`server.log`の`GENAI`の行)・HTTPの429と画面での待ち直し(Draft All・Record All・遡り修正)・遡り修正の送信量の削減(Scenesを1シーンずつ。ハチ北で1回あたり約3.3万字→約3.4千字、Checkは約2.2万字→約1.1万字)。テスト(`tests/core/test_genai_rate_limit.py`等)と、偽の生成AIでわざと429を返してheadless Chromeで確かめた。[architecture.md](architecture.md) 2.3節。
 - 台本からの遡り修正と変更の記録(2026-12-10): Tools > Reconcile from Script...(直したシーンと意図 → シーンのあらすじ → 幕・作品のあらすじ → Researcherの確かめ → 配役・人物系・企画書のうち食い違う所だけ、1工程ずつ提案・手で直してApply)と、変更の記録(`reports/<作品のid>/change_log.json`、`/change-log`)。テスト(`tests/api/test_reconcile.py`)と、偽の生成AIを使ったheadless Chromeで一連の流れを確かめた。[architecture.md](architecture.md) 11節・12節。
 - シーンの挿入(2026-12-11): Dramaturgy EditorのScenesタブ(Add Sceneのフォーム)とAI EditorのScenes(Insert Scene)で、幕と位置を選んでシーンを挿入する
@@ -224,7 +239,7 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
 ## QIDMから持ち込んだ部品(2026-09-29)
 
 - `core/genai/`: 文章生成(Gemini・OpenAI互換サーバー)、構造化出力、埋め込み、モデル一覧・接続先の候補の取得、
-  出力の疑わしい文字の判定(`character_check`)、資料の検索(`rag/`: PDF・DOCX・XLSX・CSVのテキスト化・分割・
+  出力の疑わしい文字の判定(`character_check`)、資料の検索(`rag/`: PDF・DOCX・XLSX・CSV・テキスト・Markdown・HTML・JSON・XMLのテキスト化・分割・
   BM25と埋め込みの併用)。
 - プロジェクト(暫定の形。[future_design.md](future_design.md)「Projectの作り直し」):
   - `core/project/`: `Project`(project.yaml)・`ProjectLayout`(`project.yaml`・`project.db`・`datasets/`・`drafts/`)・`Dataset`
@@ -235,6 +250,6 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
 - 公開API・HTTP(`core/service/api`・`core/schema/api`・`api/routers`):
   - `project`: 作成・開く・一覧・プロパティ・保存・別名で保存
   - `preference`: 生成AIの設定・APIキー・接続確認・モデル一覧・接続先の候補
-  - `dataset`: 一覧・PDF/DOCX/XLSXの追加・中身とファイルの取得・メタデータの参照と更新・削除。
+  - `dataset`: 一覧・参考資料のファイルの追加・中身とファイルの取得・メタデータの参照と更新・削除。
     ドラマへの割り当ては無い(常に未割当。[future_design.md](future_design.md)「Drama」)
 - テスト(`tests/`、`.venv/bin/python -m pytest`): 311件が通り、3件がskip(2026-12-12。Web GUIの確認`tests/gui`を含む)。skipは参考資料のサンプルが無いため([open_tasks.md](open_tasks.md))。

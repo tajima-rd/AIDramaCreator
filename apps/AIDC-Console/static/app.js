@@ -921,7 +921,7 @@ async function openProjectOverview(projectId, tab) {
   panel.selectTab(tab);
 }
 
-// CSVは表として、PDFはブラウザのPDF表示でmain-areaに表示する(fileFormatはDatasetSummary.file_format)。
+// CSVは表として、テキスト等は文のまま、PDFはブラウザのPDF表示でmain-areaに表示する(fileFormatはDatasetSummary.file_format)。
 function mountDataViewerPanel(projectId, fileId, filename, fileFormat) {
   const mainArea = document.getElementById("main-area");
   mainArea.innerHTML = "";
@@ -1007,6 +1007,8 @@ async function reloadOpenedEditors(projectId) {
   if (mapPanel) await mapPanel.load(projectId, mapPanel.dramaturgyId);
   const aiBuildPanel = openedPanel("ai-build-panel");
   if (aiBuildPanel) await aiBuildPanel.load(projectId, aiBuildPanel.dramaturgyId);
+  const analysisPanel = openedPanel("drama-analysis-panel");
+  if (analysisPanel) await analysisPanel.load(projectId, analysisPanel.dramaturgyId, dramaturgyTitle(analysisPanel.dramaturgyId));
 }
 
 async function actionNewDramaturgy() {
@@ -1177,6 +1179,26 @@ async function actionOpenReportEditor() {
   await panel.load(projectId, state.selectedDramaturgyId, dramaturgyTitle(state.selectedDramaturgyId));
 }
 
+// Tools > Analyze Dramaturgy: Treeで選んだ作品の文字数・再生時間を見せるパネル(drama_analysis_panel.js)を開く。開いていれば読み直す。
+async function actionOpenAnalysis() {
+  if (!state.project) {
+    showToast(t("common.toast.openProjectFirst"), "error");
+    return;
+  }
+  if (!state.selectedDramaturgyId) {
+    showToast(t("common.toast.selectDramaturgyFirst"), "error");
+    return;
+  }
+  let panel = openedPanel("drama-analysis-panel");
+  if (!panel) {
+    const mainArea = document.getElementById("main-area");
+    mainArea.innerHTML = "";
+    panel = document.createElement("drama-analysis-panel");
+    mainArea.appendChild(panel);
+  }
+  await panel.load(state.project.project_id, state.selectedDramaturgyId, dramaturgyTitle(state.selectedDramaturgyId));
+}
+
 // Treeに出ている作品の題(Treeの作品のノードの表示名。見つからなければ空)
 function dramaturgyTitle(dramaturgyId) {
   const visit = (nodes) => {
@@ -1287,7 +1309,10 @@ function buildMenus() {
       id: "tools",
       label: t("menu.tools.title"),
       enabled: true,
-      items: [{ label: t("menu.tools.reconcile"), icon: "replace_all", action: actionOpenReconcile }],
+      items: [
+        { label: t("menu.tools.reconcile"), icon: "replace_all", action: actionOpenReconcile },
+        { label: t("menu.tools.analysis"), icon: "table", action: actionOpenAnalysis },
+      ],
     },
     {
       id: "connection",

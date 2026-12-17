@@ -2,7 +2,7 @@
 """
 AI Editor(生成AIと相談しながら作品を作るパネル。docs/architecture.md 10節)の処理。
 
-- 工程(タブ)ごとに、相談相手のエージェントとタスクが決まる(core.prompt.ai_build.step)。シーンごとの工程(Script)は、選んだシーン
+- 工程(タブ)ごとに、相談相手のエージェントとタスクが決まる(core.prompt.ai_build.step)。シーンごとの工程(Scenes・Script等)は、選んだシーン
   (scene_id)が対象で、会話の履歴もそのシーンの発言だけ。エージェントは作品のもの
   (Agentsタブで書いた役割・厳守事項等)を使い、作品にいなければプロジェクトのユーザー既定から作る。
 - 生成AIはタスクの役割(llm_role)で選ぶ。渡すのは、工程の指示(システム)・今の工程の会話の履歴・最新の発言に添えた今の内容と資料。
@@ -20,7 +20,7 @@ from typing import Any, Optional
 import yaml
 
 from core.genai import Attachment, Message, TextConfig, TextGenerator, VoiceInfo
-from core.genai.rag.document_reader import document_text
+from core.genai.rag.document_reader import TEXT_FORMATS, document_text
 from core.infra.io.model_definition_reader import build_model_definition_from_yaml, load_documents
 from core.infra.store import agent_default_store, ai_build_store
 from core.infra.store.ai_build_store import APPLIED, PENDING, UNDONE, StoredMessage
@@ -45,9 +45,9 @@ from core.service.process.genai.ai_build_patch import (
     cast_patch,
     direction_patch,
     proposal_patch,
-    scene_synopsis_patch,
     script_patch,
     synopsis_patch,
+    target_scene_synopsis_patch,
     translation_patch,
     world_patch,
 )
@@ -56,6 +56,12 @@ from core.service.process.genai.generator_builder import build_task_text_generat
 # 応答の長さの上限。生成AIが同じ語を繰り返す状態に陥っても、上限で止めて「途中で切れた」と知らせる(上限が無いと、
 # Gemmaで10分以上止まらなかった。2026-10-02)。企画書の応答は数千字なので、十分に余裕がある
 MAX_OUTPUT_TOKENS = 8192
+# Scriptで、想定再生時間が既定より長いシーンに足す分(既定を超える1字あたり。話者・JSONの形の分も含めて余裕を見る)
+EXTRA_TOKENS_PER_CHAR = 2
+# Directionの上限と、台詞1字あたりに足す分。Geminiは推論も出力の上限に数え、推論だけで約7000トークン使うことがある。本文も、台詞の全文に
+# 1行ごとの演出が付いて長い(18行・約2250字のシーンが8192では続けて切れた。2026-12-16)
+DIRECTION_MAX_OUTPUT_TOKENS = 16384
+DIRECTION_TOKENS_PER_CHAR = 3
 
 
 class ReferenceFile:
@@ -99,11 +105,12 @@ def send_message(
     handler = _HANDLERS[step.key]
 
     history = ai_build_store.list_messages(db_path, dramaturgy_id, record_key, scene_id)
-    generator = build_task_text_generator(project, step.task_code, TextConfig(max_output_tokens=MAX_OUTPUT_TOKENS))
+    max_tokens = _max_output_tokens(step, dramaturgy, scene_id)
+    generator = build_task_text_generator(project, step.task_code, TextConfig(max_output_tokens=max_tokens))
     attachments = [
         Attachment.from_file(r.path, r.media_type)
         for r in references
-        if generator.accepts_attachment(r.media_type)
+        if _attachable(r, generator)
     ]
     reference_text = _reference_text(references, generator)
 
@@ -124,7 +131,8 @@ def send_message(
         "questions": [q for q in reply.questions if q.strip()],
         "warnings": [w for w in reply.warnings if w.strip()] + outcome.warnings,
     }
-    if scene_id and outcome.patch:
+    # Scenesの提案はシーンをidで指し、台詞・配役のkeyを使わないので、台詞が変わっても反映できる
+    if scene_id and outcome.patch and step.key != "scenes":
         stored_reply["scene_base"] = _scene_fingerprint(content, dramaturgy_id, scene_id)
     return ai_build_store.add_exchange(
         db_path,
@@ -190,6 +198,18 @@ def clear_messages(
     return ai_build_store.clear_messages(project.layout.project_db_path, dramaturgy_id, key, scene_id)
 
 
+def _max_output_tokens(step: BuildStep, dramaturgy: Dramaturgy, scene_id: Optional[str]) -> int:
+    """応答の長さの上限。途中で切れないように、Scriptは想定再生時間が既定より長いシーンで、Directionは台詞の量に応じて増やす。"""
+    scene = next((s for act in dramaturgy.acts for s in act.scenes if s.id == scene_id), None)
+    if step.key == "direction" and scene is not None:
+        chars = sum(len(line.text) for line in scene.script.lines)
+        return DIRECTION_MAX_OUTPUT_TOKENS + chars * DIRECTION_TOKENS_PER_CHAR
+    if step.key != "script" or scene is None:
+        return MAX_OUTPUT_TOKENS
+    extra = max(0, script_prompts.scene_target_chars(scene) - script_prompts.DEFAULT_SCENE_CHARS)
+    return MAX_OUTPUT_TOKENS + extra * EXTRA_TOKENS_PER_CHAR
+
+
 def _language(step: BuildStep, language: Optional[str]) -> Optional[str]:
     """言語ごとの工程の訳す言語(言語ごとの工程では必須、ほかの工程ではNone)。"""
     if not step.per_language:
@@ -241,11 +261,17 @@ def role_agent(project: Project, dramaturgy: Dramaturgy, role_name: str) -> Base
     return build_model_definition_from_yaml(text).dramaturgy.agents[0]
 
 
+def _attachable(reference: ReferenceFile, generator: TextGenerator) -> bool:
+    """生成AIにファイルのまま添付するか。文字のファイルは、文字コードが様々で、HTMLはスクリプト等を除きたいので、
+    生成AIが読める種類でも、テキストにして本文に入れる。"""
+    return reference.file_format not in TEXT_FORMATS and generator.accepts_attachment(reference.media_type)
+
+
 def _reference_text(references: list[ReferenceFile], generator: TextGenerator) -> str:
     """添付できない資料のテキスト(資料ごとに見出しを付ける)。"""
     parts = []
     for reference in references:
-        if generator.accepts_attachment(reference.media_type):
+        if _attachable(reference, generator):
             parts.append(f"## {reference.filename}\n(添付したファイル)")
             continue
         try:
@@ -392,11 +418,13 @@ _HANDLERS: dict[str, _StepHandler] = {
     "scenes": _StepHandler(
         scene_synopsis_prompts.SceneSynopsisReply,
         lambda agent, code, mode: scene_synopsis_prompts.scene_synopsis_prompt(agent, mode),
-        lambda project, model, dramaturgy, scene_id: scene_synopsis_prompts.scene_synopsis_context(dramaturgy),
+        lambda project, model, dramaturgy, scene_id: scene_synopsis_prompts.scene_synopsis_context(
+            dramaturgy, scene_id
+        ),
         lambda project, content, dramaturgy, scene_id, code, reply, mode: (
             PatchOutcome(None, [], [])
             if mode is BuildMode.DIALOGUE and not reply.has_proposal
-            else scene_synopsis_patch(dramaturgy, reply)
+            else target_scene_synopsis_patch(dramaturgy, reply, [scene_id])
         ),
         lambda reply: {"scenes": [s.model_dump() for s in reply.scenes]},
     ),
@@ -420,7 +448,7 @@ _HANDLERS: dict[str, _StepHandler] = {
         lambda project, content, dramaturgy, scene_id, code, reply, mode: (
             PatchOutcome(None, [], [])
             if mode is BuildMode.DIALOGUE and not reply.has_proposal
-            else script_patch(content, dramaturgy.id, scene_id, reply.lines)
+            else script_patch(content, dramaturgy.id, scene_id, reply.lines, revising=mode is BuildMode.DIALOGUE)
         ),
         lambda reply: {"lines": [line.model_dump() for line in reply.lines]},
     ),

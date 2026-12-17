@@ -2,8 +2,8 @@
 """
 AI Editorのシーンのあらすじの工程(Scenes。docs/architecture.md 10節)。相談相手はScriptwriter、タスクはwrite_synopsis。
 
-シーンごとの題・あらすじ(プロット)を書く。場所・描く時期・状況は変えさせない(参考として渡す)。
-生成AIはシーンを「第N幕のシーンM」(どちらも1から)で指し、今あるシーンだけを書く(シーンの追加・削除はさせない。
+右側で選んだ1つのシーンの題・あらすじ(プロット)を書く(ほかのシーンは流れをつなぐための参考として渡す)。場所・描く時期・状況は変えさせない(参考として渡す)。
+生成AIはシーンを「第N幕のシーンM」(どちらも1から)で指し、選んだシーンだけを書く(シーンの追加・削除はさせない。
 シーンは利用者がAI EditorのScenesのInsert Scene・Dramaturgy EditorのScenesタブ・Make Scenesで作る)。空の値では既存の値を消さない(対話でもワンショットでも)。
 """
 
@@ -52,11 +52,14 @@ GUIDE = [
     "「この場所の事実」は、案内や描写の裏付けに使い、事実と食い違う内容を書かない。",
     "企画書、この作品の登場人物と人物関係を元にする。",
     "あらすじは、作品の入力の言語(無ければ利用者の言語)で書く。",
-    "シーンは「今のシーン」の幕とシーンの番号で指す。提案には、変えるシーンだけを入れる。",
+    "書くのは「題・あらすじを書くシーン」の1つだけ。ほかのシーンは、流れをつなぎ、内容が重ならないようにするための参考にする。",
+    "シーンは「今のシーン」の幕とシーンの番号で指す。提案(scenes)には、書くシーンの1つだけを入れる。",
+    "利用者の発言が「各シーン」「すべてのシーン」に向けたものでも、ほかのシーンには同じ発言が別に送られている。このシーンに当てはめて書き、"
+    "「1シーンしか提案できない」「ほかのシーンは後で」のような、書く範囲の断りを返事・注意・質問に書かない。",
 ]
 
 ONE_SHOT_RULES = [
-    "利用者の要望・資料・企画書・人物・作品と幕のあらすじ・今のシーンから、すべてのシーンの題・あらすじを1回で書き、has_proposalをtrueにする。",
+    "利用者の要望・資料・企画書・人物・作品と幕のあらすじ・今のシーンから、「題・あらすじを書くシーン」の題・あらすじを1回で書き、has_proposalをtrueにする。",
     "今のシーンの題・あらすじに良いところがあれば活かす。",
     "返事(message)には、作った内容の要点と、利用者が確かめるとよい点を短く書く。",
 ]
@@ -64,10 +67,11 @@ ONE_SHOT_RULES = [
 DIALOGUE_RULES = [
     "利用者と相談する。考えや選択肢を示し、利用者の判断を助ける。",
     "変える提案があるときだけhas_proposalをtrueにする。提案が無いときはfalseにし、scenesは空にする。",
-    "利用者が求めていないシーン・項目を勝手に変えない。",
+    "利用者が求めていない項目を勝手に変えない。",
 ]
 
 PROHIBITIONS = [
+    "「題・あらすじを書くシーン」のほかのシーンの題・あらすじを提案しない。",
     "シーンを増やしたり減らしたりしない(今のシーンの一覧に無い番号を書かない。シーンは利用者が作る)。",
     "シーンの場所・描く時期・状況、作品と幕のあらすじ、人物の設定を書き換えない。",
 ]
@@ -129,17 +133,23 @@ def _act_text(number: int, act: Act, listed_locations: set[str]) -> list[str]:
     return lines
 
 
-def scene_synopsis_context(dramaturgy: Dramaturgy) -> str:
-    """生成AIに渡す今の内容(企画書・登場人物・場所・作品のあらすじと、幕ごとのあらすじ・シーン)。"""
+def scene_synopsis_context(dramaturgy: Dramaturgy, scene_id: str) -> str:
+    """生成AIに渡す今の内容(企画書・登場人物・場所・作品のあらすじと、幕ごとのあらすじ・シーン、書くシーン)。
+    シーンが無ければValueError。"""
     lines = dramaturgy_background(dramaturgy)
     lines += ["", "# 今のシーン"]
     acts = ordered_acts(dramaturgy)
     listed = {location.id for location in dramaturgy.locations}
     for number, act in enumerate(acts, start=1):
         lines += _act_text(number, act, listed)
-    if not any(act.scenes for act in acts):
-        lines.append("(シーンが無い。シーンは利用者がScenesの工程のInsert Scene・Dramaturgy EditorのScenesタブ・Make Scenesで作る)")
-    return "\n".join(lines)
+    for number, act in enumerate(acts, start=1):
+        for scene_number, scene in enumerate(ordered_scenes(act), start=1):
+            if scene.id == scene_id:
+                detail = scene.location is not None and scene.location.id not in listed
+                lines += ["", f"# 題・あらすじを書くシーン(第{number}幕のシーン{scene_number})"]
+                lines += scene_text(scene_number, scene, location_detail=detail)
+                return "\n".join(lines)
+    raise ValueError(f"シーンが見つかりません: {scene_id}")
 
 
 def scene_synopsis_summary(proposal: dict[str, Any]) -> str:

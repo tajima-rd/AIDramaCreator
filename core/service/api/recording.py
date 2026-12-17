@@ -2,6 +2,7 @@
 """
 音声の生成(Dramaturgy EditorのRecordingタブ)の公開API。原稿は編集用の下書き(draft_id)から読む(画面に出ている内容)。
 音声はシーンごとに作り、<プロジェクト>/recordings/<作品のid>/<言語>/<シーンのid>.mp3に置く(生成し直すと上書き)。
+音声の共通設定(全シーンに同じ文で渡す声の指示と自由度。無くてもよい)は<プロジェクト>/recordings/<作品のid>.yamlに置く。
 
 エラーは例外で返す: project_idが未登録ならProjectNotFoundError、下書きが無ければDraftNotFoundError、音声が無ければKeyError、
 作品・シーン・言語の誤り・足りないもの・音声合成の未設定はValueError。音声合成の呼び出しの失敗はその例外のまま。
@@ -10,7 +11,7 @@
 from typing import Optional
 
 from core.infra.io.model_definition_reader import ModelDefinition
-from core.infra.store import recording_store
+from core.infra.store import recording_setting_store, recording_store
 from core.infra.store.project_file_store import read_project
 from core.infra.store.project_registry_store import resolve_layout
 from core.infra.store.recording_store import (
@@ -18,15 +19,22 @@ from core.infra.store.recording_store import (
 )
 from core.model.drama import Act, Dramaturgy, Scene
 from core.project.project import ProjectLayout
+from core.prompt.recording import check_english
 from core.schema.api.recording import (
+    CastVoiceProfileInfo,
     RecordingCreateRequest,
     RecordingLanguageInfo,
     RecordingListResult,
     RecordingResetResult,
     RecordingSceneInfo,
+    RecordingSettingInfo,
+    RecordingSettingSuggestRequest,
+    RecordingSettingSuggestResult,
 )
+from core.schema.formats.recording_setting import CastVoiceProfile, RecordingSetting
 from core.service.process.edit import drama_draft_editor
 from core.service.process.edit.term_reading_finder import ReadingFinder
+from core.service.process.genai import recording_setting_suggester
 from core.service.process.production import scene_recorder
 
 
@@ -104,7 +112,8 @@ def record_scene(project_id: str, request: RecordingCreateRequest) -> RecordingS
     if entry is None:
         raise ValueError(f"シーンが見つかりません: {request.scene_id}")
     act_number, scene_number, _, scene = entry
-    data = scene_recorder.record_scene(project, dramaturgy, scene, language)
+    setting = recording_setting_store.read_recording_setting(layout, dramaturgy.id)
+    data = scene_recorder.record_scene(project, dramaturgy, scene, language, setting)
     recording_store.save_recording(layout, dramaturgy.id, language.code, scene.id, data)
     finder = scene_recorder.reading_finder(layout.project_db_path, language)
     return _scene_info(layout, dramaturgy, language, act_number, scene_number, scene, finder)
@@ -121,3 +130,47 @@ def recording_file(project_id: str, dramaturgy_id: str, language: str, scene_id:
 def delete_recordings(project_id: str, dramaturgy_id: str) -> RecordingResetResult:
     """作品の音声を、すべての言語の分まで消す(Reset Recordings。取り消せない)。"""
     return RecordingResetResult(deleted=recording_store.delete_recordings(resolve_layout(project_id), dramaturgy_id))
+
+
+def _setting_info(dramaturgy: Dramaturgy, setting: RecordingSetting) -> RecordingSettingInfo:
+    profiles = {c.cast_id: c.profile for c in setting.casts}
+    return RecordingSettingInfo(
+        freedom=setting.freedom,
+        common=setting.common,
+        casts=[
+            CastVoiceProfileInfo(cast_id=c.id, name=c.character.name, profile=profiles.get(c.id, ""))
+            for c in dramaturgy.casts
+        ],
+    )
+
+
+def get_recording_setting(project_id: str, draft_id: str, dramaturgy_id: str) -> RecordingSettingInfo:
+    """作品の音声の共通設定(保存していなければ既定の値)。配役は下書きの今のもの。"""
+    layout = resolve_layout(project_id)
+    dramaturgy = _dramaturgy(layout, draft_id, dramaturgy_id)
+    return _setting_info(dramaturgy, recording_setting_store.read_recording_setting(layout, dramaturgy_id))
+
+
+def save_recording_setting(project_id: str, dramaturgy_id: str, setting: RecordingSetting) -> RecordingSetting:
+    """音声の共通設定を保存する(空の指示は省く。すべて既定なら設定を消す)。英語でない指示はValueError。"""
+    layout = resolve_layout(project_id)
+    saved = RecordingSetting(
+        freedom=setting.freedom,
+        common=setting.common.strip(),
+        casts=[CastVoiceProfile(cast_id=c.cast_id, profile=c.profile.strip()) for c in setting.casts if c.profile.strip()],
+    )
+    check_english([saved.common, *(c.profile for c in saved.casts)])
+    recording_setting_store.write_recording_setting(layout, dramaturgy_id, saved)
+    return saved
+
+
+def suggest_recording_setting(
+    project_id: str, dramaturgy_id: str, request: RecordingSettingSuggestRequest
+) -> RecordingSettingSuggestResult:
+    """配役と、人物の設定のうち声に影響するものから、音声の共通設定を生成AIに提案させる(保存はしない)。"""
+    layout = resolve_layout(project_id)
+    dramaturgy = _dramaturgy(layout, request.draft_id, dramaturgy_id)
+    outcome = recording_setting_suggester.suggest_recording_setting(
+        read_project(layout.root_dir), dramaturgy, request.current
+    )
+    return RecordingSettingSuggestResult(setting=_setting_info(dramaturgy, outcome.setting), warnings=outcome.warnings)

@@ -417,3 +417,53 @@ def test_confirm_rewrites_all_rows(db_path):
         conn.close()
     assert counts == dict.fromkeys(counts, 0)
     assert titles == ["小さな作品"]
+
+
+def test_expected_minutes_on_db_without_column(tmp_path):
+    """想定再生時間の列の無い(前に作った)DBでも、読み書きでエラーにならない。値を確定したときに初めて列を足す。"""
+    db = str(tmp_path / "project.db")
+    world = "dramaturgy: {title: 作品, acts: [{order: 0, scenes: [{order: 0, title: 一}, {order: 1, title: 二}]}]}"
+
+    def columns():
+        conn = sqlite3.connect(db)
+        try:
+            return [row[1] for row in conn.execute("PRAGMA table_info(scene)")]
+        finally:
+            conn.close()
+
+    def minutes():
+        return [s.expected_minutes for s in editor.load_model(db).dramaturgies[0].acts[0].scenes]
+
+    first = editor.create_draft(db, "最初").id
+    editor.import_yaml(db, first, world)
+    editor.confirm_draft(db, first)
+    conn = sqlite3.connect(db)
+    conn.execute("ALTER TABLE scene DROP COLUMN expected_minutes")
+    conn.commit()
+    conn.close()
+    assert minutes() == [None, None]  # 列が無くても読める
+
+    second = editor.create_draft(db, "値なし").id
+    act = editor.load_draft_model(db, second).dramaturgies[0].acts[0]
+    dramaturgy_id = editor.load_draft_model(db, second).dramaturgies[0].id
+
+    def patch(value):
+        scene = f"{{id: {act.scenes[0].id}, expected_minutes: {value}}}"
+        return f"dramaturgies: [{{id: {dramaturgy_id}, acts: [{{id: {act.id}, scenes: [{scene}]}}]}}]"
+
+    editor.confirm_draft(db, second)
+    assert "expected_minutes" not in columns()  # 値が無ければ、DBの形は変えない
+
+    third = editor.create_draft(db, "値あり").id
+    editor.edit_draft(db, third, patch(1.5))
+    assert "expected_minutes" not in columns()  # 下書きの間もエラーにならない
+    editor.confirm_draft(db, third)
+    assert "expected_minutes" in columns() and minutes() == [1.5, None]
+
+    fourth = editor.create_draft(db, "消す").id
+    for wrong in (0, -1, 61):
+        with pytest.raises(ValueError):
+            editor.edit_draft(db, fourth, patch(wrong))
+    editor.edit_draft(db, fourth, patch("null"))
+    editor.confirm_draft(db, fourth)
+    assert minutes() == [None, None]

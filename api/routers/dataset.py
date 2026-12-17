@@ -21,7 +21,7 @@ async def list_datasets(project_id: str):
 
 @router.post("/projects/{project_id}/datasets/files")
 async def upload_dataset_file(project_id: str, request: Request):
-    """PDF・DOCX・XLSXのファイルをDatasetとして追加する(中身はbase64)。"""
+    """参考資料のファイル(PDF・DOCX・XLSX・CSV・テキスト・Markdown・HTML・JSON・XML)をDatasetとして追加する(中身はbase64)。"""
     body = await parse_yaml_body(request, DatasetFileUploadRequest)
     try:
         return yaml_response(dataset_api.upload_dataset_file(project_id, body))
@@ -31,7 +31,7 @@ async def upload_dataset_file(project_id: str, request: Request):
 
 @router.get("/projects/{project_id}/datasets/{file_id}")
 async def get_dataset_content(project_id: str, file_id: str):
-    """CSVのDatasetの中身。CSV以外(PDF等)は400(ファイルそのものは.../fileで得る)。"""
+    """文字のファイルのDatasetの中身。それ以外(PDF等)は400(ファイルそのものは.../fileで得る)。"""
     try:
         return yaml_response(dataset_api.get_dataset_content(project_id, file_id))
     except ValueError as exc:
@@ -41,7 +41,7 @@ async def get_dataset_content(project_id: str, file_id: str):
 @router.get("/projects/{project_id}/datasets/{file_id}/file")
 async def get_dataset_file(project_id: str, file_id: str):
     """データ本体のファイルそのもの(YAMLではない)。PDF等ブラウザで表示できる形式はinline、
-    DOCX・XLSXはダウンロード(attachment)で返す。"""
+    それ以外(DOCX・HTML等)はダウンロード(attachment)で返す。"""
     location = dataset_api.get_dataset_file(project_id, file_id)
     return FileResponse(
         location.path,

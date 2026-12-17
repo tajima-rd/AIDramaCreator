@@ -30,8 +30,8 @@ from core.service.process.genai.ai_build_patch import (
     PatchOutcome,
     cast_patch,
     proposal_patch,
-    scene_synopsis_patch,
     synopsis_patch,
+    target_scene_synopsis_patch,
     world_patch,
 )
 from core.service.process.genai.ai_builder import (
@@ -103,19 +103,8 @@ class ReconcileApplied:
         self.warnings = warnings
 
 
-def _scene_numbers(dramaturgy: Dramaturgy, scene_ids: list[str]) -> set[tuple[int, int]]:
-    return {(a, s) for a, s, scene in prompts.scene_entries(dramaturgy) if scene.id in scene_ids}
-
-
 def _scenes_patch(project, content, dramaturgy, scene_ids, reply) -> PatchOutcome:
-    targets = _scene_numbers(dramaturgy, scene_ids)
-    kept = [s for s in reply.scenes if (s.act, s.scene) in targets]
-    dropped = [s for s in reply.scenes if (s.act, s.scene) not in targets]
-    outcome = scene_synopsis_patch(dramaturgy, reply.model_copy(update={"scenes": kept}))
-    outcome.warnings += [f"第{s.act}幕のシーン{s.scene}は対象のシーンではないので、外しました。" for s in dropped]
-    shown = (outcome.shown or {}).get("scenes")
-    outcome.shown = {"scenes": shown if shown is not None else [s.model_dump() for s in kept]}
-    return outcome
+    return target_scene_synopsis_patch(dramaturgy, reply, scene_ids)
 
 
 def _casting_patch(project, content, dramaturgy, scene_ids, reply) -> PatchOutcome:

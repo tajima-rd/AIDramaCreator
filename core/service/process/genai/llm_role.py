@@ -47,6 +47,7 @@ TASK_LLM_ROLES: dict[str, LlmRole] = {
     "design_sound": LlmRole.CREATIVE,
     # エージェントに属さない処理
     "extract_terms": LlmRole.ASSISTIVE,  # 台本からの用語の収集(Term Editor。2026-12-14)
+    "suggest_recording_setting": LlmRole.CREATIVE,  # 音声の共通設定の自動設定(Recordingタブ。2026-12-16)
 }
 
 

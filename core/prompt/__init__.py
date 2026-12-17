@@ -7,5 +7,5 @@
 
 - ai_build/: AI Editorの工程(Proposal・Characters・Synopsis・Scenes・Casting・Script・Direction)のプロンプト
 - character_profile: 人物設定の文章(各工程が共通に使う)
-- ほかは用途ごとに1ファイル(recording・scene_translation・script_reconcile・production_report・character_import・reference_search)
+- ほかは用途ごとに1ファイル(recording・scene_translation・script_reconcile・proposal_comparison・production_report・character_import・reference_search)
 """

@@ -15,7 +15,7 @@ class DatasetSummary(BaseModel):
     size_bytes: int
     drama_id: Optional[str] = None
     dataset_category: Optional[DatasetCategory] = None  # データメタデータYAMLのdataset.dataset_category(あれば)
-    file_format: str = "csv"  # データ本体の形式(拡張子から決まる。"csv"・"pdf"・"docx"・"xlsx"・"gpkg"・"other")
+    file_format: str = "csv"  # データ本体の形式(拡張子から決まる。"csv"・"pdf"・"docx"・"xlsx"・"txt"・"md"・"html"・"json"・"xml"・"gpkg"・"other")
 
 class DatasetListResult(BaseModel):
     datasets: list[DatasetSummary]
@@ -24,7 +24,9 @@ class DatasetContent(BaseModel):
     file_id: str
     filename: str
     drama_id: Optional[str]
-    csv: str
+    csv: Optional[str] = None  # CSVの中身
+    text: Optional[str] = None  # CSV以外の文字のファイル(テキスト・Markdown・HTML・JSON・XML)の中身
+    truncated: bool = False  # 長いのでtextを途中で切ったか
 
 class DatasetFileUploadRequest(BaseModel):
     """PDF等のファイルをDatasetとして追加する。APIはYAMLでやり取りするため、ファイルの中身は

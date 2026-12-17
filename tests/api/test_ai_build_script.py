@@ -11,7 +11,11 @@ AI Editorの読み上げ台本の工程(Script)の結合テスト。生成AIは�
 import pytest
 import yaml
 
+from core.prompt.ai_build import script as script_prompts
 from core.prompt.ai_build.script import LineDraft, ScriptReply
+from core.service.process.edit import script_pdf_exporter
+from core.service.process.genai import ai_builder
+from core.service.process.genai.ai_build_patch import _rewrite_warnings, split_long_line
 from tests.api.test_ai_build import _action, _FakeGenerator
 from tests.conftest import parse_yaml
 
@@ -214,3 +218,101 @@ def test_proposal_is_refused_after_the_scene_changed(client, ctx, fake):
         "dramaturgy_id": ctx["dramaturgy_id"], "scene_id": ctx["scene_ids"][1]}))["messages"][-1]["proposal_status"] == "pending"  # fmt: skip
     # 変わっていないシーンの提案は反映できる
     assert _action(client, ctx, other["id"], "apply").status_code == 200
+
+
+def test_dialogue_revises_current_lines(client, ctx, fake):
+    """対話では、今の台詞を原文として直させる(あらすじから書き起こさせない)。元の行が残っていなければ注意を返す。"""
+    fake["generator"] = _FakeGenerator(
+        _reply(
+            [
+                LineDraft(speaker="西谷", text="古い台詞1です"),
+                LineDraft(speaker="客", text="まったく別の話"),
+                LineDraft(speaker="西谷", text="古い台詞3"),
+            ]
+        )
+    )
+    message = parse_yaml(_send_scene(client, ctx, "dialogue", 1, "口調を直して"))
+    assert message["warnings"] == ["提案の2行目は、元の台詞に無い内容です。"]
+    call = fake["generator"].calls[0]
+    assert "今の台詞を直すとき" in call["system"] and "台詞を新しく書くとき" in call["system"]
+    assert "1. 西谷: 古い台詞1" in call["messages"][-1].text
+
+    # ワンショットは新しく書く工程なので、直すときの決まりは渡さず、注意もしない
+    message = parse_yaml(_send_scene(client, ctx, "one_shot", 1))
+    assert message["warnings"] == []
+    assert "今の台詞を直すとき" not in fake["generator"].calls[1]["system"]
+
+
+def test_rewrite_warnings_point_at_lost_and_added_lines():
+    before = ["リフト乗り場に到着ですね〜！", "温泉が一杯あるんです！一番有名なのは城崎温泉！"]
+    assert _rewrite_warnings(before, ["リフト乗り場に到着ですね。", "温泉がたくさんあるんです。一番有名なのは城崎温泉ですよ。"]) == []
+    warnings = _rewrite_warnings(before, ["リフト乗り場に到着ですね。", "春から秋は草原でキャンプやハイキングを楽しめます。"])
+    assert "2行のうち、2行目" in warnings[0] and "提案の2行目" in warnings[1]
+    assert _rewrite_warnings([], ["新しい台詞"]) == []  # まだ台詞の無いシーン
+
+
+@pytest.mark.parametrize("mode", ["one_shot", "dialogue"])
+def test_scene_without_lines_is_written_from_synopsis(client, ctx, fake, mode):
+    """台詞の無いシーンは、どちらのモードでもあらすじから新しく書ける(直すときの注意は出ない)。"""
+    content = parse_yaml(client.get(f"{ctx['base']}/content"))
+    act = content["dramaturgies"][0]["acts"][0]
+    patch = {"dramaturgies": [{"id": ctx["dramaturgy_id"], "acts": [{"id": act["id"], "scenes": [
+        {"id": ctx["scene_ids"][1], "script": {"lines": [{"id": line[0], "delete": True} for line in _lines(client, ctx, 1)]}}
+    ]}]}]}  # fmt: skip
+    assert client.post(f"{ctx['base']}/edit", content=yaml.safe_dump(patch, allow_unicode=True)).status_code == 200
+    assert _lines(client, ctx, 1) == []
+    fake["generator"] = _FakeGenerator(_reply([LineDraft(speaker="西谷", text="新しく書いた台詞")]))
+    message = parse_yaml(_send_scene(client, ctx, mode, 1, "台詞を書いて"))
+    assert message["warnings"] == []
+    call = fake["generator"].calls[0]
+    assert "このシーンの台詞は新しく書く" in call["messages"][-1].text
+    assert "シーンのあらすじに従って書く" in call["system"]
+    assert _action(client, ctx, message["id"], "apply").status_code == 200
+    assert [line[2] for line in _lines(client, ctx, 1)] == ["新しく書いた台詞"]
+
+
+def test_length_follows_expected_minutes(client, ctx, fake, monkeypatch):
+    """想定再生時間があれば1分350字で文字数の目安を渡し、無ければ既定。長いシーンは応答の上限も増やす。"""
+    limits = []
+
+    def build(project, task_code, config=None):
+        limits.append(config.max_output_tokens)
+        return fake["generator"]
+
+    monkeypatch.setattr(ai_builder, "build_task_text_generator", build)
+    fake["generator"] = _FakeGenerator(_reply(has_proposal=False))
+    assert script_prompts.CHARS_PER_MINUTE == script_pdf_exporter.CHARS_PER_MINUTE
+
+    def request_text(minutes):
+        act = parse_yaml(client.get(f"{ctx['base']}/content"))["dramaturgies"][0]["acts"][0]
+        scene = {"id": ctx["scene_ids"][1], "expected_minutes": minutes}
+        patch = {"dramaturgies": [{"id": ctx["dramaturgy_id"], "acts": [{"id": act["id"], "scenes": [scene]}]}]}
+        assert client.post(f"{ctx['base']}/edit", content=yaml.safe_dump(patch)).status_code == 200
+        assert _send_scene(client, ctx, "one_shot", 1).status_code == 200
+        return fake["generator"].calls[-1]["messages"][-1].text
+
+    assert "台詞全体で350字程度(想定再生時間の指定は無い)" in request_text(None)
+    assert "台詞全体で175字程度(想定再生時間 0.5分" in request_text(0.5)
+    assert "台詞全体で1050字程度(想定再生時間 3分" in request_text(3)
+    assert limits == [8192, 8192, 8192 + 1400]
+
+
+def test_long_lines_are_split_at_sentences(client, ctx, fake):
+    """新しく書いた台詞の長い行は、文の切れ目で140字ほどに分ける(同じ人物の行が続く)。今の台詞を直すときは分けない。"""
+    sentence = "あ" * 59 + "。"
+    text = sentence * 6  # 360字
+    pieces = split_long_line(text)
+    assert "".join(pieces) == text and [len(p) for p in pieces] == [120, 120, 120]
+    assert split_long_line(sentence * 3) == [sentence * 3]  # 少し長いだけなら分けない
+    assert split_long_line("い" * 400) == ["い" * 400]  # 文の途中では分けない
+    quoted = "「" + "う" * 98 + "！」" + "え" * 99 + "!?" + "お" * 99 + "。"
+    assert split_long_line(quoted)[0].endswith("！」") and "".join(split_long_line(quoted)) == quoted
+
+    fake["generator"] = _FakeGenerator(_reply([LineDraft(speaker="西谷", text=text), LineDraft(speaker="客", text="はい。")]))
+    message = parse_yaml(_send_scene(client, ctx, "dialogue", 1, "直して"))
+    assert len(message["proposal"]["lines"]) == 2
+    message = parse_yaml(_send_scene(client, ctx, "one_shot", 1))
+    assert [line["speaker"] for line in message["proposal"]["lines"]] == ["西谷", "西谷", "西谷", "客"]
+    assert "140字程度を単位" in fake["generator"].calls[-1]["system"]
+    assert _action(client, ctx, message["id"], "apply").status_code == 200
+    assert [line[1] for line in _lines(client, ctx, 1)] == ["西谷", "西谷", "西谷", "客"]

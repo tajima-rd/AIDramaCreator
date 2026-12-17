@@ -173,7 +173,19 @@ def world_context(
     生成AIに渡す今の内容(企画書・この作品の登場人物・プロジェクトの人物・まとまり・人物関係)。
     人物・まとまり・人物関係はプロジェクトのもの(作品モデル全体から使う側が渡す。promptはinfraに依存しない)。
     """
-    lines = [proposal_text(dramaturgy.proposal)]
+    return "\n".join(
+        [proposal_text(dramaturgy.proposal), *world_settings(dramaturgy, characters, character_groups, relationships)]
+    )
+
+
+def world_settings(
+    dramaturgy: Dramaturgy,
+    characters: list[Character],
+    character_groups: list[CharacterGroup],
+    relationships: list[Relationship],
+) -> list[str]:
+    """world_contextのうち、企画書を除いた部分(人物・まとまり・人物関係)の行。"""
+    lines: list[str] = []
     names = [c.name for c in dramaturgy.characters]
     lines += ["", "# この作品の登場人物", ", ".join(names) if names else "(まだいない)"]
     lines += ["", "# プロジェクトの人物"]
@@ -203,4 +215,4 @@ def world_context(
         )
         for r in relationships
     ] or ["(まだない)"]
-    return "\n".join(lines)
+    return lines

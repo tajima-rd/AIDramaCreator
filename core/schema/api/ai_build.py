@@ -1,7 +1,7 @@
 # core/schema/api/ai_build.py
 """
 AI Editor(core.service.api.ai_build)のDTO。会話は作品ごとに1本で、工程(タブ)ごとに分けて見せる・送る
-(docs/architecture.md 10節)。シーンごとの工程(Script)は、会話をさらにシーン(scene_id)ごとに分ける。提案は、工程の内容の形(Proposalなら企画書の全項目)で返す。
+(docs/architecture.md 10節)。シーンごとの工程(Scenes・Script等)は、会話をさらにシーン(scene_id)ごとに分ける。提案は、工程の内容の形(Proposalなら企画書の全項目)で返す。
 """
 
 from typing import Any, Literal, Optional
@@ -47,7 +47,7 @@ class AiBuildMessageListResult(BaseModel):
 class AiBuildSendRequest(BaseModel):
     draft_id: str  # 編集用の下書き(今の内容を読む)
     dramaturgy_id: str
-    scene_id: Optional[str] = None  # シーンごとの工程(Script)で対象にするシーン
+    scene_id: Optional[str] = None  # シーンごとの工程(Scenes・Script等)で対象にするシーン
     language: Optional[str] = None  # 言語ごとの工程(Translation)の訳す言語
     mode: Literal["one_shot", "dialogue"]
     text: str = ""  # ワンショット下書きでは空でもよい

@@ -10,7 +10,7 @@ class ChangeLogEntryInfo(BaseModel):
     id: str
     created_at: str
     updated_at: str
-    source: Literal["reconcile", "manual"]
+    source: Literal["reconcile", "manual", "comparison"]
     title: str
     intent: str  # なぜ変えたか(利用者の原文)
     scenes: list[str]
@@ -26,7 +26,7 @@ class ChangeLogEntryRequest(BaseModel):
     """追加(dramaturgy_idと中身)と書き換え(書いた項目だけ変わる)に使う。"""
 
     dramaturgy_id: str
-    source: Literal["reconcile", "manual"] = "manual"  # 追加のときだけ使う
+    source: Literal["reconcile", "manual", "comparison"] = "manual"  # 追加のときだけ使う
     title: Optional[str] = None
     intent: Optional[str] = None
     scenes: Optional[list[str]] = None

@@ -24,7 +24,17 @@ from pathlib import Path
 
 import pytest
 
-from core.service.process.genai import term_extractor
+from core.infra.store import recording_store
+from core.prompt.ai_build.scene_synopsis import SceneSynopsisDraft, SceneSynopsisReply
+from core.prompt.recording_setting import CastProfileDraft, RecordingSettingReply
+from core.service.process.genai import (
+    ai_builder,
+    proposal_comparator,
+    recording_setting_suggester,
+    term_extractor,
+)
+from tests.api.test_ai_build import _FakeGenerator
+from tests.api.test_drama_analysis import mp3_bytes
 from tests.api.test_drama_draft import SAMPLE_DRAMA_DIR
 from tests.api.test_reconcile import WORLD
 from tests.api.test_recording import WORLD as RECORDING_WORLD
@@ -308,19 +318,25 @@ def test_console_panels_open_without_errors(server_url, work, language, monkeypa
             summary.click()
         assert page.locator(".rp-fact-table").count() > 0
         # 報告書の画面の操作は選んだ言語で出る(報告書の中身は報告書の言語のまま)
-        actions = page.locator(".rp-actions").first.inner_text()
+        actions = page.locator("#rp-bar").inner_text()
         assert _message(language, "report.action.reloadFacts") in actions
         if language == "en":
             assert not JAPANESE.search(actions), actions
+        # 操作の行は、一覧と報告書の上にある
+        bar, report_detail = page.locator("#rp-bar").bounding_box(), page.locator("#rp-detail").bounding_box()
+        assert bar["y"] + bar["height"] <= report_detail["y"]
         ui.shot("report_editor")
         page.locator("#rp_profile").click()  # 基本情報の見出しの横の歯車
         ui.settle()
         ui.close_modal()
         page.locator("[data-report='log']").click()
         ui.settle()
+        assert _message(language, "report.log.addEntry") in page.locator("#rp-bar").inner_text()
 
         ui.menu("menu.tools.title", "menu.tools.reconcile")
         ui.shot("reconcile")
+        ui.menu("menu.tools.title", "menu.tools.analysis")
+        visited["Analysis"] = ui.click_tabs("#da-tabs")
         ui.menu("menu.project.title", "menu.project.settings")
         visited["Project"] = ui.click_tabs("#po-tabs")
 
@@ -449,7 +465,7 @@ def test_dramaturgy_editor_deletes_location(server_url, client, project):
     assert errors == [], errors
 
 
-def test_reset_scenes_and_recordings(server_url, client, project):
+def test_reset_scenes_and_recordings(server_url, client, project, monkeypatch):
     """リセット: Dramaturgy EditorのScenesタブ(種類を選ぶ)・AI Editorの工程ごと・Recordingタブ(音声をすべての言語の分)。"""
     pid = project.project_id
     draft = parse_yaml(client.post(f"/projects/{pid}/drama-drafts", content="title: Dramaturgy Editor\n"))
@@ -514,12 +530,42 @@ def test_reset_scenes_and_recordings(server_url, client, project):
         assert len(dialogues) == 2 and not any(e.get("translations") for e in dialogues)
         assert "訳文3件" in dialogs[-1]
 
-        # Recordingタブ: すべての言語の音声を消す
-        page.locator("#de-tabs .panel-tab", has_text=_message("ja", "dramaturgyEditor.tab.recording")).click()
+        # Recordingタブの音声の共通設定: 日本語は保存できず、自動設定の提案を欄に入れて保存できる。未保存の入力はタブを移っても残る
+        recording_tab = page.locator("#de-tabs .panel-tab", has_text=_message("ja", "dramaturgyEditor.tab.recording"))
+        reply = RecordingSettingReply(
+            common="Audio guide.", casts=[CastProfileDraft(number=n, profile=f"Voice {n}.") for n in (1, 2)], warnings=["確認"]
+        )
+        monkeypatch.setattr(
+            recording_setting_suggester, "build_task_text_generator", lambda *args, **kwargs: _FakeGenerator(reply)
+        )
+        recording_tab.click()
         ui.settle()
+        assert page.locator("#dr_setting_save").is_disabled()
+        page.locator("#dr_setting_common").fill("落ち着いた声")
+        page.locator("#de-tabs .panel-tab", has_text=_message("ja", "dramaturgyEditor.tab.scenes")).click()
+        ui.settle()
+        recording_tab.click()
+        ui.settle()
+        assert page.locator("#dr_setting_common").input_value() == "落ち着いた声"
+        page.locator("#dr_setting_save").click()
+        ui.settle()
+        setting_path = recordings + ".yaml"
+        assert not os.path.exists(setting_path) and page.locator("#dr_setting_save").is_enabled()
+        refused = page.evaluate("() => window.__aidcErrors.splice(0)")
+        assert len(refused) == 1 and "英語で書いてください" in refused[0]
+        page.locator("#dr_setting_suggest").click()
+        ui.settle()
+        assert page.locator("#dr_setting_cast_1").input_value() == "Voice 2."
+        page.locator("#dr_setting_freedom").select_option("low")
+        ui.shot("recording_setting")
+        page.locator("#dr_setting_save").click()
+        ui.settle()
+        assert os.path.exists(setting_path) and page.locator("#dr_setting_save").is_disabled()
+
+        # Recordingタブ: すべての言語の音声を消す(共通設定は残る)
         page.locator("#dr_reset").click()
         ui.settle()
-        assert not os.path.exists(recordings)
+        assert not os.path.exists(recordings) and os.path.exists(setting_path)
         assert page.locator("#dr_reset").is_disabled()
 
         # AI EditorのDirection・Script: その工程の分を消す
@@ -544,3 +590,474 @@ def test_reset_scenes_and_recordings(server_url, client, project):
 
     assert page_errors == [], page_errors
     assert errors == [], errors
+
+
+class _SceneSynopsisGenerator:
+    """AI EditorのScenesの工程の偽の生成AI。頼まれたシーン(文脈の「題・あらすじを書くシーン」)のあらすじだけを返す。"""
+
+    def __init__(self):
+        self.targets: list[tuple[int, int]] = []
+        self.gate = threading.Event()  # 閉じている間は返事を待たせる(画面を移る間の進み具合を確かめるため)
+        self.gate.set()
+
+    def accepts_attachment(self, mime_type):
+        return False
+
+    def generate_structured(self, prompt, schema, system_instruction=None, attachments=None):
+        act, scene = re.search(r"# 題・あらすじを書くシーン\(第(\d+)幕のシーン(\d+)\)", prompt[-1].text).groups()
+        self.targets.append((int(act), int(scene)))
+        assert self.gate.wait(timeout=30)
+        draft = SceneSynopsisDraft(act=int(act), scene=int(scene), title="", synopsis=f"AI{len(self.targets)}回目")
+        return SceneSynopsisReply(message="ok", has_proposal=True, scenes=[draft], evidence=[], questions=[], warnings=[])
+
+
+def test_ai_editor_scenes_step_writes_scene_by_scene(server_url, client, project, monkeypatch):
+    """Scenesの工程: あらすじの無いシーンを1シーンずつ順に書く。シーンを切り替えても未保存の入力は残る。挿入したシーンも選べる。"""
+    generator = _SceneSynopsisGenerator()
+    monkeypatch.setattr(ai_builder, "build_task_text_generator", lambda *args, **kwargs: generator)
+    pid = project.project_id
+    draft = parse_yaml(client.post(f"/projects/{pid}/drama-drafts", content="title: Dramaturgy Editor\n"))
+    base = f"/projects/{pid}/drama-drafts/{draft['draft_id']}"
+    world = """
+dramaturgy:
+  title: シーンの下書き
+  input_language: ja
+  acts:
+    - {order: 0, scenes: [{order: 0, title: 一}, {order: 1, title: 二, synopsis: 書いてある}]}
+    - {order: 1, scenes: [{order: 0, title: 三}]}
+"""
+    assert client.post(f"{base}/import", content=world).status_code == 200
+    assert client.post(f"{base}/confirm", content="note: GUI check\n").status_code == 200
+
+    with playwright_api.sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROME, headless=True)
+        page = browser.new_page(viewport={"width": 1366, "height": 768})
+        page_errors = []
+        page.on("pageerror", lambda exc: page_errors.append(str(exc)))
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.add_init_script(
+            f"localStorage.setItem('aidc_server_base_url', '{server_url}'); localStorage.setItem('aidc.uiLanguage', 'ja')"
+        )
+        page.goto(f"{server_url}/app/")
+        page.wait_for_function("() => document.querySelectorAll('.menu-top-btn').length > 0")
+        page.evaluate(WATCH_SCRIPT)
+        ui = Console(page, "ja")
+        page.evaluate(
+            "async (path) => setCurrentProject(await apiFetch('/projects/open', { method: 'POST', bodyObj: { path } }))",
+            str(project.layout.root_dir),
+        )
+        ui.settle()
+        page.locator(".tree-node-row", has_text=_message("ja", "tree.dramaturgies")).click()
+        ui.settle()
+        page.locator(".tree-node-row", has_text="シーンの下書き").click()
+        ui.settle()
+        ui.menu("menu.edit.title", "menu.edit.aiEditor")
+        page.locator("#ab-tabs .panel-tab[data-step='scenes']").click()
+        ui.settle()
+        assert page.locator("#ab_scene option").count() == 3
+
+        def synopses():
+            return [page.locator(f"#dz_synopsis_{a}_{i}").input_value() for a, i in ((0, 0), (0, 1), (1, 0))]
+
+        # 一括の下書き: あらすじの無いシーンだけを、1シーンずつ順に書いて反映する
+        page.locator("#ab_batch").click()
+        page.wait_for_selector(".ab-batch-result")
+        ui.settle()
+        assert generator.targets == [(1, 1), (2, 1)]
+        assert synopses() == ["AI1回目", "書いてある", "AI2回目"]
+        assert page.locator("#ab_batch").is_disabled()  # 残りのシーンは無い
+        ui.shot("ai_editor_scenes_batch")
+
+        # シーンを切り替えても、右側の未保存の入力は残る。送るのは選んだシーンだけ
+        page.locator("#dz_synopsis_0_0").fill("手で直した")
+        page.locator("#ab_scene").select_option(index=1)
+        ui.settle()
+        assert synopses()[0] == "手で直した"
+        page.locator("input[name='ab_mode'][value='one_shot']").check()
+        page.locator("#ab_send").click()
+        page.wait_for_selector("#ab-messages [data-apply]")
+        assert generator.targets[-1] == (1, 2)
+        assert synopses()[0] == "手で直した"
+
+        # 未保存の入力があれば、全シーンへの送信は先に保存を求める
+        page.locator("#ab_send_all").click()
+        ui.settle()
+        assert len(generator.targets) == 3
+        blocked = page.evaluate("() => window.__aidcErrors.splice(0)")
+        assert len(blocked) == 1 and "保存していない" in blocked[0]
+        page.locator("#dz_save").click()
+        ui.settle()
+        page.locator("#ab_send_all").click()
+        page.wait_for_selector("#ab_send_all_apply")
+        ui.settle()
+        assert generator.targets[3:] == [(1, 1), (1, 2), (2, 1)]
+        assert synopses() == ["手で直した", "書いてある", "AI2回目"]  # 集めるだけで反映しない
+        # 選んでいるシーンの提案をチャットの側で反映しても、残りを「すべて反映」で反映できる
+        page.locator("#ab-messages [data-apply]").last.click()
+        ui.settle()
+        assert page.locator("[data-send-all-apply]").count() == 2
+        page.locator("#ab_send_all_apply").click()
+        ui.settle()
+        assert synopses() == ["AI4回目", "AI5回目", "AI6回目"]
+
+        # 挿入したシーンも、選択と一括の下書きの対象になる
+        page.locator("#dz_ins_title").fill("四")
+        page.locator("#dz_insert").click()
+        ui.settle()
+        assert page.locator("#ab_scene option").count() == 4
+        assert page.locator("#ab_batch").is_enabled()
+
+        # 全シーンへの送信は、別の画面に移っても続く。バッジで進み具合が見え、その間は版を確定できない
+        page.locator("#ab_send_all_close").click()
+        generator.gate.clear()
+        before = len(generator.targets)
+        page.locator("#ab_send_all").click()
+        page.wait_for_selector("#ai-build-badge:not([hidden])")
+        page.locator("#menubar-left .menu-top-btn", has_text=_message("ja", "menu.edit.title")).click()
+        page.get_by_text(_message("ja", "menu.edit.dramaturgyEditor"), exact=True).click()
+        page.wait_for_selector("#de-tabs .panel-tab")
+        assert "1/3" in page.locator("#ai-build-badge").inner_text()
+        ui.shot("ai_editor_send_all_badge")
+        page.locator("#de_save_version").click()
+        page.wait_for_function("() => window.__aidcErrors.length > 0")
+        assert "版を確定してください" in page.evaluate("() => window.__aidcErrors.splice(0)")[0]
+        # AI Editorに戻ると、送った工程が開いて進み具合とStopが出る
+        page.locator("#menubar-left .menu-top-btn", has_text=_message("ja", "menu.edit.title")).click()
+        page.get_by_text(_message("ja", "menu.edit.aiEditor"), exact=True).click()
+        page.wait_for_selector(".ab-busy")
+        assert "1/3" in page.locator(".ab-busy").inner_text()
+        assert page.locator("#ab-tabs .panel-tab.active").get_attribute("data-step") == "scenes"
+        assert page.locator("#ab_batch_stop").is_enabled()
+        # 離れたまま終わっても、開き直すと結果が出て、まとめて反映できる
+        page.locator("#menubar-left .menu-top-btn", has_text=_message("ja", "menu.edit.title")).click()
+        page.get_by_text(_message("ja", "menu.edit.dramaturgyEditor"), exact=True).click()
+        page.wait_for_selector("#de-tabs .panel-tab")
+        generator.gate.set()
+        page.wait_for_selector("#ai-build-badge", state="hidden")
+        assert len(generator.targets) == before + 3
+        ui.settle()
+        ui.menu("menu.edit.title", "menu.edit.aiEditor")
+        assert page.locator("[data-send-all-apply]").count() == 3
+        page.locator("#ab_send_all_apply").click()
+        ui.settle()
+        assert page.locator("[data-send-all-apply]").count() == 0
+        errors = page.evaluate("() => window.__aidcErrors")
+        browser.close()
+
+    assert page_errors == [], page_errors
+    assert errors == [], errors
+
+
+def test_dataset_text_files_can_be_added_and_viewed(server_url, client, project, tmp_path):
+    """Datasetに文字のファイルを追加し、Data Viewerで見る。HTMLの中のスクリプトは動かない。"""
+    files = {
+        "notes.txt": "ゲレンデの案内".encode("cp932"),
+        "data.json": '{"名前": "リフト"}'.encode(),
+        "page.html": "<h1>見出し</h1><script>parent.hacked = 1; document.body.innerHTML = 'x'</script>".encode(),
+    }
+    with playwright_api.sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROME, headless=True)
+        page = browser.new_page(viewport={"width": 1366, "height": 768})
+        page_errors = []
+        page.on("pageerror", lambda exc: page_errors.append(str(exc)))
+        page.add_init_script(
+            # HTMLの表示の枠(sandbox)の中ではlocalStorageを使えないので、一番外側の画面だけで動かす
+            f"if (window === top) {{ localStorage.setItem('aidc_server_base_url', '{server_url}'); localStorage.setItem('aidc.uiLanguage', 'ja'); }}"
+        )
+        page.goto(f"{server_url}/app/")
+        page.wait_for_function("() => document.querySelectorAll('.menu-top-btn').length > 0")
+        page.evaluate(WATCH_SCRIPT)
+        ui = Console(page, "ja")
+        page.evaluate(
+            "async (path) => setCurrentProject(await apiFetch('/projects/open', { method: 'POST', bodyObj: { path } }))",
+            str(project.layout.root_dir),
+        )
+        ui.settle()
+        shown = {}
+        for name, data in files.items():
+            (tmp_path / name).write_bytes(data)
+            page.evaluate("() => openProjectOverview(state.project.project_id, 'datasets')")
+            ui.settle()
+            page.get_by_role("button", name=_message("ja", "dataset.add"), exact=True).click()
+            page.locator("#nd_file").set_input_files(str(tmp_path / name))
+            page.wait_for_function("(name) => document.querySelector('#nd_filename').value === name", arg=name)
+            page.locator("#nd_create").click()
+            page.wait_for_selector("#ds_view_data")
+            ui.settle()
+            page.locator("#ds_view_data").click()
+            page.wait_for_selector("#dv-body .text-viewer, #dv-body iframe")
+            ui.settle()
+            if name.endswith(".html"):
+                shown[name] = page.frame_locator("#dv-body iframe").locator("body").inner_text()
+            else:
+                shown[name] = page.locator("#dv-body .text-viewer").inner_text()
+        ui.shot("dataset_html")
+        hacked = page.evaluate("() => window.hacked")
+        errors = page.evaluate("() => window.__aidcErrors")
+        browser.close()
+
+    assert shown["notes.txt"] == "ゲレンデの案内" and "リフト" in shown["data.json"]
+    assert shown["page.html"].strip() == "見出し" and hacked is None
+    assert page_errors == [], page_errors
+    assert errors == [], errors
+
+
+def test_scene_expected_duration_in_editors(server_url, client, project):
+    """想定再生時間を、Dramaturgy Editor・AI Editor(ScenesとScript)・Location Editorで足せる。空にすると消える。"""
+    pid = project.project_id
+    draft = parse_yaml(client.post(f"/projects/{pid}/drama-drafts", content="title: Dramaturgy Editor\n"))
+    base = f"/projects/{pid}/drama-drafts/{draft['draft_id']}"
+    assert client.post(f"{base}/import", content=RECORDING_WORLD).status_code == 200
+    assert client.post(f"{base}/confirm", content="note: GUI check\n").status_code == 200
+
+    with playwright_api.sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROME, headless=True)
+        page = browser.new_page(viewport={"width": 1366, "height": 768})
+        page_errors = []
+        page.on("pageerror", lambda exc: page_errors.append(str(exc)))
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.route("**/*", lambda route: route.continue_() if "127.0.0.1" in route.request.url else route.abort())
+        page.add_init_script(
+            f"localStorage.setItem('aidc_server_base_url', '{server_url}'); localStorage.setItem('aidc.uiLanguage', 'ja')"
+        )
+        page.goto(f"{server_url}/app/")
+        page.wait_for_function("() => document.querySelectorAll('.menu-top-btn').length > 0")
+        page.evaluate(WATCH_SCRIPT)
+        ui = Console(page, "ja")
+        page.evaluate(
+            "async (path) => setCurrentProject(await apiFetch('/projects/open', { method: 'POST', bodyObj: { path } }))",
+            str(project.layout.root_dir),
+        )
+        ui.settle()
+        page.locator(".tree-node-row", has_text=_message("ja", "tree.dramaturgies")).click()
+        ui.settle()
+        page.locator(".tree-node-row", has_text="ハチ北").click()
+        ui.settle()
+
+        def minutes():
+            content = page.evaluate(
+                """async () => {
+                  const drafts = (await apiFetch(`/projects/${state.project.project_id}/drama-drafts?status=open`)).drafts;
+                  const draft = drafts.find((d) => d.title === "Dramaturgy Editor");
+                  return apiFetch(`/projects/${state.project.project_id}/drama-drafts/${draft.draft_id}/content`);
+                }"""
+            )
+            return [s.get("expected_minutes") for a in content["dramaturgies"][0]["acts"] for s in a["scenes"]]
+
+        # Dramaturgy Editor: ボタンで欄を開いて保存する。正しくない値は保存しない
+        ui.menu("menu.edit.title", "menu.edit.dramaturgyEditor")
+        page.locator("#de-tabs .panel-tab", has_text=_message("ja", "dramaturgyEditor.tab.scenes")).click()
+        ui.settle()
+        page.locator("#de-scene-master .panel-master-item").first.click()
+        assert not page.locator("#ds_duration").is_visible()
+        page.locator("[data-duration='ds_duration'] [data-duration-add]").click()
+        page.locator("#ds_duration").fill("-1")
+        page.locator("#ds_save").click()
+        assert len(page.evaluate("() => window.__aidcErrors.splice(0)")) == 1
+        page.locator("#ds_duration").fill("1.5")
+        assert "525" in page.locator("[data-duration='ds_duration'] [data-duration-hint]").inner_text()
+        ui.shot("scene_duration")
+        page.locator("#ds_save").click()
+        ui.settle()
+        assert minutes() == [1.5, None, None]
+
+        # AI EditorのScenes: すべてのシーンの欄。1つのSaveで保存する
+        ui.menu("menu.edit.title", "menu.edit.aiEditor")
+        page.locator("#ab-tabs .panel-tab[data-step='scenes']").click()
+        ui.settle()
+        assert page.locator("#dz_duration_0_0").input_value() == "1.5"
+        page.locator("[data-duration='dz_duration_0_1'] [data-duration-add]").click()
+        page.locator("#dz_duration_0_1").fill("2")
+        page.locator("#dz_save").click()
+        ui.settle()
+        assert minutes() == [1.5, 2, None]
+
+        # AI EditorのScript: 保存していない台詞の入力を残したまま、時間だけを保存できる
+        page.locator("#ab-tabs .panel-tab[data-step='script']").click()
+        ui.settle()
+        page.locator("[data-line-text='0']").fill("書きかけの台詞")
+        page.locator("#dt_duration").fill("3")
+        page.locator("#dt_duration_save").click()
+        ui.settle()
+        assert minutes() == [3, 2, None]
+        assert page.locator("[data-line-text='0']").input_value() == "書きかけの台詞"
+        assert "1050" in page.locator("[data-script-total]").inner_text()
+        ui.shot("script_duration")
+
+        # Location Editor: シーンの詳細。空にして保存すると消える
+        ui.menu("menu.edit.title", "menu.edit.locationEditor")
+        page.get_by_text("未演出").first.click()
+        ui.settle()
+        assert page.locator("#lm_scene_duration").input_value() == "2"
+        page.locator("#lm_scene_duration").fill("")
+        page.locator("#lm_scene_save").click()
+        ui.settle()
+        assert minutes() == [3, None, None]
+        assert page.locator("[data-duration='lm_scene_duration'] [data-duration-add]").is_visible()
+
+        # 属性テーブル: 列で見て、直して、ヘッダーのSaveで保存する。正しくない値は保存しない
+        page.locator("#lm_table").click()
+        ui.settle()
+        assert _message("ja", "sceneDuration.label") in page.locator(".attr-table thead").inner_text()
+        cells = page.locator(".attr-table [data-attr='minutes']")
+        assert [cells.nth(i).input_value() for i in range(cells.count())] == ["3", "", ""]
+        cells.nth(2).fill("-1")
+        page.locator("#lm_save").click()
+        ui.settle()
+        assert len(page.evaluate("() => window.__aidcErrors.splice(0)")) == 1 and minutes() == [3, None, None]
+        cells.nth(2).fill("0.5")
+        ui.shot("location_table_duration")
+        page.locator("#lm_save").click()
+        ui.settle()
+        assert minutes() == [3, None, 0.5]
+        assert cells.nth(2).input_value() == "0.5"
+        errors = page.evaluate("() => window.__aidcErrors")
+        browser.close()
+
+    assert page_errors == [], page_errors
+    assert errors == [], errors
+
+
+@pytest.mark.parametrize("language", ["en", "ja"])
+def test_compare_with_proposal(client, server_url, project, language, monkeypatch):
+    """企画書との比較: 段階ごとに送り、失敗したら途中経過の残りから続け、サマリから選んだ違いだけが変更の記録に入る。"""
+    world = (_english_world() if language == "en" else WORLD).replace(
+        "  input_language: ja\n", "  input_language: ja\n  proposal: {title: Plan, synopsis: To the hot spring}\n"
+    )
+    pid = project.project_id
+    draft = parse_yaml(client.post(f"/projects/{pid}/drama-drafts", content="title: Dramaturgy Editor\n"))
+    base = f"/projects/{pid}/drama-drafts/{draft['draft_id']}"
+    assert client.post(f"{base}/import", content=world).status_code == 200
+    assert client.post(f"{base}/confirm", content="note: GUI check\n").status_code == 200
+
+    class Generator:
+        calls = 0
+
+        def generate_structured(self, prompt, schema, system_instruction=None, attachments=None):
+            Generator.calls += 1
+            if Generator.calls == 3:  # 3つ目のシーンで1回だけ失敗する
+                raise RuntimeError("boom")
+            difference = {"kind": "differs", "title": f"Difference {Generator.calls}", "proposal_text": "Hot spring", "work_text": "Summit"}
+            if schema.__name__ == "SummaryReply":
+                return schema(message="Summary", differences=[{**difference, "places": ["Act 1"]}, {**difference, "kind": "missing", "places": []}], warnings=[])
+            return schema(message="Compared", covered=["Trip"], differences=[difference], warnings=[])
+
+    monkeypatch.setattr(proposal_comparator, "build_task_text_generator", lambda project, task, config=None: Generator())
+    with playwright_api.sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROME, headless=True)
+        page = browser.new_page(viewport={"width": 1366, "height": 768})
+        page_errors = []
+        page.on("pageerror", lambda exc: page_errors.append(str(exc)))
+        page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(server_url) else route.abort())
+        page.add_init_script(
+            f"localStorage.setItem('aidc_server_base_url', '{server_url}'); localStorage.setItem('aidc.uiLanguage', '{language}')"
+        )
+        page.goto(f"{server_url}/app/")
+        page.wait_for_function("() => document.querySelectorAll('.menu-top-btn').length > 0")
+        page.evaluate(WATCH_SCRIPT)
+        ui = Console(page, language)
+        page.evaluate(
+            "async (path) => setCurrentProject(await apiFetch('/projects/open', { method: 'POST', bodyObj: { path } }))",
+            project.layout.root_dir,
+        )
+        ui.settle()
+        page.locator(".tree-node-row", has_text=_message(language, "tree.dramaturgies")).click()
+        ui.settle()
+        page.locator(".tree-node-row", has_text="Hachikita" if language == "en" else "ハチ北").click()
+        ui.settle()
+        ui.menu("menu.edit.title", "menu.edit.reportEditor")
+        page.locator("#rp_compare").click()
+        ui.settle()
+        assert "7" in page.locator("#pc_count").inner_text()  # 3シーン・作品・幕・登場人物・サマリ
+        ui.check_english("Compare dialog")
+        ui.shot("compare_dialog")
+        page.locator("#modal-box .modal-footer .btn-primary").click()
+        page.locator("[data-pc='continue']").wait_for()
+        assert Generator.calls == 3 and page.locator("details.pc-stage").count() == 2  # 済んだ途中経過は残る
+        assert page.locator("[data-pc-card]").count() == 0
+        ui.shot("compare_progress")
+        # 別のパネルへ移り、画面が覚えているものを消しても(読み込み直したのと同じ)、途中経過から続けられる
+        ui.menu("menu.edit.title", "menu.edit.termEditor")
+        page.evaluate("() => proposalComparisons.clear()")
+        ui.menu("menu.edit.title", "menu.edit.reportEditor")
+        page.locator("[data-report='compare']").click()
+        page.locator("[data-pc='continue']").click()
+        page.wait_for_function("() => document.querySelectorAll('[data-pc-card]').length === 2")
+        ui.settle()
+        assert Generator.calls == 8  # 済んだ段階は送り直さない
+        page.locator("[data-pc-f='reason']").first.fill("No permission")
+        page.locator("[data-pc-check]").first.check()
+        ui.check_english("Compare")
+        ui.shot("compare_result")
+        page.locator("[data-pc='record']").click()
+        ui.settle()
+        assert page.locator("[data-pc-check]").first.is_disabled()
+        page.locator("[data-report='log']").click()
+        ui.settle()
+        assert page.locator("[data-entry]").count() == 1
+        assert page.locator("[data-entry] [data-f='intent']").input_value() == "No permission"
+        page.locator("[data-report='compare']").click()
+        ui.settle()
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.locator("[data-pc='discard']").click()
+        ui.settle()
+        assert page.locator("[data-report='compare']").count() == 0
+        errors = page.evaluate("() => window.__aidcErrors")
+        untranslated = ui.untranslated
+        browser.close()
+    assert page_errors == []
+    assert len(errors) == 1 and "boom" in errors[0], errors
+    assert untranslated == {}
+
+
+def test_analysis_panel_shows_figures_and_charts(server_url, client, project):
+    """作品の分析: 合計・グラフ・表に同じ数値が出る。音声のそろっていない合計では差を出さない。"""
+    pid = project.project_id
+    draft = parse_yaml(client.post(f"/projects/{pid}/drama-drafts", content="title: Dramaturgy Editor\n"))
+    base = f"/projects/{pid}/drama-drafts/{draft['draft_id']}"
+    world = WORLD.replace("          title: 駅\n", "          title: 駅\n          expected_minutes: 0.1\n")
+    world = world.replace("なぜ遅れたのですか", "なぜ遅れたのですか" * 20)
+    assert client.post(f"{base}/import", content=world).status_code == 200
+    dramaturgy = parse_yaml(client.get(f"{base}/content"))["dramaturgies"][0]
+    scenes = sorted(dramaturgy["acts"][0]["scenes"], key=lambda s: s["order"])
+    recording_store.save_recording(project.layout, dramaturgy["id"], "ja", scenes[1]["id"], mp3_bytes(25000))
+    assert client.post(f"{base}/confirm", content="note: GUI check\n").status_code == 200
+    with playwright_api.sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROME, headless=True)
+        page = browser.new_page(viewport={"width": 1366, "height": 768})
+        page_errors = []
+        page.on("pageerror", lambda exc: page_errors.append(str(exc)))
+        page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(server_url) else route.abort())
+        page.add_init_script(
+            f"localStorage.setItem('aidc_server_base_url', '{server_url}'); localStorage.setItem('aidc.uiLanguage', 'ja')"
+        )
+        page.goto(f"{server_url}/app/")
+        page.wait_for_function("() => document.querySelectorAll('.menu-top-btn').length > 0")
+        page.evaluate(WATCH_SCRIPT)
+        ui = Console(page, "ja")
+        page.evaluate(
+            "async (path) => setCurrentProject(await apiFetch('/projects/open', { method: 'POST', bodyObj: { path } }))",
+            project.layout.root_dir,
+        )
+        ui.settle()
+        page.locator(".tree-node-row", has_text=_message("ja", "tree.dramaturgies")).click()
+        ui.settle()
+        page.locator(".tree-node-row", has_text="ハチ北").click()
+        ui.settle()
+        ui.menu("menu.tools.title", "menu.tools.analysis")
+        assert page.locator(".da-tile-value").first.inner_text() == "190"  # 3 + 180 + 7
+        assert page.locator("[data-chart='time'] .da-row").count() == 3
+        assert page.locator("[data-chart='time'] .da-bar--recorded").count() == 1
+        assert page.locator("[data-chart='time'] .da-mark").count() == 1
+        row = page.locator(".da-table tbody tr").nth(1).inner_text()
+        assert "0:32" in row and "0:25" in row and "-0:07" in row
+        assert page.locator(".da-table tfoot td").last.inner_text() == "-"  # 駅の音声が無い
+        page.locator("[data-chart='time'] .da-row").nth(1).hover()
+        assert "0:25" in page.locator("#da-tooltip").inner_text()
+        ui.shot("analysis_scenes")
+        page.locator("#da-tabs [data-tab='acts']").click()
+        assert "0:25 (1/2)" in page.locator(".da-table tbody tr").first.inner_text()
+        ui.shot("analysis_acts")
+        errors = page.evaluate("() => window.__aidcErrors")
+        browser.close()
+    assert page_errors == [] and errors == []

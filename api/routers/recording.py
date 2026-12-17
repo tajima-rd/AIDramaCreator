@@ -11,7 +11,8 @@ from fastapi.responses import FileResponse
 
 from api.routers._http import _bad_request, _not_found
 from api.yaml_io import parse_yaml_body, yaml_response
-from core.schema.api.recording import RecordingCreateRequest
+from core.schema.api.recording import RecordingCreateRequest, RecordingSettingSuggestRequest
+from core.schema.formats.recording_setting import RecordingSetting
 from core.service.api import DraftNotFoundError, ProjectNotFoundError, RateLimitError
 from core.service.api import recording as recording_api
 from core.service.api.recording import MEDIA_TYPE
@@ -51,6 +52,44 @@ async def delete_recordings(project_id: str, dramaturgy_id: str):
         return yaml_response(recording_api.delete_recordings(project_id, dramaturgy_id))
     except ValueError as exc:
         raise _bad_request(exc) from exc
+
+
+@router.get("/projects/{project_id}/recordings/{dramaturgy_id}/setting")
+async def get_recording_setting(project_id: str, dramaturgy_id: str, draft_id: str):
+    """音声の共通設定(保存していなければ既定の値)。"""
+    try:
+        return yaml_response(recording_api.get_recording_setting(project_id, draft_id, dramaturgy_id))
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.put("/projects/{project_id}/recordings/{dramaturgy_id}/setting")
+async def save_recording_setting(project_id: str, dramaturgy_id: str, request: Request):
+    body = await parse_yaml_body(request, RecordingSetting)
+    try:
+        return yaml_response(recording_api.save_recording_setting(project_id, dramaturgy_id, body))
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.post("/projects/{project_id}/recordings/{dramaturgy_id}/setting/suggest")
+async def suggest_recording_setting(project_id: str, dramaturgy_id: str, request: Request):
+    """音声の共通設定を生成AIに提案させる(保存はしない)。"""
+    body = await parse_yaml_body(request, RecordingSettingSuggestRequest)
+    try:
+        return yaml_response(
+            await run_in_threadpool(recording_api.suggest_recording_setting, project_id, dramaturgy_id, body)
+        )
+    except (ProjectNotFoundError, DraftNotFoundError):
+        raise
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+    except RateLimitError:  # 上限はapi/main.pyの共通の例外ハンドラが429にする
+        raise
+    except Exception as exc:  # 接続・認証・応答の形の誤り等、生成AIの呼び出しの失敗
+        raise HTTPException(
+            status_code=502, detail=f"生成AIの呼び出しに失敗しました: {type(exc).__name__}: {exc}"
+        ) from exc
 
 
 @router.get("/projects/{project_id}/recordings/{dramaturgy_id}/{language}/{scene_id}.mp3")
