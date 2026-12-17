@@ -35,13 +35,29 @@ const AI_LOCK_VIEW = [
 // 書き込みを断るAPI(GET以外)
 const AI_LOCK_PATHS = /^\/projects\/([^/]+)\/(drama-drafts|ai-build|recordings)(\/|\?|$)/;
 
-const AiJob = {
-  current: null, // {projectId, dramaturgyId, title, icon, label(job), total, index, scene, waitSeconds, stop}
+const AI_JOB_MAX_FAILURES = 3; // 1件ずつの処理: 続けてこの数だけ失敗したら止める
 
-  // 始める。ほかの処理が走っていれば、知らせてnullを返す。labelは進み具合の文を返す関数(画面の言語が変わっても出し直せるように)
-  begin({ projectId, dramaturgyId = null, title = "", icon = "generate", label, total = 1 }) {
+// 1件ずつの処理の結果の欄: 見出し・閉じるボタン(id)・一覧([見出し, 項目])
+function aiJobResultHtml(head, closeId, lists) {
+  return `<div class="ab-batch-result"><b>${escapeHtml(head)}</b>
+    <button type="button" class="btn" id="${closeId}" data-ai-view>${escapeHtml(t("common.button.close"))}</button>
+    ${lists
+      .filter(([, items]) => items.length)
+      .map(([title, items]) => `<div>${escapeHtml(title)}</div><ul>${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>`)
+      .join("")}</div>`;
+}
+
+const AiJob = {
+  // {kind, target, locksDraft, projectId, dramaturgyId, title, icon, label(job), total, index, scene, waitSeconds, stop}
+  current: null,
+
+  // 始める。ほかの処理が走っていれば、知らせてnullを返す。labelは進み具合の文を返す関数(画面の言語が変わっても出し直せるように)。
+  // 下書きを読まない・書かない処理(制作報告書・企画書との比較)はlocksDraftをfalseにする。kind・targetは、終わったことを受け取る
+  // パネルが自分の処理かを見分けるための名前
+  begin({ projectId, dramaturgyId = null, title = "", icon = null, label, total = 1, locksDraft = true, kind = "", target = "" }) {
     if (this.busy()) return null;
-    const job = (this.current = { projectId, dramaturgyId, title, icon, label, total, index: 0, scene: "", waitSeconds: 0, stop: false });
+    const mark = icon || (total > 1 ? "ai_all" : "ai_single");
+    const job = (this.current = { kind, target, locksDraft, projectId, dramaturgyId, title, icon: mark, label, total, index: 0, scene: "", waitSeconds: 0, stop: false });
     this.drawBar();
     this.lockControls();
     document.dispatchEvent(new CustomEvent("ai-job-changed"));
@@ -78,6 +94,11 @@ const AiJob = {
     );
   },
 
+  // 1件ずつの処理で、次も失敗する見込みが高い失敗(設定の誤り・接続の失敗・1日の上限・続けての失敗)か。そうでなければ飛ばして続ける
+  hopeless(e, failuresInRow) {
+    return (e.status !== 502 && e.status !== 429) || e.limit === "rpd" || failuresInRow >= AI_JOB_MAX_FAILURES;
+  },
+
   end(job, { changed = false, owner = null } = {}) {
     if (this.current !== job) return;
     this.current = null;
@@ -94,7 +115,7 @@ const AiJob = {
 
   // プロジェクトの下書きをロックしているか
   locks(projectId) {
-    return !!this.current && this.current.projectId === projectId;
+    return !!this.current && this.current.locksDraft && this.current.projectId === projectId;
   },
 
   // ロックしていれば、知らせてtrueを返す

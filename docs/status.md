@@ -163,6 +163,9 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
   `tests/gui/test_console_async.py`。[architecture.md](architecture.md) 8節「生成AIの処理中のロック」。
 - 保存していない入力が消える前の確認(2026-12-17。`static/unsaved_input.js`): タブ・一覧・Tree・メニュー等の切り替えの前に、どの画面でも同じ文で確かめる。
   AI Editorの書きかけの指示・音声の共通設定は、聞かずに残す。`tests/gui/test_console_unsaved.py`。[architecture.md](architecture.md) 8節「保存していない入力」。
+- 生成AIを使う画面の操作感の統一(2026-12-17): 制作報告書の章の下書き・企画書との比較・用語の収集も共通の帯に移し、画面を離れても続くようにした。ボタンの
+  アイコンを2種類に、実行前の確認の条件を1つの決まりにそろえた。Recordingは1シーンごとに一覧へ出し、失敗したシーンを飛ばして示す。
+  [architecture.md](architecture.md) 8節「生成AIの処理中のロック」「生成AIを呼ぶボタン」。
 - シーンの想定再生時間(2026-12-16): 任意の設定。AI EditorのScriptの台詞の長さの目安になる([architecture.md](architecture.md) 10節)。列の無いDBでも動く。
   テストは`tests/core/test_drama_draft_editor.py`・`tests/api/test_ai_build_script.py`・`tests/gui`。
 - AI EditorのScriptの工程(読み上げ台本。2026-10-05): Scriptwriterの`write_dialogue`で、選んだ1シーンの台詞の全体を書く(話者は配役済みの人物だけ。
@@ -261,4 +264,4 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
   - `preference`: 生成AIの設定・APIキー・接続確認・モデル一覧・接続先の候補
   - `dataset`: 一覧・参考資料のファイルの追加・中身とファイルの取得・メタデータの参照と更新・削除。
     ドラマへの割り当ては無い(常に未割当。[future_design.md](future_design.md)「Drama」)
-- テスト(`tests/`、`.venv/bin/python -m pytest`): 437件が通り、3件がskip(2026-12-17。Web GUIの確認`tests/gui`を含む)。skipは参考資料のサンプルが無いため([open_tasks.md](open_tasks.md))。
+- テスト(`tests/`、`.venv/bin/python -m pytest`): 440件が通り、3件がskip(2026-12-17。Web GUIの確認`tests/gui`を含む)。skipは参考資料のサンプルが無いため([open_tasks.md](open_tasks.md))。

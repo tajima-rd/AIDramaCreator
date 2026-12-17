@@ -981,6 +981,7 @@ def test_compare_with_proposal(client, server_url, project, language, monkeypatc
         assert Generator.calls == 3 and page.locator("details.pc-stage").count() == 2  # 済んだ途中経過は残る
         assert page.locator("[data-pc-card]").count() == 0
         ui.shot("compare_progress")
+        assert page.locator("#ai-job-bar").is_hidden()
         # 別のパネルへ移り、画面が覚えているものを消しても(読み込み直したのと同じ)、途中経過から続けられる
         ui.menu("menu.edit.title", "menu.edit.termEditor")
         page.evaluate("() => proposalComparisons.clear()")

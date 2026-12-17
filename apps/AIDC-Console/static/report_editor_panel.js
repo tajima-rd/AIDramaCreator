@@ -89,6 +89,28 @@ customElements.define(
       this.log = []; // 変更の記録
       this.busy = null;
       this.busyNumber = null; // 処理中の報告書の番号(待つ間に、ほかの項目を選べる)
+      // 画面を離れて戻った後に、章の下書きが終わった: 書けた報告書を読み直す
+      this.onJobFinished = ({ detail }) => {
+        if (detail.owner !== this && detail.job.target === this.jobTarget(this.selected)) this.select(this.selected);
+      };
+    }
+
+    connectedCallback() {
+      document.addEventListener("ai-job-finished", this.onJobFinished);
+    }
+
+    disconnectedCallback() {
+      document.removeEventListener("ai-job-finished", this.onJobFinished);
+    }
+
+    // 章の下書きの処理(AiJob)の対象の名前
+    jobTarget(number) {
+      return `report/${this.projectId}/${this.dramaturgyId}/${number}`;
+    }
+
+    // 生成AIが書いている報告書か(書き終わるまで、その報告書は直せない)
+    writing(number) {
+      return !!AiJob.current && AiJob.current.target === this.jobTarget(number);
     }
 
     async load(projectId, dramaturgyId, draft) {
@@ -254,7 +276,7 @@ customElements.define(
       if (this.selected === "log") {
         bar.innerHTML = `
           <button type="button" class="btn btn-primary" id="rp_log_add">${iconLabel("logging", escapeHtml(t("report.log.addEntry")))}</button>
-          <button type="button" class="btn" id="rp_compare" title="${escapeAttr(t("comparison.buttonTitle"))}">${iconLabel("generate", escapeHtml(`${t("comparison.title")}...`))}</button>`;
+          <button type="button" class="btn" id="rp_compare" title="${escapeAttr(t("comparison.buttonTitle"))}">${iconLabel("ai_all", escapeHtml(`${t("comparison.title")}...`))}</button>`;
         bar.querySelector("#rp_compare").addEventListener("click", () => this.startComparison());
         bar.querySelector("#rp_log_add").addEventListener("click", () => this.addLogEntry());
         return;
@@ -264,12 +286,12 @@ customElements.define(
         return;
       }
       const draft = r.status === "draft";
-      const lock = this.busy ? "disabled" : "";
+      const lock = this.busy || this.writing(r.number) ? "disabled" : "";
       const button = (name, icon, label, title = "", primary = false) =>
         `<button type="button" class="btn ${primary ? "btn-primary" : ""}" data-rp="${name}" ${lock} title="${escapeAttr(title)}">${iconLabel(icon, escapeHtml(label))}</button>`;
       bar.innerHTML = [
         draft ? button("save", "save", t("common.button.save"), "", true) : "",
-        draft ? button("generate", "generate", t("report.action.draftChecked"), t("report.action.draftCheckedTitle")) : "",
+        draft ? button("generate", "ai_single", t("report.action.draftChecked"), t("report.action.draftCheckedTitle")) : "",
         draft ? button("refresh", "reload", t("report.action.reloadFacts"), t("report.action.reloadFactsTitle")) : "",
         button("pdf", "download", draft ? t("report.action.downloadPdfDraft") : t("report.action.downloadPdf")),
         button("md", "download", t("report.action.downloadMarkdown")),
@@ -304,7 +326,7 @@ customElements.define(
         return;
       }
       const draft = r.status === "draft";
-      const lock = draft && !this.busy ? "" : "disabled";
+      const lock = draft && !this.busy && !this.writing(r.number) ? "" : "disabled";
       const unconfirmed = this.draft && this.draft.changeCount > 0;
       const stageOptions = Object.entries(this.stages)
         .map(([key, label]) => `<option value="${escapeAttr(key)}" ${key === r.stage ? "selected" : ""}>${escapeHtml(rpStageLabel(key, label))}</option>`)
@@ -381,7 +403,7 @@ ${draft ? "" : `<div class="field-hint">${escapeHtml(t("report.profile.finalized
     }
 
     async action(name) {
-      if (this.busy) return;
+      if (this.busy || this.writing(this.report.number)) return;
       const r = this.report;
       const input = r.status === "draft" ? this.collect() : null; // 描き直す前の入力
       // 処理中の報告書を出していれば描き直す。ほかの報告書なら上の行だけ直し、変更の記録・比較の画面には触らない(入力が消えるため)
@@ -418,20 +440,33 @@ ${draft ? "" : `<div class="field-hint">${escapeHtml(t("report.profile.finalized
           .filter((s) => keys.includes(s.key))
           .map((s) => rpSectionLabel(s.key === "progress" && r.final ? "results" : s.key, s.title))
           .join(t("report.titleSeparator"));
-        if (!confirm(t("report.confirm.draft", { titles }))) return;
-        return run(t("report.busy.writing", { titles }), async () => {
+        if (AiJob.busy()) return;
+        // 今の文章を置き換えるときだけ確かめる
+        const replaced = input.sections.some((s) => keys.includes(s.key) && s.text.trim());
+        if (replaced && !confirm(t("report.confirm.draft", { titles }))) return;
+        // 報告書は確定した版から書くので、作品の下書きはロックしない(この報告書だけを止める)
+        const job = AiJob.begin({
+          projectId: this.projectId, dramaturgyId: this.dramaturgyId, title: dramaturgyTitle(this.dramaturgyId), locksDraft: false,
+          target: this.jobTarget(r.number),
+          label: () => t("report.writing", { number: r.number, titles }),
+        });
+        if (!job) return;
+        try {
           await this.save(r.number, input, true);
-          const result = await withRateLimitRetry(
-            () => apiFetch(`${this.base}/${r.number}/generate`, { method: "POST", bodyObj: { dramaturgy_id: this.dramaturgyId, sections: keys } }),
-            (left) => {
-              this.busy = t("report.busy.waitingRateLimit", { seconds: left });
-              redraw();
-            }
+          redraw();
+          const result = await AiJob.call(job, () =>
+            apiFetch(`${this.base}/${r.number}/generate`, { method: "POST", bodyObj: { dramaturgy_id: this.dramaturgyId, sections: keys } })
           );
           this.setReport(r.number, result.report);
-          showToast(t("report.toast.drafted"), "ok");
-          if (result.warnings && result.warnings.length) showToast(result.warnings.join(" / "), "warn");
-        });
+          const warnings = result.warnings || [];
+          showToast([t("report.toast.drafted", { number: r.number }), ...warnings].join("\n"), warnings.length ? "warn" : "ok");
+        } catch (e) {
+          showApiError(e);
+        } finally {
+          AiJob.end(job, { owner: this });
+          redraw();
+        }
+        return;
       }
       if (name === "pdf" || name === "md") {
         return run(t("report.busy.exporting"), async () => {

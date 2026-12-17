@@ -112,8 +112,6 @@ function aiBuildTranslationOf(dialogue, language) {
   const found = ((dialogue && dialogue.translations) || []).find((x) => x.language === language);
   return found ? found.text : "";
 }
-// Draft All Scenes: 続けてこの数だけ失敗したら止める(利用の上限・接続先の不調等、次も失敗する見込みが高い)
-const AI_BUILD_BATCH_MAX_FAILURES = 3;
 function aiBuildStatusLabel(status) {
   const labels = { pending: t("aiBuild.status.pending"), applied: t("aiBuild.status.applied"), undone: t("aiBuild.status.undone") };
   return labels[status] || "";
@@ -135,7 +133,7 @@ const AiBuildJob = {
 
   // 処理を始める(始められなければnull)。specは、projectId・dramaturgyId・title・draftId・step・language・mode・text・references
   begin(spec, { label, total = 1, sceneId = null }) {
-    const job = AiJob.begin({ projectId: spec.projectId, dramaturgyId: spec.dramaturgyId, title: spec.title, icon: "ai_all", label, total });
+    const job = AiJob.begin({ projectId: spec.projectId, dramaturgyId: spec.dramaturgyId, title: spec.title, label, total });
     if (job) this.latest.set(this.key(spec.projectId, spec.dramaturgyId), { step: spec.step, language: spec.language, sceneId, seen: false });
     return job;
   },
@@ -167,11 +165,6 @@ const AiBuildJob = {
       showToast(shown || kind === "error" ? message : `${spec.title ? `${spec.title}: ` : ""}${message}${t("common.sentenceSeparator")} ${t("aiBuild.sendAll.openToReview")}`, kind);
     }
     AiJob.end(job, { changed });
-  },
-
-  // 次も失敗する見込みが高い失敗(設定の誤り・接続の失敗・1日の上限・続けての失敗)か
-  hopeless(e, failuresInRow) {
-    return (e.status !== 502 && e.status !== 429) || e.limit === "rpd" || failuresInRow >= AI_BUILD_BATCH_MAX_FAILURES;
   },
 
   // 1回の送信。失敗した発言は記録されないので、指示を入力欄に戻す
@@ -212,7 +205,7 @@ const AiBuildJob = {
       } catch (e) {
         result.failures.push(`${target.label}: ${e.detail || e.message}`);
         failuresInRow += 1;
-        if (this.hopeless(e, failuresInRow)) {
+        if (AiJob.hopeless(e, failuresInRow)) {
           result.stopped = i + 1 < targets.length;
           break;
         }
@@ -259,7 +252,7 @@ const AiBuildJob = {
       } catch (e) {
         result.failures.push(`${target.label}: ${e.detail || e.message}`);
         failuresInRow += 1;
-        if (this.hopeless(e, failuresInRow)) {
+        if (AiJob.hopeless(e, failuresInRow)) {
           result.stopped = i + 1 < targets.length;
           break;
         }
@@ -528,7 +521,7 @@ customElements.define(
           <div class="panel-actions">
             <button type="button" class="btn" id="ab_clear" ${busy || !step ? "disabled" : ""}>${iconLabel("clear", escapeHtml(t("aiBuild.clear")))}</button>
             <button type="button" class="btn btn-primary" id="ab_send" ${busy || !step ? "disabled" : ""}
-              title="${escapeAttr(this.perScene() ? t("aiBuild.sendCurrentTitle") : "")}">${iconLabel("send", escapeHtml(this.perScene() ? t("aiBuild.sendCurrent") : t("aiBuild.send")))}</button>
+              title="${escapeAttr(this.perScene() ? t("aiBuild.sendCurrentTitle") : t("common.callsAi"))}">${iconLabel("ai_single", escapeHtml(this.perScene() ? t("aiBuild.sendCurrent") : t("aiBuild.send")))}</button>
             ${this.perScene() ? this.sendAllButtonHtml(busy || !step) : ""}
           </div>
         </div>`;
@@ -667,8 +660,6 @@ customElements.define(
       const ownSave = this.activeStep === "scenes"; // 右側の1つのSaveがすべてのシーンを保存するので、Save Allは置かない
       const unsaved = ownSave ? 0 : this.unsavedCount();
       const r = this.batchResult && this.batchResult.step === this.activeStep ? this.batchResult : null;
-      const list = (title, items) =>
-        items.length ? `<div>${escapeHtml(title)}</div><ul>${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>` : "";
       const batchButtons = () => `<button type="button" class="btn btn-primary" id="ab_batch" ${targets && !this.busy ? "" : "disabled"}
               title="${escapeAttr(t("aiBuild.batch.title", { noun: batchStep.noun }))}">${iconLabel("ai_all", escapeHtml(batchStep.button))}</button>
             ${ownSave ? "" : `<button type="button" class="btn btn-primary" id="ab_save_all" ${unsaved && !this.busy ? "" : "disabled"}
@@ -687,9 +678,11 @@ customElements.define(
         }
         ${
           r
-            ? `<div class="ab-batch-result"><b>${escapeHtml(r.stopped ? t("aiBuild.batch.stoppedResult", { done: r.done, total: r.total }) : t("aiBuild.batch.finishedResult", { done: r.done, total: r.total }))}</b>
-                <button type="button" class="btn" id="ab_batch_close">${escapeHtml(t("common.button.close"))}</button>
-                ${list(t("aiBuild.batch.failures", { button: aiBuildBatchStep(r.step).button }), r.failures)}${list(t("reconcile.warnings"), r.warnings)}</div>`
+            ? aiJobResultHtml(
+                r.stopped ? t("aiBuild.batch.stoppedResult", { done: r.done, total: r.total }) : t("aiBuild.batch.finishedResult", { done: r.done, total: r.total }),
+                "ab_batch_close",
+                [[t("aiBuild.batch.failures", { button: aiBuildBatchStep(r.step).button }), r.failures], [t("reconcile.warnings"), r.warnings]]
+              )
             : ""
         }
         ${this.sendAllResultHtml()}`;

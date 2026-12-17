@@ -202,7 +202,8 @@ def test_report_draft_stays_with_its_report(ui):
         page.locator(f"[data-report='{other}']").click()
         page.wait_for_timeout(400)
         if other == "1":
-            assert "第2報: Researcherが書いています" in page.locator("#rp-bar").inner_text()
+            assert "第2報の章をResearcherが書いています" in page.locator("#ai-job-bar").inner_text()
+            assert page.locator("[data-rp=pdf]").is_enabled()  # ほかの報告書の操作はできる
         report = page.evaluate(
             """async () => {
               const v = document.querySelector("production-report-view");
@@ -212,7 +213,6 @@ def test_report_draft_stays_with_its_report(ui):
         held.reply(i, {"report": report, "warnings": []})
         if other == "1":
             assert "第1報" in page.locator("#rp-detail h2").inner_text()
-            assert page.locator("#rp-bar .rc-busy").count() == 0
             assert page.locator("[data-rp=pdf]").is_enabled()
         else:
             assert page.locator("#rp_log_add").count() == 1
@@ -431,25 +431,109 @@ def test_voice_suggestion_survives_leaving(ui):
     assert page.locator("#dr_setting_save").is_enabled()
 
 
-def test_term_collection_is_not_lost_by_backdrop_click(ui):
+def test_term_collection_continues_and_keeps_candidates(ui):
+    """用語の収集: 画面を離れても続く。候補は閉じても残り、直した内容も残る。編集中なら一覧を割り込ませない。"""
     page = ui.page
     ui.menu("menu.edit.title", "menu.edit.termEditor")
     page.locator("#te_collect").click()
     ui.settle()
     held = HeldRequests(page, "**/extract")
     page.locator("#modal-box .modal-footer .btn-primary").click()
+    held.wait()
+    assert page.locator("#modal-backdrop").is_hidden() and "1/2" in page.locator("#ai-job-bar").inner_text()
+    ui.menu("menu.edit.title", "menu.edit.characterEditor")
     candidate = {"text": "但馬", "kind": "place", "reading": "たじま", "description": "", "scheme": "kana", "scenes": ["1-1"],
                  "occurrences": 1}  # fmt: skip
     held.reply(0, {"language": "ja", "candidates": [candidate], "registered": [], "warnings": []})
-    held.wait(2)
-    page.mouse.click(8, 400)
-    held.reply(1, {"language": "ja", "candidates": [], "registered": [], "warnings": []})
-    assert page.locator(".te-cand").count() == 1
-    page.mouse.click(8, 400)
-    assert page.locator(".te-cand").count() == 1
+    held.reply(1, {"detail": "NG"}, 502)  # 失敗したシーンは飛ばす
+    assert "1件見つけました" in ui.toasts()[-1][1]
+    ui.menu("menu.edit.title", "menu.edit.termEditor")
+    page.locator("#te_candidates").click()
+    assert "NG" in page.locator("#modal-box").inner_text()
+    page.locator(".te-c-reading").fill("タジマ")
+    page.mouse.click(8, 400)  # 枠の外を押しても閉じない
+    page.locator("#modal-box .modal-footer .btn:not(.btn-primary)").click()
+    page.locator("#te_candidates").click()
+    assert page.locator(".te-c-reading").input_value() == "タジマ"
+    page.locator("[data-cand=dismiss]").click()
+    page.locator("#modal-box .modal-footer .btn:not(.btn-primary)").click()
+    assert page.locator("#te_candidates").count() == 0
+
+    # 入力の途中に終わったら、一覧は開かずにボタンだけを出す
+    page.locator("#te_collect").click()
+    ui.settle()
+    page.locator("#modal-box .modal-footer .btn-primary").click()
+    held.wait(3)
+    page.locator("#te-master-bar .btn").click()
+    page.locator(".te-f-text").first.fill("書きかけ")
+    held.reply(2, {"language": "ja", "candidates": [candidate], "registered": [], "warnings": []})
+    held.reply(3, {"language": "ja", "candidates": [], "registered": [], "warnings": []})
+    assert page.locator("#modal-backdrop").is_hidden() and page.locator("#te_candidates").is_visible()
+    assert page.locator(".te-f-text").first.input_value() == "書きかけ"
+
+
+def test_report_writing_continues_after_leaving(ui):
+    """章の下書き: 画面を離れて戻っても、書き終わるまでその報告書は直せず、終わると書けた文章が出る。作品はロックしない。"""
+    page = ui.page
+    ui.menu("menu.edit.title", "menu.edit.reportEditor")
+    page.locator("#rp_new").click()
+    ui.settle()
+    held = HeldRequests(page, "**/generate")
+    page.locator("[data-ai]").first.check()
+    page.locator("[data-rp=generate]").click()
+    held.wait()
+    assert ui.dialogs == []  # 空の章を書かせるだけなら聞かない
+    ui.menu("menu.edit.title", "menu.edit.dramaturgyEditor")
+    assert page.locator("#dp_title").is_editable()
+    ui.menu("menu.edit.title", "menu.edit.reportEditor")
+    assert page.locator("[data-text]").first.is_disabled() and page.locator("[data-rp=save]").is_disabled()
+    report = page.evaluate(
+        """async () => {
+          const v = document.querySelector("production-report-view");
+          const r = await apiFetch(`${v.base}/1?${v.query()}`);
+          const sections = r.sections.map((s, i) => ({ key: s.key, source: s.source, text: i === 0 ? "書けた文章" : s.text }));
+          return apiFetch(`${v.base}/1`, { method: "PUT",
+            bodyObj: { dramaturgy_id: v.dramaturgyId, stage: r.stage, report_date: r.report_date, sections, consultation: [] } });
+        }"""
+    )
+    held.reply(0, {"report": report, "warnings": []})
+    assert page.locator("[data-text]").first.input_value() == "書けた文章"
+    assert page.locator("[data-text]").first.is_editable()
+
+
+def test_recording_updates_rows_as_scenes_finish(ui):
+    """録音: できたシーンから一覧に出し、ほかの行は描き直さない。失敗したシーンは飛ばして示す。"""
+    page = ui.page
+    ui.menu("menu.edit.title", "menu.edit.dramaturgyEditor")
+    page.locator("#de-tabs .panel-tab").nth(8).click()
+    page.locator("#dr_language").wait_for()
+    page.evaluate(
+        """() => {
+          const p = document.querySelector("dramaturgy-editor-panel");
+          p.recordingList.scenes.forEach((s) => (s.problems = []));
+          p.drawRecordings();
+        }"""
+    )
+    held = HeldRequests(page, "**/recordings")
+    page.locator("#dr_all").click()
+    held.wait()
+    info = page.evaluate("() => document.querySelector('dramaturgy-editor-panel').recordingList.scenes[0]")
+    held.reply(0, {**info, "recorded": True, "recorded_at": "2026-12-17T00:00:00", "size": 1})
+    rows = page.locator("[data-scene-row]")
+    assert rows.nth(0).locator("audio").count() == 1 and rows.nth(1).locator("audio").count() == 0
+    assert rows.nth(0).locator("[data-record]").is_disabled()
+    page.evaluate("() => { document.querySelector('[data-scene-row] audio').dataset.mark = '1'; }")
+    held.reply(1, {"detail": "NG"}, 502)
+    held.reply(2, {**info, "scene_id": "x", "recorded": True, "recorded_at": None, "size": 1})
+    assert page.locator("audio[data-mark]").count() == 1  # 終わっても、再生中の行を描き直さない
+    assert "NG" in page.locator("#dr-result").inner_text() and "2シーン" in page.locator("#dr-result").inner_text()
+    assert rows.nth(0).locator("[data-record]").is_enabled() and "(1)" in page.locator("#dr_reset").inner_text()
+    page.locator("#dr_result_close").click()
+    assert page.locator("#dr-result").inner_text() == ""
 
 
 def test_recording_reports_cause_and_stop(ui):
+    """録音の通知: 失敗の原因が読める。途中で止めたら、成功の通知にしない。"""
     page = ui.page
     held = HeldRequests(page, "**/recordings")
     run = """() => {
@@ -460,12 +544,43 @@ def test_recording_reports_cause_and_stop(ui):
     held.reply(0, {})
     held.reply(1, {"detail": "CAUSE"}, 502)
     toast = page.locator("#toast").inner_text()
-    assert "CAUSE" in toast and "1シーンの音声を作ったところで止まりました" in toast
+    assert "CAUSE" in toast and "2シーンのうち1シーン" in toast
     page.evaluate(run)
-    held.wait(3)
+    held.reply(2, {"detail": "設定の誤り"}, 400)  # 次も失敗する見込みの高い失敗では止める
+    assert len(held.routes) == 3 and ui.toasts()[-1][0] == "error"
+    page.evaluate(run)
+    held.wait(4)
     page.locator("#ai-job-stop").click()
-    held.reply(2, {})
+    held.reply(3, {})
     assert ui.toasts()[-1] == ["warn", "W: 1シーンの音声を作ったところで止まりました"]
+
+
+def test_comparison_continues_after_leaving(ui):
+    """企画書との比較: 画面を離れても続く。作品はロックしない。止めたら、戻って続けられる。"""
+    page = ui.page
+    ui.menu("menu.edit.title", "menu.edit.reportEditor")
+    page.locator("[data-report=log]").click()
+    ui.settle()
+    page.locator("#rp_compare").click()
+    ui.settle()
+    held = HeldRequests(page, "**/proposal-comparison/stage")
+    page.locator("#modal-box .modal-footer .btn-primary").click()
+    held.wait()
+    assert page.locator("[data-pc=stop], [data-pc=discard]").count() == 0  # 停止は上の帯だけ
+    ui.menu("menu.edit.title", "menu.edit.dramaturgyEditor")
+    assert page.locator("#dp_title").is_editable()
+    run = page.evaluate("() => [...proposalComparisons.values()][0].run")
+    run["stages"][0] = {**run["stages"][0], "done": True, "message": "一致しています"}
+    held.reply(0, {"run": run})
+    held.wait(2)
+    page.locator("#ai-job-stop").click()
+    run["stages"][1] = {**run["stages"][1], "done": True, "message": "一致しています"}
+    held.reply(1, {"run": run})
+    assert "途中で止めました" in ui.toasts()[-1][1] and len(held.routes) == 2
+    ui.menu("menu.edit.title", "menu.edit.reportEditor")
+    page.locator("[data-report=compare]").click()
+    ui.settle()
+    assert page.locator("[data-pc=continue]").is_enabled()
 
 
 def test_send_all_asks_to_save_translation_first(ui):

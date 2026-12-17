@@ -35,7 +35,6 @@ class ProposalComparison {
     this.cards = []; // サマリの違いの、画面での編集({title, proposal_text, work_text, places, reason, checked})
     this.active = null; // 今比べている段階の番号
     this.failed = null; // 失敗した段階の{index, message}
-    this.stop = false;
     this.waiting = null; // 上限で待つ残りの秒数
     this.view = null; // 今描いているproduction-report-view
     this.syncCards();
@@ -78,7 +77,7 @@ class ProposalComparison {
   // 比べる内容を選ぶダイアログ。始めたら、新しい比較をonStartに渡す
   static async open(projectId, dramaturgyId, unconfirmed, onStart) {
     const current = this.find(projectId, dramaturgyId);
-    if (current && current.running) return showToast(t("comparison.alreadyRunning"), "warn");
+    if (AiJob.busy()) return;
     let options;
     try {
       options = await apiFetch(`${this.base(projectId)}/options?dramaturgy_id=${encodeURIComponent(dramaturgyId)}`);
@@ -137,7 +136,7 @@ class ProposalComparison {
       buttons: [
         { label: escapeHtml(t("common.button.cancel")), onClick: closeModal },
         {
-          label: escapeHtml(t("comparison.start")), icon: "generate",
+          label: escapeHtml(t("comparison.start")), icon: "ai_all",
           primary: true,
           onClick: async () => {
             if (current && !confirm(t("comparison.confirmReplace"))) return;
@@ -189,46 +188,44 @@ class ProposalComparison {
     return !!(this.view && this.view.isConnected && this.view.selected === "compare");
   }
 
-  // 残りの段階を順に比べる。止める・失敗する・報告書エディタを閉じると、そこで終わる(続きはContinueで)
+  // 残りの段階を順に比べる(AiJob。画面を離れても続く)。止める・失敗すると、そこで終わる(続きはContinueで)。確定した版を読むので、
+  // 作品の下書きはロックしない
   async start() {
-    if (this.running) return;
-    this.stop = false;
+    const left = this.run.stages.map((_, i) => i).filter((i) => !this.run.stages[i].done);
+    if (this.running || !left.length) return;
+    const job = AiJob.begin({
+      projectId: this.projectId, dramaturgyId: this.dramaturgyId, title: dramaturgyTitle(this.dramaturgyId), locksDraft: false, total: left.length,
+      label: (j) => t("comparison.working", { index: j.index + 1, total: j.total, stage: j.scene }),
+    });
+    if (!job) return;
     this.failed = null;
-    const halted = () => this.stop || !(this.view && this.view.isConnected);
     try {
-      for (let index = 0; index < this.run.stages.length; index++) {
-        if (this.run.stages[index].done) continue;
-        if (halted()) break;
+      for (const [i, index] of left.entries()) {
+        if (job.stop) break;
         this.active = index;
+        AiJob.step(job, i, pcStageLabel(this.run.stages[index]));
         this.renderStage(index);
         this.renderBar();
-        const { run } = await withRateLimitRetry(
-          () =>
-            apiFetch(`${ProposalComparison.base(this.projectId)}/stage`, {
-              method: "POST",
-              bodyObj: { dramaturgy_id: this.dramaturgyId, run_id: this.run.id, index },
-            }),
-          (left) => {
-            this.waiting = left;
-            this.renderBar();
-          },
-          halted
+        const { run } = await AiJob.call(job, () =>
+          apiFetch(`${ProposalComparison.base(this.projectId)}/stage`, {
+            method: "POST",
+            bodyObj: { dramaturgy_id: this.dramaturgyId, run_id: this.run.id, index },
+          })
         );
-        this.waiting = null;
         this.run = run;
         this.active = null;
         this.syncCards();
         this.renderStage(index);
       }
+      const rest = this.remaining();
+      showToast(rest ? t("comparison.paused", { count: rest }) : t("comparison.finished"), rest ? "warn" : "ok");
     } catch (e) {
-      if (!halted()) {
-        this.failed = { index: this.active, message: String(e.detail || e.message || e) };
-        showApiError(e);
-      }
+      this.failed = { index: this.active, message: String(e.detail || e.message || e) };
+      showApiError(e);
     } finally {
       const index = this.active;
       this.active = null;
-      this.waiting = null;
+      AiJob.end(job);
       if (index !== null) this.renderStage(index);
       this.renderBar();
     }
@@ -291,24 +288,17 @@ class ProposalComparison {
     const bar = this.view.querySelector("#rp-bar");
     const count = this.selected().length;
     const total = this.run.stages.length;
-    const progress = this.waiting
-      ? t("comparison.waitingRateLimit", { seconds: this.waiting })
-      : t("comparison.progress", { done: total - this.remaining(), total });
     bar.innerHTML = `
       <button type="button" class="btn btn-primary" data-pc="record" ${count ? "" : "disabled"}>${iconLabel("logging", escapeHtml(t("comparison.record", { count })))}</button>
       ${this.running
-        ? `<button type="button" class="btn" data-pc="stop" ${this.stop ? "disabled" : ""}>${iconLabel("stop", escapeHtml(t("common.button.stop")))}</button>`
-        : `${this.remaining() ? `<button type="button" class="btn" data-pc="continue">${iconLabel("generate", escapeHtml(t("comparison.continue", { count: this.remaining() })))}</button>` : ""}
+        ? ""
+        : `${this.remaining() ? `<button type="button" class="btn" data-pc="continue">${iconLabel("ai_all", escapeHtml(t("comparison.continue", { count: this.remaining() })))}</button>` : ""}
           <button type="button" class="btn" data-pc="discard">${iconLabel("delete", escapeHtml(t("comparison.discard")))}</button>`}
-      ${this.remaining() ? `<span class="rc-busy">${escapeHtml(progress)}</span>` : ""}`;
+      ${this.remaining() ? `<span class="field-hint">${escapeHtml(t("comparison.progress", { done: total - this.remaining(), total }))}</span>` : ""}`;
     const actions = {
       record: () => this.record(),
       continue: () => this.start(),
       discard: () => this.discard(),
-      stop: () => {
-        this.stop = true;
-        this.renderBar();
-      },
     };
     bar.querySelectorAll("[data-pc]").forEach((b) => b.addEventListener("click", actions[b.dataset.pc]));
   }

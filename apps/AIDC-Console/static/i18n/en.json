@@ -288,8 +288,6 @@
     "busy": {
       "saving": "Saving…",
       "reloadingFacts": "Collecting facts again…",
-      "writing": "The Researcher is writing… ({{titles}})",
-      "waitingRateLimit": "The Researcher is writing… (waiting for the generative AI limit… {{seconds}} s left)",
       "exporting": "Exporting…",
       "finalizing": "Finalizing…"
     },
@@ -297,7 +295,7 @@
       "saved": "Saved.",
       "factsReloaded": "Collected the facts again from the current dramaturgy (confirmed version).",
       "checkChapters": "Check the chapters to have the generative AI write.",
-      "drafted": "The chapters were written. Check their contents.",
+      "drafted": "Drafted chapters of Report {{number}}. Check the content.",
       "finalized": "Finalized Report {{number}}.",
       "deleted": "Deleted Report {{number}}."
     },
@@ -327,7 +325,8 @@
       "confirmDelete": "Delete this entry?",
       "addDialogTitle": "Add Change Log Entry",
       "sourceComparison": "Proposal comparison"
-    }
+    },
+    "writing": "The Researcher is writing Report {{number}}… ({{titles}})"
   },
   "dataViewer": {
     "title": "Data Viewer",
@@ -738,7 +737,8 @@
     "applying": "Applying…",
     "applied": "Applied {{label}} to the draft (confirm with Save Version).",
     "recording": "Recording…",
-    "recorded": "Recorded in the change log."
+    "recorded": "Recorded in the change log.",
+    "confirmScenes": "Send {{count}} scenes one by one (calls the generative AI {{count}} times)?"
   },
   "character": {
     "title": "Character Editor",
@@ -855,7 +855,8 @@
       "merged": "Merged \"{{name}}\".",
       "replaced": "Replaced \"{{name}}\".",
       "checkHint": "Check the contents (it went into the draft; confirm with Save Version).",
-      "linked": "Added \"{{name}}\" to the characters of \"{{title}}\" (confirm with Save Version)."
+      "linked": "Added \"{{name}}\" to the characters of \"{{title}}\" (confirm with Save Version).",
+      "confirmMerge": "Merge the proposal into the registered \"{{name}}\" with the generative AI (the character settings change)?"
     },
     "group": {
       "memberCount": "{{count}} members",
@@ -1436,8 +1437,11 @@
       "suggesting": "Making a suggestion…",
       "suggestTitle": "The generative AI suggests these settings from the cast and the parts of the character settings that affect the voice. Check them, then save.",
       "suggested": "Filled in the suggested settings. Check them, then save.",
-      "saved": "Saved the common voice settings. They apply from the next recording."
-    }
+      "saved": "Saved the common voice settings. They apply from the next recording.",
+      "confirmSuggest": "Replace the current common settings with the generative AI's suggestion (the saved settings do not change until you Save)?"
+    },
+    "finishedResult": "Made audio for {{done}} of {{total}} scenes",
+    "failures": "Scenes that failed (record again to retry)"
   },
   "term": {
     "title": "Term Editor",
@@ -1559,14 +1563,15 @@
       "actOption": "Act {{act}}",
       "sceneCount_one": "Reads {{count}} scene with dialogue, one request to the generative AI per scene.",
       "sceneCount_other": "Reads {{count}} scenes with dialogue, one request to the generative AI per scene.",
-      "progress": "Reading scene {{done}} of {{total}}: {{label}}",
-      "found_one": "{{count}} candidate so far.",
-      "found_other": "{{count}} candidates so far.",
-      "stopping": "Stopping...",
+      "progress": "Collecting terms from the script… {{done}}/{{total}}: {{label}}",
+      "found_one": "Found {{count}} term candidate. Review and apply it in the Term Editor.",
+      "found_other": "Found {{count}} term candidates. Review and apply them in the Term Editor.",
       "partial": "Stopped after {{done}} of {{total}} scenes. The candidates are from the scenes read so far.",
       "sceneFailed": "Scene {{label}}: {{detail}}",
       "aborted": "Stopped because the generative AI could not be used (usage limit or connection).",
-      "moreScenes": "{{scenes}} and {{rest}} more"
+      "moreScenes": "{{scenes}} and {{rest}} more",
+      "review_one": "Review Candidate ({{count}})",
+      "review_other": "Review Candidates ({{count}})"
     }
   },
   "comparison": {
@@ -1579,11 +1584,9 @@
     "record": "Record Selected ({{count}})",
     "recorded": "Added {{count}} to the change log.",
     "selectFirst": "Select the differences to record.",
-    "alreadyRunning": "A comparison is running. Wait for it to finish or stop it.",
     "noProposal": "There is no proposal to compare with. Write a proposal and save a version.",
     "confirmReplace": "The previous comparison is discarded and replaced (entries already in the change log are kept). Continue?",
     "progress": "Compared: {{done}} / {{total}}",
-    "waitingRateLimit": "Waiting for the generative AI rate limit… {{seconds}} s left",
     "noDifference": "No differences from the proposal.",
     "kind": {
       "differs": "Differs from proposal",
@@ -1634,7 +1637,10 @@
       "work": "Work synopsis",
       "characters": "Characters, relationships and casting",
       "summary": "Summary"
-    }
+    },
+    "working": "Comparing with the proposal… {{index}}/{{total}}: {{stage}}",
+    "paused": "Stopped comparing with the proposal. Continue the remaining {{count}} in the Report Editor.",
+    "finished": "Finished comparing with the proposal. Check it in the Report Editor."
   },
   "analysis": {
     "title": "Dramaturgy Analysis — {{title}}",

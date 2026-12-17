@@ -70,6 +70,9 @@ function teSubline(term) {
   return [teKindLabel(term.kind), reading ? reading.text : "", ...others].filter(Boolean).join(" · ");
 }
 
+// 台本から集めた、用語の候補(projectId → {language, rows, registered, warnings, title, note})。ページを閉じるまで残す
+const termCandidates = new Map();
+
 customElements.define(
   "term-editor-panel",
   class extends HTMLElement {
@@ -150,7 +153,8 @@ customElements.define(
       const body = this.querySelector("#te-body");
       body.innerHTML = `
         <div class="script-csv-bar">
-          <button type="button" class="btn btn-primary" id="te_collect" title="${escapeAttr(t("term.collect.buttonTitle"))}">${iconLabel("generate", escapeHtml(`${t("term.collect.button")}...`))}</button>
+          <button type="button" class="btn btn-primary" id="te_collect" title="${escapeAttr(t("term.collect.buttonTitle"))}">${iconLabel("ai_all", escapeHtml(`${t("term.collect.button")}...`))}</button>
+          <span id="te-candidates-button"></span>
           <button type="button" class="btn" id="te_export">${iconLabel("export", escapeHtml(t("term.exportCsv")))}</button>
           <button type="button" class="btn" id="te_import_csv">${iconLabel("import", escapeHtml(`${t("term.importCsv")}...`))}</button>
           <button type="button" class="btn" id="te_import_project">${iconLabel("import", escapeHtml(`${t("term.importFromProject")}...`))}</button>
@@ -162,6 +166,7 @@ customElements.define(
         </div>
       `;
       body.querySelector("#te_collect").addEventListener("click", () => this.chooseScript());
+      this.drawCandidatesButton();
       body.querySelector("#te_export").addEventListener("click", () => this.exportCsv());
       body.querySelector("#te_import_csv").addEventListener("click", () => {
         const input = document.createElement("input");
@@ -632,7 +637,7 @@ customElements.define(
           { label: escapeHtml(t("common.button.cancel")), onClick: closeModal },
           {
             label: escapeHtml(t("term.collect.run")),
-            icon: "generate",
+            icon: "ai_all",
             primary: true,
             onClick: () => {
               const dramaturgyId = document.getElementById("te_collect_work").value;
@@ -647,45 +652,32 @@ customElements.define(
       });
     }
 
-    // シーンを1つずつ順に読む(1回の依頼=1シーン)。進み具合を見せ、Stopで止める(読み終えたシーンまでの候補を見せる)。
-    // 失敗したシーンは注意に残して先へ進む。生成AIの上限(429)は送り続けても通らないので止める
+    // シーンを1つずつ順に読む(1回の依頼=1シーン。AiJob: 画面を離れても続き、上の帯で止められる)。失敗したシーンは注意に残して先へ進む。
+    // 集めた候補はtermCandidatesに残し、このパネルを出していて入力の途中でなければ、一覧を開く
     async runCollection(work, scenes, draft) {
-      const title = work.title || "";
+      const projectId = this.projectId;
+      const job = AiJob.begin({
+        projectId, dramaturgyId: work.id, title: work.title || "", total: scenes.length,
+        label: (j) => t("term.collect.progress", { done: j.index + 1, total: j.total, label: j.scene }),
+      });
+      closeModal();
+      if (!job) return;
       const merged = new Map(); // 表記 → 候補(出てくるシーン・回数は足し合わせる)
       const registered = new Set();
       const warnings = [];
       let language = work.input_language || "";
-      let stopped = false;
-      openModal({
-        closeOnBackdrop: false, // 集めた候補を、枠の外のクリックで失わないように
-        title: escapeHtml(t("term.collect.title")),
-        bodyHtml: `
-          <div id="te_collect_progress_text"></div>
-          <progress id="te_collect_progress" class="te-progress" max="${scenes.length}" value="0"></progress>
-          <div class="field-hint" id="te_collect_found"></div>`,
-        buttons: [
-          {
-            label: escapeHtml(t("common.button.stop")),
-            icon: "stop",
-            onClick: () => {
-              stopped = true;
-              const button = document.querySelector("#modal-box .modal-footer .btn");
-              button.disabled = true;
-              setButtonLabel(button, t("term.collect.stopping"));
-            },
-          },
-        ],
-      });
-      const progress = document.getElementById("te_collect_progress");
-      let done = 0;
-      for (const scene of scenes) {
-        if (stopped || !progress.isConnected) break; // Stop、またはダイアログを閉じた
-        document.getElementById("te_collect_progress_text").textContent = t("term.collect.progress", { done: done + 1, total: scenes.length, label: scene.label });
+      let read = 0;
+      let failuresInRow = 0;
+      for (const [i, scene] of scenes.entries()) {
+        if (job.stop) break;
+        AiJob.step(job, i, scene.label);
         try {
-          const result = await apiFetch(`${this.base()}/extract`, {
-            method: "POST",
-            bodyObj: { dramaturgy_id: work.id, scene_id: scene.id, draft_id: draft ? draft.draft_id : null },
-          });
+          const result = await AiJob.call(job, () =>
+            apiFetch(`/projects/${projectId}/terms/extract`, {
+              method: "POST",
+              bodyObj: { dramaturgy_id: work.id, scene_id: scene.id, draft_id: draft ? draft.draft_id : null },
+            })
+          );
           language = result.language;
           (result.registered || []).forEach((x) => registered.add(x));
           warnings.push(...(result.warnings || []));
@@ -696,36 +688,50 @@ customElements.define(
               known.occurrences += c.occurrences;
             } else merged.set(c.text, { ...c, scenes: [...c.scenes] });
           }
+          failuresInRow = 0;
         } catch (e) {
-          const detail = e instanceof ApiError ? e.detail : String(e);
-          warnings.push(t("term.collect.sceneFailed", { label: scene.label, detail }));
-          if (e instanceof ApiError && (e.status === 429 || e.status === 0)) {
+          warnings.push(t("term.collect.sceneFailed", { label: scene.label, detail: e.detail || e.message || String(e) }));
+          failuresInRow += 1;
+          if (AiJob.hopeless(e, failuresInRow)) {
             warnings.push(t("term.collect.aborted"));
-            done += 1;
+            read = i + 1;
             break;
           }
         }
-        done += 1;
-        if (!progress.isConnected) return;
-        progress.value = done;
-        document.getElementById("te_collect_found").textContent = t("term.collect.found", { count: merged.size });
+        read = i + 1;
       }
-      if (!progress.isConnected) return; // ダイアログを閉じた
-      const note = done < scenes.length ? t("term.collect.partial", { done, total: scenes.length }) : "";
-      this.showCandidates({ language, candidates: [...merged.values()], registered: [...registered], warnings }, title, note);
+      const note = read < scenes.length ? t("term.collect.partial", { done: read, total: scenes.length }) : "";
+      const rows = [...merged.values()].map((c) => ({ ...c, state: "pending", error: "" }));
+      const found = { language, rows, registered: [...registered], warnings, title: work.title || "", note };
+      const panel = openedPanel("term-editor-panel");
+      const shown = !!panel && panel.projectId === projectId;
+      if (!rows.length) {
+        const none = t("term.collect.none", { title: found.title, registered: found.registered.length });
+        showToast([none, note, ...warnings].filter(Boolean).join("\n"), warnings.length || note ? "warn" : "info");
+      } else {
+        termCandidates.set(projectId, found);
+        showToast([t("term.collect.found", { count: rows.length }), note].filter(Boolean).join("\n"), warnings.length || note ? "warn" : "ok");
+      }
+      AiJob.end(job);
+      if (!shown || !rows.length) return;
+      panel.drawCandidatesButton();
+      if (!UnsavedInput.dirty() && document.getElementById("modal-backdrop").hidden) panel.showCandidates();
     }
 
-    // 候補の一覧。行ごとに種類・読み・説明を直してApply、残りをまとめてApply All。外した行はApply Allの対象にしない
-    showCandidates(result, workTitle, note = "") {
-      const language = result.language;
-      const rows = (result.candidates || []).map((c) => ({ ...c, state: "pending", error: "" }));
-      const registered = result.registered || [];
-      const warnings = result.warnings || [];
-      if (!rows.length) {
-        closeModal();
-        showToast([t("term.collect.none", { title: workTitle, registered: registered.length }), note, ...warnings].filter(Boolean).join(" "), warnings.length || note ? "warn" : "info");
-        return;
-      }
+    // まだ反映していない候補があれば、一覧を開くボタンを出す
+    drawCandidatesButton() {
+      const box = this.querySelector("#te-candidates-button");
+      const found = termCandidates.get(this.projectId);
+      const left = found ? found.rows.filter((c) => c.state === "pending").length : 0;
+      if (!box) return;
+      box.innerHTML = left ? `<button type="button" class="btn btn-primary" id="te_candidates">${iconLabel("check", escapeHtml(t("term.collect.review", { count: left })))}</button>` : "";
+      if (left) box.querySelector("#te_candidates").addEventListener("click", () => this.showCandidates());
+    }
+
+    // 候補の一覧。行ごとに種類・読み・説明を直してApply、残りをまとめてApply All。外した行はApply Allの対象にしない。
+    // 閉じても残り、すべて反映するか外すまで開き直せる
+    showCandidates() {
+      const { language, rows, registered, warnings, title: workTitle, note } = termCandidates.get(this.projectId);
       const kindOptions = (current) =>
         this.kinds.map((k) => `<option value="${escapeAttr(k)}" ${k === current ? "selected" : ""}>${escapeHtml(teKindLabel(k))}</option>`).join("");
       const rowHtml = (c, i) => {
@@ -780,6 +786,7 @@ customElements.define(
               c.reading = tr.querySelector(".te-c-reading").value;
               c.description = tr.querySelector(".te-c-description").value;
             });
+          this.collectCandidates = collect; // 閉じるときに、直した内容を残す
           const draw = () => {
             tbody.innerHTML = rows.map(rowHtml).join("");
             const left = rows.filter((c) => c.state === "pending").length;
@@ -820,7 +827,14 @@ customElements.define(
           draw();
         },
         buttons: [
-          { label: escapeHtml(t("common.button.close")), onClick: closeModal },
+          {
+            label: escapeHtml(t("common.button.close")),
+            onClick: () => {
+              this.collectCandidates();
+              closeModal();
+              this.drawCandidatesButton();
+            },
+          },
           { label: escapeHtml(t("term.collect.applyAll")), icon: "check", primary: true, onClick: () => this.applyAllCandidates() },
         ],
       });

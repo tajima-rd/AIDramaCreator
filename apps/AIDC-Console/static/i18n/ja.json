@@ -288,8 +288,6 @@
     "busy": {
       "saving": "保存しています…",
       "reloadingFacts": "事実を集め直しています…",
-      "writing": "Researcherが書いています…({{titles}})",
-      "waitingRateLimit": "Researcherが書いています…(生成AIの上限のため待っています… あと{{seconds}}秒)",
       "exporting": "書き出しています…",
       "finalizing": "発行しています…"
     },
@@ -297,7 +295,7 @@
       "saved": "保存しました",
       "factsReloaded": "今の作品(確定した版)から事実を集め直しました",
       "checkChapters": "生成AIに書かせる章にチェックを入れてください",
-      "drafted": "章の文章を書かせました。内容を確かめてください",
+      "drafted": "第{{number}}報の章の文章を書かせました。内容を確かめてください",
       "finalized": "第{{number}}報を発行しました",
       "deleted": "第{{number}}報を削除しました"
     },
@@ -327,7 +325,8 @@
       "confirmDelete": "この記録を削除します。よろしいですか?",
       "addDialogTitle": "変更の記録を追加",
       "sourceComparison": "企画書との比較"
-    }
+    },
+    "writing": "第{{number}}報の章をResearcherが書いています…({{titles}})"
   },
   "dataViewer": {
     "title": "データビューア",
@@ -738,7 +737,8 @@
     "applying": "反映しています…",
     "applied": "{{label}}を下書きに反映しました(「版を確定」で確定)",
     "recording": "記録しています…",
-    "recorded": "変更の記録に残しました"
+    "recorded": "変更の記録に残しました",
+    "confirmScenes": "{{count}}シーンを1シーンずつ送ります(生成AIを{{count}}回呼びます)。よろしいですか?"
   },
   "character": {
     "title": "人物エディタ",
@@ -855,7 +855,8 @@
       "merged": "「{{name}}」を統合しました。",
       "replaced": "「{{name}}」を置き換えました。",
       "checkHint": "内容を確かめてください(下書きに入りました。「版を確定」で確定)",
-      "linked": "「{{name}}」を作品「{{title}}」の登場人物に加えました(「版を確定」で確定)"
+      "linked": "「{{name}}」を作品「{{title}}」の登場人物に加えました(「版を確定」で確定)",
+      "confirmMerge": "登録済みの「{{name}}」に、企画書の内容を生成AIで統合します(人物の設定が変わります)。よろしいですか?"
     },
     "group": {
       "memberCount": "{{count}}人",
@@ -1436,8 +1437,11 @@
       "suggesting": "提案を作っています…",
       "suggestTitle": "配役と人物の設定のうち、声に影響するものから、生成AIが共通設定を提案します。確かめてから保存してください。",
       "suggested": "共通設定の提案を欄に入れました。確かめてから保存してください。",
-      "saved": "音声の共通設定を保存しました。次の録音から使います。"
-    }
+      "saved": "音声の共通設定を保存しました。次の録音から使います。",
+      "confirmSuggest": "今の共通設定の内容を、生成AIの提案で置き換えます(保存するまで、保存済みの設定は変わりません)。よろしいですか?"
+    },
+    "finishedResult": "{{total}}シーンのうち{{done}}シーンの音声を作りました",
+    "failures": "作れなかったシーン(もう一度録音すると作り直せます)"
   },
   "term": {
     "title": "用語辞書エディタ",
@@ -1559,14 +1563,15 @@
       "actOption": "第{{act}}幕",
       "sceneCount_one": "台詞のある {{count}} シーンを読みます(1シーンにつき生成AIへの依頼を1回)。",
       "sceneCount_other": "台詞のある {{count}} シーンを読みます(1シーンにつき生成AIへの依頼を1回)。",
-      "progress": "シーン {{done}}/{{total}} を読んでいます: {{label}}",
-      "found_one": "ここまでの候補: {{count}} 件",
-      "found_other": "ここまでの候補: {{count}} 件",
-      "stopping": "停止しています...",
+      "progress": "台本から用語を集めています… {{done}}/{{total}}: {{label}}",
+      "found_one": "台本から用語の候補を{{count}}件見つけました。用語エディタで確かめて反映できます",
+      "found_other": "台本から用語の候補を{{count}}件見つけました。用語エディタで確かめて反映できます",
       "partial": "{{total}} シーンのうち {{done}} シーンで止めました。候補は読み終えたシーンまでのものです。",
       "sceneFailed": "シーン{{label}}: {{detail}}",
       "aborted": "生成AIを使えなくなったので止めました(利用の上限か接続)。",
-      "moreScenes": "{{scenes}} ほか{{rest}}シーン"
+      "moreScenes": "{{scenes}} ほか{{rest}}シーン",
+      "review_one": "候補を確かめる({{count}})",
+      "review_other": "候補を確かめる({{count}})"
     }
   },
   "comparison": {
@@ -1579,11 +1584,9 @@
     "record": "選んだ違いを記録({{count}}件)",
     "recorded": "{{count}}件を変更の記録に残しました",
     "selectFirst": "記録する違いを選んでください",
-    "alreadyRunning": "比較の途中です。終わるのを待つか、止めてください",
     "noProposal": "比べる企画書がありません。企画書を書いて、版を確定してください",
     "confirmReplace": "前の比較の途中経過は消え、新しい比較に置き換わります(変更の記録に残したものは消えません)。よろしいですか?",
     "progress": "比べました: {{done}} / {{total}}件",
-    "waitingRateLimit": "生成AIの上限のため待っています… あと{{seconds}}秒",
     "noDifference": "企画書との違いはありません。",
     "kind": {
       "differs": "企画と違う",
@@ -1634,7 +1637,10 @@
       "work": "作品のあらすじ",
       "characters": "登場人物の設定・関係・配役",
       "summary": "サマリ"
-    }
+    },
+    "working": "企画書と比べています… {{index}}/{{total}}: {{stage}}",
+    "paused": "企画書との比較を途中で止めました。残り{{count}}件は、報告書エディタで続けられます",
+    "finished": "企画書との比較が終わりました。報告書エディタで確かめられます"
   },
   "analysis": {
     "title": "作品の分析 — {{title}}",

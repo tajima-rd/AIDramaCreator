@@ -777,9 +777,9 @@ customElements.define(
       const inWork = registered && (dramaturgy.characters || []).some((r) => r.ref === registered.key);
       const busy = this.importBusy !== null;
       const running = this.importBusy === name;
-      const importIcons = { create: "ai_single", check: "ai_single", merge: "merge", replace: "replace_one", link: "link_on" };
+      const importIcons = { create: "ai_single", check: "ai_single", merge: "ai_single", replace: "ai_single", link: "link_on" };
       const button = (action, label, primary) =>
-        `<button type="button" class="btn ${primary ? "btn-primary" : ""}" data-import-action="${action}" data-name="${escapeAttr(name)}" ${busy ? "disabled" : ""}>${
+        `<button type="button" class="btn ${primary ? "btn-primary" : ""}" data-import-action="${action}" data-name="${escapeAttr(name)}" title="${importIcons[action] === "ai_single" ? escapeAttr(t("common.callsAi")) : ""}" ${busy ? "disabled" : ""}>${
           importIcons[action] ? iconLabel(importIcons[action], escapeHtml(label)) : escapeHtml(label)
         }</button>`;
       if (!registered) return card(t("character.import.notRegistered"), "", running ? escapeHtml(t("character.import.generating")) : button("create", t("common.button.import"), true));
@@ -812,14 +812,19 @@ customElements.define(
         return;
       }
       if (action === "link") return this.linkToDramaturgy(name, dramaturgy);
-      if (action === "replace" && !confirm(t("character.import.confirmReplace", { name }))) {
+      if (AiJob.busy()) return;
+      // 登録済みの人物の設定が変わるときだけ確かめる
+      if (
+        (action === "replace" && !confirm(t("character.import.confirmReplace", { name }))) ||
+        (action === "merge" && !confirm(t("character.import.confirmMerge", { name })))
+      ) {
         return;
       }
       // 取り込みの画面を出しているか(待つ間に、人物の編集・ほかのタブへ移れる)
       const shown = () => this.activeTab === "characters" && this.characterView === "import";
       const base = this.draft.base();
       const job = AiJob.begin({
-        projectId: this.projectId, dramaturgyId: dramaturgy.id, title: dramaturgy.title || "", icon: "ai_single",
+        projectId: this.projectId, dramaturgyId: dramaturgy.id, title: dramaturgy.title || "",
         label: () => (action === "check" ? t("character.import.workingCheck", { name }) : t("character.import.working", { name })),
       });
       if (!job) return;

@@ -179,6 +179,14 @@ customElements.define(
       this.wire(body);
     }
 
+    // 提案の文を手で直した・項目を外したか
+    proposalEdited() {
+      return (
+        [...this.querySelectorAll("[data-rc-field]")].some((el) => el.value !== el.defaultValue) ||
+        [...this.querySelectorAll("[data-rc-item]")].some((el) => !el.checked)
+      );
+    }
+
     // 提案と記録の欄の今の入力([セレクタ, 属性, 値])。同じ内容を描き直すとき(処理中の表示・失敗の後・画面に戻ったとき)に、
     // 手で直した内容を戻すため
     currentInputs(body) {
@@ -222,7 +230,7 @@ customElements.define(
         return `${head}${busy}
           <div class="panel-actions rc-actions">
             <button type="button" class="btn btn-primary" data-rc="propose" ${this.busy ? "disabled" : ""} title="${escapeAttr(t("common.callsAi"))}">${iconLabel(
-              "ai_single",
+              this.stage === "scenes" && this.sceneIds.size > 1 ? "ai_all" : "ai_single",
               escapeHtml(this.stage === "check" ? t("reconcile.check") : this.stage === "scenes" ? t("reconcile.proposeScenes", { count: this.sceneIds.size }) : t("reconcile.propose"))
             )}</button>
             <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", escapeHtml(t("common.button.skip")))}</button>
@@ -242,7 +250,7 @@ customElements.define(
           ${list(t("reconcile.directionStale"), this.directionStale)}${busy}
           <div class="panel-actions rc-actions">
             <button type="button" class="btn btn-primary" data-rc="next" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", escapeHtml(t("common.button.next")))}</button>
-            <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", escapeHtml(t("reconcile.checkAgain")))}</button>
+            <button type="button" class="btn" data-rc="propose" title="${escapeAttr(t("common.callsAi"))}" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", escapeHtml(t("reconcile.checkAgain")))}</button>
             <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("check", escapeHtml(t("reconcile.finishHere")))}</button>
           </div>`;
       }
@@ -250,7 +258,7 @@ customElements.define(
         return `${head}${message}${failures}<p class="field-hint">${escapeHtml(this.sceneFailures.length ? t("reconcile.nothingElse") : t("reconcile.nothing"))}</p>${busy}
           <div class="panel-actions rc-actions">
             <button type="button" class="btn btn-primary" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", escapeHtml(t("common.button.next")))}</button>
-            <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", escapeHtml(t("reconcile.proposeAgain")))}</button>
+            <button type="button" class="btn" data-rc="propose" title="${escapeAttr(t("common.callsAi"))}" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", escapeHtml(t("reconcile.proposeAgain")))}</button>
             <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("check", escapeHtml(t("reconcile.finishHere")))}</button>
           </div>`;
       }
@@ -259,7 +267,7 @@ customElements.define(
         ${list(t("reconcile.changes"), r.changes)}${busy}
         <div class="panel-actions rc-actions">
           <button type="button" class="btn btn-primary" data-rc="apply" ${this.busy ? "disabled" : ""}>${iconLabel("check", escapeHtml(info.world ? t("reconcile.applyToProject") : t("common.button.apply")))}</button>
-          <button type="button" class="btn" data-rc="propose" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", escapeHtml(t("reconcile.proposeAgain")))}</button>
+          <button type="button" class="btn" data-rc="propose" title="${escapeAttr(t("common.callsAi"))}" ${this.busy ? "disabled" : ""}>${iconLabel("ai_single", escapeHtml(t("reconcile.proposeAgain")))}</button>
           <button type="button" class="btn" data-rc="skip" ${this.busy ? "disabled" : ""}>${iconLabel("skip_forward", escapeHtml(t("common.button.skip")))}</button>
           <button type="button" class="btn" data-rc="stop" ${this.busy ? "disabled" : ""}>${iconLabel("check", escapeHtml(t("reconcile.finishHere")))}</button>
         </div>
@@ -410,6 +418,8 @@ customElements.define(
         this.stages = ["setup", "scenes", "synopsis", "check"];
         return this.next();
       }
+      // 手で直した提案があれば、新しい提案で置き換える前に確かめる
+      if (name === "propose" && this.proposalEdited() && !confirm(t("common.confirmUnsaved"))) return;
       if (name === "propose") return this.stage === "scenes" ? this.proposeScenes() : this.propose();
       if (name === "retry-failed") return this.proposeScenes(this.sceneFailures.map((f) => f.id));
       if (name === "apply") return this.apply();
@@ -450,7 +460,7 @@ customElements.define(
         return null;
       }
       const job = AiJob.begin({
-        projectId: this.projectId, dramaturgyId: this.dramaturgyId, title: this.dramaturgy.title || "", icon: "ai_single", label, total,
+        projectId: this.projectId, dramaturgyId: this.dramaturgyId, title: this.dramaturgy.title || "", label, total,
       });
       if (!job) return null;
       this.busy = AiJob.status();
@@ -504,6 +514,7 @@ customElements.define(
     async proposeScenes(onlyIds = null) {
       const entries = this.sceneEntries().filter((e) => this.sceneIds.has(e.value.id) && (!onlyIds || onlyIds.includes(e.value.id)));
       if (!entries.length) return;
+      if (entries.length > 1 && !AiJob.current && !confirm(t("reconcile.confirmScenes", { count: entries.length }))) return;
       const job = this.beginJob((j) => t("reconcile.thinkingScene", { index: j.index + 1, total: j.total, scene: j.scene }), entries.length);
       if (!job) return;
       const keep = onlyIds && this.result ? this.result : null;

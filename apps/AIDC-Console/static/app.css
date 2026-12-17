@@ -1067,7 +1067,6 @@ production-report-view { display: flex; flex-direction: column; flex: 1 1 0; min
 .te-cand-actions { white-space: nowrap; }
 .te-cand--off td:not(.te-cand-actions) { opacity: 0.5; }
 .te-cand-state { color: var(--ok); }
-.te-progress { width: 100%; }
 
 /* リセット(scene_reset.js): 消す種類の選択肢 */
 .scene-reset-options { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
