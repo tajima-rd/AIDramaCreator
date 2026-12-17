@@ -331,10 +331,11 @@ customElements.define(
           <textarea data-rc-field="${path}">${escapeHtml(value || "")}</textarea></div>`;
       const item = (path, title, inner) => `
         <div class="rc-item"><label class="rc-item-head"><input type="checkbox" data-rc-item="${path}" checked> <b>${escapeHtml(title)}</b></label>${inner}</div>`;
+      const plain = (v) => (v !== null && typeof v === "object" ? JSON.stringify(v) : String(v)); // 入れ子の値(語尾・特徴等)
       const readOnly = (obj) =>
         `<ul class="rc-readonly">${Object.entries(obj)
           .filter(([, v]) => v !== "" && v !== null && !(Array.isArray(v) && !v.length))
-          .map(([k, v]) => `<li><span class="field-hint">${escapeHtml(k)}:</span> ${escapeHtml(Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v))}</li>`)
+          .map(([k, v]) => `<li><span class="field-hint">${escapeHtml(k)}:</span> ${escapeHtml(Array.isArray(v) ? v.map(plain).join(", ") : plain(v))}</li>`)
           .join("")}</ul>`;
       if (this.stage === "scenes") {
         return proposal.scenes

@@ -11,7 +11,7 @@ AI Editorの人物の工程(Characters・Groups・Relationships。docs/architect
 (企画書の取り込みと同じ)。設定の少ない人物は不備ではない(docs/overview.md「世界観が先、作品は後」)。
 """
 
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -21,11 +21,22 @@ from core.model.drama import Character, CharacterGroup, Dramaturgy, Relationship
 from core.prompt.agent_instruction import agent_task_sections
 from core.prompt.ai_build.common import COMMON_RULES, BuildMode, EvidenceItem
 from core.prompt.character_import import CharacteristicSketch, proposal_text
-from core.prompt.character_profile import character_profile
+from core.prompt.character_profile import ENDING_KIND_NAMES, character_profile
 
 CHARACTERS_TASK = "create_character"
 GROUPS_TASK = "create_character_group"
 RELATIONSHIPS_TASK = "create_relationship"
+
+
+# 語尾の種類(core.model.drama.SentenceEndingKindの値)
+EndingKind = Literal["normal", "conjecture", "question", "negation", "command", "request", "exclamation"]
+_ENDING_KIND_LABELS = "、".join(f"{kind.value}={name}" for kind, name in ENDING_KIND_NAMES.items())
+
+
+class EndingDraft(BaseModel):
+    kind: EndingKind = Field(description=f"語尾の種類({_ENDING_KIND_LABELS})")
+    examples: list[str] = Field(description="語尾の例。1つの要素に1つずつ書く(例: 〜だよ。)")
+    description: str = Field(description="使う場面等の説明。無ければ空文字")
 
 
 class CharacterDraft(BaseModel):
@@ -37,7 +48,10 @@ class CharacterDraft(BaseModel):
     age: str = Field(description="年齢・年代(例: 40代)。分からなければ空文字")
     first_person: str = Field(description="一人称。分からなければ空文字")
     tone: str = Field(description="相手を問わない既定の口調。分からなければ空文字")
-    speech_description: str = Field(description="話し方の説明。無ければ空文字")
+    endings: list[EndingDraft] = Field(
+        description="語尾。追加する種類と変える種類だけを、種類ごとに1つ入れる。変えないなら空の一覧"
+    )
+    speech_description: str = Field(description="話し方の説明(一人称・口調・語尾のほかのこと)。無ければ空文字")
     characteristics: list[CharacteristicSketch] = Field(
         description="人物像の特徴。既存の人物を更新するときは、変えない特徴も含めた全体。変えないなら空の一覧"
     )
@@ -106,6 +120,7 @@ STEP_RULES = {
     CHARACTERS_TASK: [
         "企画書の登場人物を中心に、この作品の人物の一覧を作る。プロジェクトに登録済みの同じ名前の人物は、その設定を土台にして更新として返す。",
         "人物のまとまり(家族・職場等)と人物関係も、大まかに作る(まとまりは名前とメンバー、関係は誰から誰へと関係の名前)。詳細は別の工程で固める。",
+        "語尾は話し方の説明や特徴に書かず、語尾(endings)に種類ごとに書く。既存の人物の語尾を変えるときは、変える種類だけを、残す例も含めた例の全体で返す(返さない種類はそのまま残る)。",
     ],
     GROUPS_TASK: [
         "人物のまとまりの名前・種類・説明・メンバーを固める。メンバーは登録済みの人物の名前で書く(人物はこの工程では作らない)。",

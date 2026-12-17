@@ -15,7 +15,7 @@
  * 配役のある人物は解除しない)・
  * Casts(配役。人物ごとの役の重さ(主役・脇役・端役)・演じ方・声の条件と、演者(Actor)の声。声の一覧は音声合成の提供元から取る)・
  * Locations(作品で使う場所(Location)と、場所の間の移動(SiteFlow)。場所の実体はプロジェクトにあり、作品は参照で持つ。
- * Import Mapで地図(KML・KMZ・GeoPackage)を取り込み、Make Scenesで、シーンの無い場所からシーンを機械的に作る)・Acts(幕の一覧と詳細。追加・削除)・
+ * Import Mapで地図(KML・KMZ・GeoPackage)を、Import from Another Dramaturgyで他の作品の場所の複製(location_import.js)を取り込み、Make Scenesで、シーンの無い場所からシーンを機械的に作る)・Acts(幕の一覧と詳細。追加・削除)・
  * Scenes(すべての幕のシーンの一覧と詳細。一覧はその中でスクロールし、下にAdd Scene・Move Up・Move Down(幕の中で1つずつ)。
  * 挿入(Add Sceneで幕と位置を選ぶ。後ろのシーンのorderをずらす)・削除・Move To(詳細のPlotのOrder。幕をまたげる)。詳細はPlot(題・あらすじ・場所)・Script(台詞の行の編集。+で上に行を挿入。台詞を消すと
  * その行の原稿も消す)・Direction(演出付きの原稿。AI EditorのDirectionと同じ)・Translation(言語を選び、原稿のその言語の訳文を編集。訳文は言語ごとにいくつでも持てる。Translateで生成AIが訳した文を欄に入れ、
@@ -2515,6 +2515,7 @@ customElements.define(
             <div class="panel-form-row">
               <input type="file" id="dl_map_file" accept=".kml,.kmz,.gpkg,.xml" hidden>
               <button type="button" class="btn" id="dl_import">${iconLabel("import", escapeHtml(t("dramaturgyEditor.location.importButton")))}</button>
+              <button type="button" class="btn" id="dl_import_work" title="${escapeAttr(t("locationImport.buttonTitle"))}">${iconLabel("import", escapeHtml(t("locationImport.button")))}</button>
             </div>
             <div class="field-hint">${escapeHtml(t("dramaturgyEditor.location.importHint"))}</div>
           </div>
@@ -2530,6 +2531,10 @@ customElements.define(
         const file = fileInput.files[0];
         fileInput.value = "";
         if (file) this.withButtonBusy(body.querySelector("#dl_import"), t("dramaturgyEditor.importing"), () => this.importMap(file));
+      });
+      body.querySelector("#dl_import_work").addEventListener("click", () => {
+        if (!UnsavedInput.confirmLeave()) return; // 取り込んだ後に描き直す
+        LocationImport.openChooser({ content: this.content, dramaturgy: this.dramaturgy, apply: (patch) => this.importLocations(patch) });
       });
       // 一覧はその中だけでスクロールし、下にMake Scenes(幕を選ぶ)と、選んだ場所の削除の行を固定で置く(Scenesタブ・地図の画面と同じ方式)
       const { list, bar } = masterWithBar(body.querySelector("#de-location-master"));
@@ -2658,6 +2663,19 @@ customElements.define(
         }
       } catch (e) {
         showApiError(e);
+      }
+    }
+
+    // 他の作品の場所・移動の複製を下書きに入れる(入ったらtrue)
+    async importLocations(patch) {
+      try {
+        await this.draft.edit(patch);
+        await this.reloadContent();
+        showToast(t("locationImport.done", { locations: patch.locations.length, flows: patch.site_flows.length }), "ok");
+        return true;
+      } catch (e) {
+        showApiError(e);
+        return false;
       }
     }
 

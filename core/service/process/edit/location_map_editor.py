@@ -19,8 +19,7 @@ import yaml
 
 from core.gis.feature import Feature
 from core.gis.geometry import geojson_to_wkt, wkt_to_geojson
-from core.gis.io.geopackage import read_feature_tables
-from core.infra.io.geodata_reader import Geodata
+from core.infra.io.geodata_reader import Geodata, read_geojson_layers
 from core.infra.store.dataset_registry_store import list_dataset_entries
 from core.service.process.edit import drama_draft_editor
 from core.service.process.edit.geodata_importer import build_patch, load_dramaturgy
@@ -123,29 +122,11 @@ def _read_auxiliary(
             continue
         path = os.path.join(datasets_dir, filename)
         try:
-            tables = read_feature_tables(path)
-            for layer, features in tables.items():
-                layers.append(
-                    AuxiliaryLayer(
-                        filename,
-                        layer,
-                        [
-                            (wkt_to_geojson(wkt, f"{filename}の{layer}"), _plain(attributes))
-                            for wkt, attributes in features
-                        ],
-                    )
-                )
+            for layer, features in read_geojson_layers(path, filename).items():
+                layers.append(AuxiliaryLayer(filename, layer, features))
         except (OSError, ValueError) as e:
             warnings.append(f"補助情報のDataset「{filename}」を読めません: {e}")
     return layers, warnings
-
-
-def _plain(attributes: dict[str, Any]) -> dict[str, Any]:
-    """属性の値を、画面に渡せる値(文字列・数・None)にする。"""
-    return {
-        name: value if value is None or isinstance(value, (str, int, float)) else str(value)
-        for name, value in attributes.items()
-    }
 
 
 def _features(items: list[dict[str, Any]], fields: tuple[str, ...], kind: str) -> list[Feature]:

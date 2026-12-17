@@ -334,6 +334,11 @@
     "loadFailed": "データの取得に失敗しました。",
     "empty": "データがありません。",
     "truncated": "長いファイルなので、途中まで表示しています。全体はダウンロードして確かめてください。",
+    "tableTruncated": "大きな表なので、{{rows}}行・{{columns}}列までを表示しています。全体はダウンロードして確かめてください。",
+    "tableSize": "{{rows}}行 × {{columns}}列",
+    "renderFailed": "このファイルを表示できませんでした。ダウンロードして開いてください。({{error}})",
+    "noShape": "形なし",
+    "featureCount": "{{total}}件",
     "titleWithFile": "データビューア — {{file}}"
   },
   "sceneDuration": {
@@ -413,6 +418,18 @@
     "applyHint": "反映すると下書きに入ります(「版を確定」で確定)。",
     "applied_one": "{{count}}シーンを下書きに反映しました(「版を確定」で確定)",
     "applied_other": "{{count}}シーンを下書きに反映しました(「版を確定」で確定)"
+  },
+  "locationImport": {
+    "button": "他の作品から取り込む...",
+    "buttonTitle": "同じプロジェクトの他の作品の場所を選び、複製してこの作品に加えます",
+    "title": "他の作品から場所を取り込む",
+    "source": "取り込み元の作品",
+    "hint": "選んだ場所を複製して、この作品に加えます。元の作品の場所とは別のものになるので、片方を直してももう片方は変わりません。選んだ場所どうしをつなぐ移動も複製します。",
+    "already": "この作品にあります",
+    "sameName": "同じ名前の場所がこの作品にあります",
+    "count": "場所{{locations}}件・移動{{flows}}件を取り込みます",
+    "noSources": "取り込める場所のある作品が、このプロジェクトにほかにありません",
+    "done": "場所{{locations}}件・移動{{flows}}件を取り込みました(「版を確定」で確定)"
   },
   "modelImport": {
     "title": "モデル定義YAMLの取り込み",
@@ -1011,6 +1028,7 @@
     "fact": {
       "firstPerson": "一人称: {{value}}",
       "tone": "口調: {{value}}",
+      "endings": "語尾 — {{value}}",
       "formOfAddress": "呼び方: {{value}}",
       "pace": "速さ: {{value}}",
       "voice": "声: {{value}}"
@@ -1276,7 +1294,7 @@
       "needActs": "シーンを足すには、先に「幕」タブで幕を追加してください。",
       "hasScenes": "シーンあり",
       "choose": "左の一覧から場所を選択してください。",
-      "none": "この作品はまだ場所を使っていません(「KML・GeoPackageを取り込む...」で地図を取り込みます)。",
+      "none": "この作品はまだ場所を使っていません(「KML・GeoPackageを取り込む...」で地図を、「他の作品から取り込む...」でほかの作品の場所を取り込みます)。",
       "flowCount": "この作品の移動は{{count}}件です。",
       "geometryHint": "形(WKT。WGS84、経度・緯度の順)。形は「編集 > 場所エディタ」で直すか、QGIS・Google マイマップ等で直して「KML・GeoPackageを取り込む...」で取り込み直します。",
       "noFlows": "(この場所に出入りする移動はありません)",

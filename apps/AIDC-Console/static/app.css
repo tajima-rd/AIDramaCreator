@@ -765,6 +765,17 @@ input[type=file]:disabled::file-selector-button { opacity: 0.5; cursor: default;
   min-height: 480px;
   border: 1px solid var(--border, #ccc);
 }
+/* Data Viewerの表(CSV・Excel): セルの中の改行を残し、長い文は折り返す */
+.dv-table td { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 48px; max-width: 480px; vertical-align: top; }
+.dv-table .dv-row-number { position: static; color: var(--text-muted); font-weight: 400; text-align: right; }
+.dv-sheet-tabs { flex-wrap: wrap; }
+data-viewer-panel .panel-actions { margin-bottom: 8px; }
+/* Data ViewerのGeoPackage: 上に地図、下に属性の表 */
+.dv-map { flex: 11 1 0; min-height: 240px; border: 1px solid var(--border); z-index: 0; }
+.dv-geo-table { flex: 9 1 0; min-height: 200px; display: flex; flex-direction: column; }
+.dv-geo-table tr[data-feature] { cursor: pointer; }
+.dv-geo-table tr[data-feature]:hover { background: var(--hover-bg); }
+.dv-geo-table tr.selected { background: var(--accent-bg-selected); }
 
 /* =====================================================================
  * AI Editor(ai_build_panel.js。QIDMのBuild Domain from Referencesと同じ構成)
@@ -1073,6 +1084,7 @@ production-report-view { display: flex; flex-direction: column; flex: 1 1 0; min
 .scene-reset-option { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
 .scene-reset-option > span { display: flex; flex-direction: column; gap: 2px; }
 .scene-reset-option--off { opacity: 0.55; cursor: default; }
+.li-list { max-height: 45vh; overflow-y: auto; } /* 他の作品から取り込む場所の一覧(location_import.js) */
 
 /* ---------------- 作品の分析(drama_analysis_panel.js) ---------------- */
 

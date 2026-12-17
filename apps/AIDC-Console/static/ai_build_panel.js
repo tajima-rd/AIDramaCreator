@@ -1086,7 +1086,11 @@ customElements.define(
         const traits = (c.characteristics || [])
           .map((ch) => `${ch.item}: ${(ch.features || []).map((f) => (f.value ? `${f.item}=${f.value}` : f.item)).join("、")}`)
           .join(" / ");
-        rows.push(`<li><b>${escapeHtml(c.name)}</b> ${escapeHtml(facts.join(" · "))}${traits ? `<div class="field-hint">${escapeHtml(traits)}</div>` : ""}</li>`);
+        const kinds = Object.fromEntries(ceEndingKinds());
+        const endings = (c.endings || [])
+          .map((e) => `${kinds[e.kind] || e.kind}: ${(e.examples || []).join(CE_EXAMPLE_SEPARATOR)}${e.description ? ` (${e.description})` : ""}`)
+          .join(" · ");
+        rows.push(`<li><b>${escapeHtml(c.name)}</b> ${escapeHtml(facts.join(" · "))}${endings ? `<div>${escapeHtml(t("aiBuild.fact.endings", { value: endings }))}</div>` : ""}${traits ? `<div class="field-hint">${escapeHtml(traits)}</div>` : ""}</li>`);
       }
       for (const g of proposal.groups || []) {
         rows.push(`<li><b>${escapeHtml(g.name)}</b>${g.kind ? `(${escapeHtml(g.kind)})` : ""}: ${escapeHtml((g.members || []).join("、"))}</li>`);

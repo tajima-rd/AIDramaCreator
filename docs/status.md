@@ -67,6 +67,8 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
 - 場所の地図の取り込み(2026-10-02): KML・KMZ・GeoPackageを作品ごとに取り込む(LocationsタブのImport KML / GeoPackage...、
   `POST .../drama-drafts/{draft_id}/import-geodata`)。補助情報は作品に割り当てたDataset(GeoPackage)になる。書き出しはまだ無い。
   テストは`tests/api/test_geodata_import.py`・`tests/core/test_geodata_reader.py`。
+- 他の作品からの場所の取り込み(2026-12-17): LocationsタブのImport from Another Dramaturgy...で、同じプロジェクトの他の作品の場所を選び、
+  その間の移動と一緒に複製する([architecture.md](architecture.md) 8節)。テストは`tests/gui/test_console_location_import.py`。
 - 地図の上での場所の編集(2026-10-02): Edit > Location Editor(`apps/AIDC-Console/static/location_map_panel.js`。Leaflet 1.9.4・
   Leaflet-Geoman(無料版)2.20.2を`static/vendor/`にベンダリング。背景は地理院タイル(標準・淡色・写真)とOpenStreetMap)。面を描くとLocation、
   線を描くとSiteFlow(頂点をクリックして描く)、形の編集・移動・削除、属性の入力、移動の向きの矢印、形の無い場所への面の描き足し(Draw Shape)。
@@ -123,7 +125,9 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
   Proposalタブの`Import from YAML`は、企画書のYAML(最上位の`proposal:`か、モデル定義YAMLの`dramaturgy.proposal`)をフォームに読み込む
   (下書きにはSaveで入る。知らない項目があれば断る)。
 - パネル: Project Overview(Overview・Summary・Generative AI・Datasetのタブ。Datasetの追加はPDF・DOCX・XLSX・CSV・テキスト・Markdown・HTML・JSON・XML)、
-  Data Viewer(CSVは表、テキスト・Markdown・JSON・XMLは文のまま、HTMLはスクリプトと外部の読み込みを止めた表示、PDFはブラウザの表示、DOCX・XLSXはダウンロード)。
+  Data Viewer(2026-12-17に、対応するすべての形式を画面で見られるようにした。PDFはブラウザの表示、DOCXは体裁・画像・表のまま、XLSXはシートのタブと表
+  (日付・数値は書式のとおり、セルの結合も)、CSVは表、Markdownは整形、JSONは字下げ、テキスト・XMLは文のまま、HTMLはスクリプトと外部の読み込みを止めた表示、
+  GeoPackageは地図と層ごとの属性の表(`GET .../datasets/{file_id}/map`。地図の形と表の行は互いに選べる))。表は5000行・200列まで。作りは[architecture.md](architecture.md) 8節「Data Viewer」。
 - 人物パネル(`character_editor_panel.js`、Edit > Character Editor、2026-10-02): プロジェクトの人物・まとまり・人物関係を編集する
   (Characters・Groups・Relationshipsのタブ。作品を選ばなくても開ける。名前だけで登録できる。使われている人物・人物関係は削除せず、使われている所を示す。
   経歴・人物関係の時期は、下書きにある時期から選ぶだけ)。Dramaturgy Editorと同じ編集用の下書き(`editor_draft.js`に共通化)を通し、Save Versionで確定する。
@@ -142,6 +146,8 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
   APIは`ai_build`(`GET /projects/{id}/ai-build/steps`、`GET|POST|DELETE .../ai-build/{工程}/messages`、`POST .../ai-build/messages/{id}/apply|undo`)。
   企画書のフォームはDramaturgy Editorと共通(`proposal_form.js`)。headless Chromeで、生成AIを決まった応答に差し替えたサーバーにより、
   対話・ワンショット・Apply・Undo・フォームの直接の保存・Save Version・開き直し・Clearを確かめた。
+- AI EditorのCharactersの工程で語尾の追加・更新(2026-12-17): 種類ごとに重ね、返さなかった種類は残す。提案の中身にも語尾を出す。
+  Reconcile from Scriptの人物の工程も同じ形を使うので、語尾を直せる。テストは`tests/api/test_ai_build_world.py`・`tests/gui/test_console_endings.py`。本物の生成AIではまだ確かめていない。
 - AI EditorのSynopsisの工程(2026-10-05): Scriptwriterの`write_synopsis`で、作品全体のあらすじと、今ある幕の題・あらすじを書く
   (幕は番号で指し、増減しない。空の値では消さない)。右側はDramaturgy Editorの埋め込み専用のSynopsis([architecture.md](architecture.md) 10節)。
   テストは`tests/api/test_ai_build_synopsis.py`。headless Chromeで、生成AIを決まった応答に差し替えたサーバーにより、タブの切り替え・ワンショット・

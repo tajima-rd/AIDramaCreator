@@ -10,10 +10,12 @@
 """
 
 import os
+import sqlite3
 import tempfile
-from typing import Optional
+from typing import Any, Optional
 
 from core.gis.feature import Feature
+from core.gis.geometry import wkt_to_geojson
 from core.gis.io.geopackage import read_feature_tables
 from core.gis.io.kml import kml_in_kmz, read_kml_layers
 
@@ -75,3 +77,23 @@ def read_geodata(filename: str, data: bytes) -> Geodata:
                 f.write(data)
             return _split(read_feature_tables(path))
     raise ValueError(f"取り込めるのは{'・'.join(GEODATA_SUFFIXES)}のファイルです: {filename}")
+
+
+def read_geojson_layers(path: str, label: str) -> dict[str, list[tuple[Optional[dict], dict[str, Any]]]]:
+    """GeoPackageのすべての地物を、画面に渡せる形で読む。戻り値は 層の名前→[(形(GeoJSON。無ければNone), 属性)]。
+    属性の値は文字列・数・Noneにする。labelは誤りの文に使う名前。読めなければValueError。"""
+    try:
+        tables = read_feature_tables(path)
+    except sqlite3.Error as e:
+        raise ValueError(f"GeoPackageとして読めません: {e}") from None
+    return {
+        layer: [(wkt_to_geojson(wkt, f"{label}の{layer}"), _plain(attributes)) for wkt, attributes in features]
+        for layer, features in tables.items()
+    }
+
+
+def _plain(attributes: dict[str, Any]) -> dict[str, Any]:
+    return {
+        name: value if value is None or isinstance(value, (str, int, float)) else str(value)
+        for name, value in attributes.items()
+    }

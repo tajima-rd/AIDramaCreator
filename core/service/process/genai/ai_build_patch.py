@@ -6,7 +6,7 @@ AI Editorの生成AIの提案を、編集用の下書きへ重ねる部分YAML(d
 - 企画書(Proposal): 対話は変わった項目だけ(空で返した項目は変えない)、ワンショットは丸ごと置き換え(空の項目は消す)
 - 人物・まとまり・人物関係(Characters・Groups・Relationships): 追加と更新だけで、削除はしない。既存の要素は名前で対応付ける
   (人物=名前、まとまり=名前、人物関係=起点・相手の人物と関係の名前)。空の値では既存の値を消さない。名前の分からない人物を
-  指すメンバー・関係は外して、注意として返す。Charactersの工程で出てきた人物と、新しく作った人物関係は、作品の参照にも加える
+  指すメンバー・関係は外して、注意として返す。語尾は種類ごとに置き換え、返さなかった種類は残す。Charactersの工程で出てきた人物と、新しく作った人物関係は、作品の参照にも加える
 - 配役(Casting): 追加と更新だけ。配役は人物の名前で対応付ける(作品の配役のうち、その人物のもの)。空の値では既存の値を消さない。
   いない人物の配役・決まりに無い値(役の重さ・声の性別)は外して注意を返す。配役した人物は作品の登場人物の参照にも加える。
   声を選んだ配役は、演者(Actor)の話者・音声合成の提供元・モデルも決める(演者がいなければ作る)。声の一覧に無い声・配役の言語と
@@ -31,7 +31,12 @@ from core.genai import VoiceInfo
 from core.infra.io.language_list_reader import read_languages
 from core.model.drama import CastBilling, Dramaturgy, VoiceGender
 from core.prompt.ai_build.casting import BILLING_LABELS, CastDraft
-from core.prompt.ai_build.characters import CharacterDraft, GroupDraft, RelationshipDraft
+from core.prompt.ai_build.characters import (
+    CharacterDraft,
+    EndingDraft,
+    GroupDraft,
+    RelationshipDraft,
+)
 from core.prompt.ai_build.common import BuildMode
 from core.prompt.ai_build.direction import DialogueDirectionDraft, bare_text, remove_unknown_tags
 from core.prompt.ai_build.proposal import ProposalReply
@@ -482,8 +487,50 @@ def script_patch(
 # ---------------------------------------------------------------------------
 
 
-def _character_fields(draft: CharacterDraft) -> dict[str, Any]:
-    """人物の属性(空の値は書かない=既存の値を残す。特徴は返したときだけ一覧ごと置き換える)。"""
+def _merged_endings(current: list[dict[str, Any]], drafts: list[EndingDraft]) -> list[dict[str, Any]]:
+    """今の語尾に提案を種類ごとに重ねた、語尾の全体(部分YAMLでは語尾の一覧が丸ごと置き換わるため)。
+    提案にある種類は例を置き換え、無い種類は残す。例か説明が空なら、その種類の今の値を残す。"""
+    proposed: dict[str, dict[str, Any]] = {}
+    for draft in drafts:
+        entry = proposed.setdefault(draft.kind, {"examples": [], "description": None})
+        for example in (_text(e) for e in draft.examples):
+            if example is not None and example not in entry["examples"]:
+                entry["examples"].append(example)
+        entry["description"] = entry["description"] or _text(draft.description)
+
+    merged: list[dict[str, Any]] = []
+    for ending in current:
+        entry = proposed.get(ending["kind"])
+        if entry is None or not (entry["examples"] or entry["description"]):
+            merged.append(ending)
+        elif not entry["examples"]:
+            # 説明だけの提案は、その種類の最初の語尾の説明を変える
+            merged.append({**ending, "description": entry["description"]})
+            proposed.pop(ending["kind"])
+        elif not entry.get("placed"):
+            entry["placed"] = True
+            merged.append(
+                _compact(
+                    {
+                        "kind": ending["kind"],
+                        "examples": entry["examples"],
+                        "description": entry["description"] or ending.get("description"),
+                    }
+                )
+            )
+        # 同じ種類の2つ目からは、提案の例にまとめる
+    kinds = {ending["kind"] for ending in current}
+    merged += [
+        _compact({"kind": kind, "examples": entry["examples"], "description": entry["description"]})
+        for kind, entry in proposed.items()
+        if kind not in kinds and entry["examples"]
+    ]
+    return merged
+
+
+def _character_fields(draft: CharacterDraft, current: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    """人物の属性(空の値は書かない=既存の値を残す。特徴は返したときだけ一覧ごと置き換える。語尾は種類ごとに重ねる)。
+    currentは既存の人物(新しい人物ならNone)。"""
     fields: dict[str, Any] = _compact(
         {"reading": _text(draft.reading), "gender": _text(draft.gender), "age": _text(draft.age)}
     )
@@ -494,6 +541,10 @@ def _character_fields(draft: CharacterDraft) -> dict[str, Any]:
             "description": _text(draft.speech_description),
         }
     )
+    current_endings = ((current or {}).get("speech_style") or {}).get("endings") or []
+    endings = _merged_endings(current_endings, draft.endings)
+    if endings != current_endings:
+        speech["endings"] = endings
     if speech:
         fields["speech_style"] = speech
     characteristics = [
@@ -557,7 +608,7 @@ class _World:
             name = (draft.name or "").strip()
             if not name:
                 continue
-            fields = _character_fields(draft)
+            fields = _character_fields(draft, self.characters_by_name.get(name))
             if name in self.characters_by_name:
                 if fields:
                     self.patch.setdefault("characters", []).append(

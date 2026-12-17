@@ -38,6 +38,15 @@ async def get_dataset_content(project_id: str, file_id: str):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.get("/projects/{project_id}/datasets/{file_id}/map")
+async def get_dataset_map(project_id: str, file_id: str):
+    """GeoPackageのDatasetの地物(層ごとのGeoJSONの形と属性)。GeoPackage以外は400。"""
+    try:
+        return yaml_response(dataset_api.get_dataset_map(project_id, file_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.get("/projects/{project_id}/datasets/{file_id}/file")
 async def get_dataset_file(project_id: str, file_id: str):
     """データ本体のファイルそのもの(YAMLではない)。PDF等ブラウザで表示できる形式はinline、

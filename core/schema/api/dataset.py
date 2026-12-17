@@ -1,5 +1,5 @@
 # core/schema/api/dataset.py
-from typing import Optional
+from typing import Any, Optional
 
 from pydantic import BaseModel
 
@@ -27,6 +27,24 @@ class DatasetContent(BaseModel):
     csv: Optional[str] = None  # CSVの中身
     text: Optional[str] = None  # CSV以外の文字のファイル(テキスト・Markdown・HTML・JSON・XML)の中身
     truncated: bool = False  # 長いのでtextを途中で切ったか
+
+class DatasetMapFeature(BaseModel):
+    geometry: Optional[dict[str, Any]] = None  # GeoJSONの形(WGS84、経度・緯度の順)
+    properties: dict[str, Any] = {}
+
+
+class DatasetMapLayer(BaseModel):
+    layer: str
+    features: list[DatasetMapFeature]
+
+
+class DatasetMapResult(BaseModel):
+    """GeoPackageのDatasetの中身(Data Viewerの地図と属性の表)。"""
+
+    file_id: str
+    filename: str
+    layers: list[DatasetMapLayer]
+
 
 class DatasetFileUploadRequest(BaseModel):
     """PDF等のファイルをDatasetとして追加する。APIはYAMLでやり取りするため、ファイルの中身は

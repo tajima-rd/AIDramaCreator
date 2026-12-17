@@ -4,15 +4,21 @@ AI Editorの人物の工程(Characters・Groups・Relationships)の結合テス�
 
 - 追加と更新だけで削除はしない。既存の要素は名前で対応付け、空の値では既存の値を消さない
 - Charactersの工程で出てきた人物は作品の登場人物に加え、新しい人物関係は作品の参照に加える
+- 語尾は種類ごとに追加・更新し、返さなかった種類と空の値では今の語尾を残す
 - いない人物を指すメンバー・関係は外して注意を返す。Groupsの工程は既存のまとまりのメンバーを置き換える
 - 対話で提案が無ければ何も変えない
 """
 
+from typing import get_args
+
 import pytest
 
+from core.model.drama import SentenceEndingKind
 from core.prompt.ai_build.characters import (
     CharacterDraft,
     CharactersReply,
+    EndingDraft,
+    EndingKind,
     GroupDraft,
     GroupsReply,
     RelationshipDraft,
@@ -77,6 +83,7 @@ def _character(name, **values):
         age="",
         first_person="",
         tone="",
+        endings=[],
         speech_description="",
         characteristics=[],
     )
@@ -215,3 +222,68 @@ def test_world_dialogue_without_proposal_changes_nothing(client, world, fake):  
     )
     reply = parse_yaml(_send(client, world, "dialogue", "提案だけ聞かせて", step="characters"))
     assert reply["proposal"] is None and reply["proposal_status"] is None
+
+
+def _ending(kind, *examples, description=""):
+    return EndingDraft(kind=kind, examples=list(examples), description=description)
+
+
+def _propose_endings(client, world, fake, name, *endings):
+    """語尾の提案を反映して、その人物の話し方を返す。"""
+    fake["generator"] = _FakeGenerator(
+        _reply(
+            CharactersReply,
+            characters=[_character(name, endings=list(endings))],
+            groups=[],
+            relationships=[],
+        )
+    )
+    reply = parse_yaml(_send(client, world, "dialogue", "語尾を直して", step="characters"))
+    _action(client, world, reply["id"], "apply")
+    return reply, _by_name(_content(client, world)["characters"], name)["speech_style"]
+
+
+def test_characters_step_adds_and_updates_endings_by_kind(client, world, fake):  # noqa: F811
+    reply, speech = _propose_endings(
+        client,
+        world,
+        fake,
+        "西谷",
+        _ending("normal", "〜ですな。", " ", "〜ですぞ。", description="ふだん"),
+        _ending("question", "〜ですかな？"),
+        _ending("command"),  # 例の無い種類は足さない
+    )
+    assert reply["changed_fields"] == ["人物「西谷」を更新"]
+    assert reply["proposal"]["characters"][0]["endings"][0]["kind"] == "normal"
+    assert speech["endings"] == [
+        {"kind": "normal", "examples": ["〜ですな。", "〜ですぞ。"], "description": "ふだん"},
+        {"kind": "question", "examples": ["〜ですかな？"]},
+    ]
+    # 返した種類だけを置き換え、説明が空なら今の説明を残す。返さなかった種類は残す
+    _, speech = _propose_endings(
+        client, world, fake, "西谷", _ending("normal", "〜じゃ。"), _ending("negation", "〜ではない。")
+    )
+    assert speech["endings"] == [
+        {"kind": "normal", "examples": ["〜じゃ。"], "description": "ふだん"},
+        {"kind": "question", "examples": ["〜ですかな？"]},
+        {"kind": "negation", "examples": ["〜ではない。"]},
+    ]
+    # 例が空なら今の例を残し、説明だけを変える
+    _, changed = _propose_endings(
+        client, world, fake, "西谷", _ending("question", description="客に尋ねるとき")
+    )
+    assert changed["endings"][1] == {
+        "kind": "question",
+        "examples": ["〜ですかな？"],
+        "description": "客に尋ねるとき",
+    }
+    assert [changed["endings"][0], changed["endings"][2]] == [speech["endings"][0], speech["endings"][2]]
+
+
+def test_characters_step_adds_new_character_with_endings(client, world, fake):  # noqa: F811
+    _, speech = _propose_endings(client, world, fake, "父", _ending("normal", "〜だな。"))
+    assert speech == {"endings": [{"kind": "normal", "examples": ["〜だな。"]}]}
+
+
+def test_ending_kinds_match_the_model():
+    assert set(get_args(EndingKind)) == {kind.value for kind in SentenceEndingKind}

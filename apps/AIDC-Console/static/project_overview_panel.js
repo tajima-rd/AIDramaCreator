@@ -24,7 +24,7 @@
 const SQLITE_COLUMN_TYPES = ["TEXT", "NUMERIC", "INTEGER", "REAL", "BLOB"];
 
 // DatasetSummary.file_format(データ本体の形式、拡張子から決まる)の表示名
-const DATASET_FORMAT_LABELS = { csv: "CSV", pdf: "PDF", docx: "Word (DOCX)", xlsx: "Excel (XLSX)", txt: "Text", md: "Markdown", html: "HTML", json: "JSON", xml: "XML" };
+const DATASET_FORMAT_LABELS = { csv: "CSV", pdf: "PDF", docx: "Word (DOCX)", xlsx: "Excel (XLSX)", txt: "Text", md: "Markdown", html: "HTML", json: "JSON", xml: "XML", gpkg: "GeoPackage" };
 // Datasetとして追加できる形式(POST .../datasets/files)
 const DATASET_FILE_FORMATS = ["pdf", "docx", "xlsx", "csv", "txt", "md", "html", "json", "xml"];
 // 形式の名前と違う拡張子(サーバーのcore.project.dataset.FILE_FORMATSと同じ)
@@ -515,7 +515,7 @@ customElements.define(
       setButtonLabel(btn, t("dataset.detecting"));
       try {
         const content = await apiFetch(`/projects/${this.projectId}/datasets/${encodeURIComponent(fileId)}`);
-        const { columns } = csvToRows(content.csv);
+        const columns = csvToRows(content.csv)[0] || [];
         this.datasetColumnsOverride[fileId] = columns.map((name) => ({ name, type: "TEXT", description: "" }));
         this.renderDatasetDetail();
       } catch (e) {

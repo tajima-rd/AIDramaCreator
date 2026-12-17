@@ -22,6 +22,7 @@ from typing import Optional
 from xml.etree import ElementTree
 
 from core.genai.rag.document_reader import TEXT_FORMATS, decode_text
+from core.infra.io.geodata_reader import read_geojson_layers
 from core.infra.store.dataset_file_store import read_metadata as read_dataset_metadata
 from core.infra.store.dataset_registry_store import (
     get_or_create_file_id,
@@ -44,6 +45,9 @@ from core.schema import (
     DatasetFileLocation,
     DatasetFileUploadRequest,
     DatasetListResult,
+    DatasetMapFeature,
+    DatasetMapLayer,
+    DatasetMapResult,
     DatasetMetadata,
     DatasetMetadataUpdateRequest,
     DatasetProvenance,
@@ -152,6 +156,27 @@ def get_dataset_content(project_id: str, file_id: str) -> DatasetContent:
         drama_id=drama_id,
         text=text[:MAX_VIEW_CHARS],
         truncated=len(text) > MAX_VIEW_CHARS,
+    )
+
+
+def get_dataset_map(project_id: str, file_id: str) -> DatasetMapResult:
+    """GeoPackageのDatasetの地物(層ごとの形と属性)。GeoPackageでないもの・読めないものはValueError。"""
+    filename = _resolve_existing_dataset(project_id, file_id)
+    if file_format(filename) != "gpkg":
+        raise ValueError(f"GeoPackageのDatasetではありません: {filename}")
+    layers = read_geojson_layers(_dataset_path(project_id, filename), filename)
+    return DatasetMapResult(
+        file_id=file_id,
+        filename=filename,
+        layers=[
+            DatasetMapLayer(
+                layer=layer,
+                features=[
+                    DatasetMapFeature(geometry=geometry, properties=properties) for geometry, properties in features
+                ],
+            )
+            for layer, features in layers.items()
+        ],
     )
 
 

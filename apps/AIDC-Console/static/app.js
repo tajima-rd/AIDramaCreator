@@ -214,47 +214,36 @@ function downloadBlob(blob, filename) {
 // CSV
 // ---------------------------------------------------------------------------
 
-// CSVテキストを{columns, rows}へ変換する(簡易パーサ。セル内改行までは想定しない)。
+// CSVテキストを、行(セルの文字列の配列)の配列へ変換する(先頭の行が見出し。引用符の中の改行・カンマも読む)。
 function csvToRows(csvText) {
-  const lines = csvText.replace(/\r\n/g, "\n").split("\n").filter((l) => l.length > 0);
-  if (lines.length === 0) return { columns: [], rows: [] };
-  const parseLine = (line) => {
-    const cells = [];
-    let cur = "";
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (inQuotes) {
-        if (ch === '"') {
-          if (line[i + 1] === '"') {
-            cur += '"';
-            i++;
-          } else {
-            inQuotes = false;
-          }
-        } else {
-          cur += ch;
-        }
-      } else if (ch === '"') {
-        inQuotes = true;
-      } else if (ch === ",") {
-        cells.push(cur);
-        cur = "";
-      } else {
-        cur += ch;
-      }
-    }
-    cells.push(cur);
-    return cells;
+  const rows = [];
+  let row = [];
+  let cell = "";
+  let inQuotes = false;
+  const endRow = () => {
+    row.push(cell);
+    cell = "";
+    if (row.length > 1 || row[0] !== "") rows.push(row); // 空行は飛ばす
+    row = [];
   };
-  const columns = parseLine(lines[0]);
-  const rows = lines.slice(1).map((line) => {
-    const cells = parseLine(line);
-    const obj = {};
-    columns.forEach((c, i) => (obj[c] = cells[i]));
-    return obj;
-  });
-  return { columns, rows };
+  const text = csvText.replace(/\r\n?/g, "\n");
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch !== '"') cell += ch;
+      else if (text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else inQuotes = false;
+    } else if (ch === '"') inQuotes = true;
+    else if (ch === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\n") endRow();
+    else cell += ch;
+  }
+  endRow();
+  return rows;
 }
 
 // ---------------------------------------------------------------------------
@@ -939,7 +928,7 @@ async function openProjectOverview(projectId, tab) {
   return true;
 }
 
-// CSVは表として、テキスト等は文のまま、PDFはブラウザのPDF表示でmain-areaに表示する(fileFormatはDatasetSummary.file_format)。
+// Datasetを、形式に合った見せ方でmain-areaに表示する(data_viewer_panel.js。fileFormatはDatasetSummary.file_format)。
 function mountDataViewerPanel(projectId, fileId, filename, fileFormat) {
   if (!UnsavedInput.confirmLeave()) return false;
   const mainArea = document.getElementById("main-area");

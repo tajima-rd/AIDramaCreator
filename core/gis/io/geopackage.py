@@ -14,6 +14,7 @@ GeoPackage(OGC GeoPackage 1.4。中身はSQLite)の読み書きの部品。既�
 import os
 import sqlite3
 import struct
+from pathlib import Path
 from typing import Optional
 
 import shapely
@@ -135,7 +136,7 @@ def read_feature_tables(path: str) -> dict[str, list[Feature]]:
     GeoPackageのファイルの地物の表(gpkg_contentsのfeatures)をすべて読む。戻り値は 表の名前→[(形(WKT。無ければNone), 属性)]。
     属性は形の列と整数の主キー(fid)を除いたすべての列(値はSQLiteの値のまま)。並びは行の順(rowid)。
     """
-    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    conn = sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True)  # 名前の#・%・?も読めるように
     try:
         try:
             tables = conn.execute(

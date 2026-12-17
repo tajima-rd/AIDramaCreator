@@ -334,6 +334,11 @@
     "loadFailed": "Failed to get the data.",
     "empty": "No data.",
     "truncated": "This file is long, so only the beginning is shown. Download it to see the whole file.",
+    "tableTruncated": "This table is large, so only up to {{rows}} rows and {{columns}} columns are shown. Download it to see the whole table.",
+    "tableSize": "{{rows}} rows × {{columns}} columns",
+    "renderFailed": "This file could not be shown. Download it and open it. ({{error}})",
+    "noShape": "No shape",
+    "featureCount": "Features: {{total}}",
     "titleWithFile": "Data Viewer — {{file}}"
   },
   "sceneDuration": {
@@ -413,6 +418,18 @@
     "applyHint": "Apply puts the changes into the draft (confirm with Save Version).",
     "applied_one": "Applied {{count}} scene to the draft (confirm with Save Version).",
     "applied_other": "Applied {{count}} scenes to the draft (confirm with Save Version)."
+  },
+  "locationImport": {
+    "button": "Import from Another Dramaturgy...",
+    "buttonTitle": "Choose locations of another dramaturgy in this project and add copies of them to this one",
+    "title": "Import Locations from Another Dramaturgy",
+    "source": "Source dramaturgy",
+    "hint": "Copies of the chosen locations are added to this dramaturgy. They are separate from the originals, so editing one does not change the other. Site flows between the chosen locations are copied too.",
+    "already": "already in this dramaturgy",
+    "sameName": "this dramaturgy has a location with the same name",
+    "count": "Importing: {{locations}} location(s), {{flows}} site flow(s)",
+    "noSources": "No other dramaturgy in this project has locations to import.",
+    "done": "Imported {{locations}} location(s) and {{flows}} site flow(s) (confirm with Save Version)."
   },
   "modelImport": {
     "title": "Import Model Definition YAML",
@@ -1011,6 +1028,7 @@
     "fact": {
       "firstPerson": "First person: {{value}}",
       "tone": "Tone: {{value}}",
+      "endings": "Sentence endings — {{value}}",
       "formOfAddress": "Form of address: {{value}}",
       "pace": "Pace: {{value}}",
       "voice": "Voice: {{value}}"
@@ -1276,7 +1294,7 @@
       "needActs": "To add scenes, add an act in the Acts tab first.",
       "hasScenes": "has scenes",
       "choose": "Choose a location from the list on the left.",
-      "none": "This dramaturgy uses no locations yet (import a map with Import KML / GeoPackage...).",
+      "none": "This dramaturgy uses no locations yet (import a map with Import KML / GeoPackage..., or copy locations with Import from Another Dramaturgy...).",
       "flowCount": "This dramaturgy has {{count}} site flow(s).",
       "geometryHint": "Shape (WKT, WGS84, longitude-latitude order). Edit shapes in Edit > Location Editor, or edit them in QGIS, Google My Maps, etc. and import again with Import KML / GeoPackage....",
       "noFlows": "(No site flows go in or out of this location)",
