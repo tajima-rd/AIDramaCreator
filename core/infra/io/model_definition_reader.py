@@ -502,7 +502,6 @@ def _dramaturgy(dramaturgy_spec: DramaturgySpec, refs: "_References") -> Dramatu
                     refs.resolve("Line", element_spec.line, where).id,
                     refs.resolve("Cast", element_spec.cast, where).id,
                     element_spec.text,
-                    element_spec.action,
                     direction,
                     _translations(element_spec, where),
                     (

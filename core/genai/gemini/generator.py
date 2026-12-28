@@ -105,6 +105,12 @@ _VOICES_PAGE_SIZE = 1000
 EMBEDDING_TASK_TYPES = {"document": "RETRIEVAL_DOCUMENT", "query": "RETRIEVAL_QUERY"}
 
 
+def _client(api_key: str) -> genai.Client:
+    """APIの版はv1betaにする。google-genai 3.xの既定はv1で、プレビューのモデル(gemini-embedding-2-preview等)が404になり、
+    音声合成のspeech_metadata・speech_configも「Unknown name」で断られた(2026-12-28、2.8.0→3.12.0。2.8.0の既定はv1beta)。"""
+    return genai.Client(api_key=api_key, http_options=types.HttpOptions(api_version="v1beta"))
+
+
 def build_contents(messages: list[Message]) -> list[types.Content]:
     """メッセージ列をGeminiの会話(ロールはuser/model)にする。添付はテキストの前に置く。"""
     return [
@@ -117,6 +123,18 @@ def build_contents(messages: list[Message]) -> list[types.Content]:
         )
         for m in messages
     ]
+
+
+def build_speech_contents(text: Union[str, Prompt], style: Optional[str] = None) -> list[types.Content]:
+    """音声合成の要求。読み上げる文は「## Transcript:」の下に置き、読み方の指示(style)は本文と別のspeech_metadataで渡す
+    (Google AI Studioの音声合成の見本の形。2026-12-28、gemini-3.8-flash-ttsで確かめた: 指示を本文に書くと、指示が長いほど
+    台詞を2〜3回繰り返して読んだ。speech_metadataに分けると、同じ指示でも1回だけ読んだ)。"""
+    transcript = text.to_text() if isinstance(text, Prompt) else text
+    part = types.Part(
+        text="## Transcript:\n" + transcript,
+        speech_metadata=types.SpeechMetadata(style=style) if style else None,
+    )
+    return [types.Content(role="user", parts=[part])]
 
 
 def schema_in_prompt(model_name: str) -> bool:
@@ -139,7 +157,7 @@ def schema_instruction(schema: type[StructuredT]) -> str:
 class GeminiTextGenerator(TextGenerator):
     def __init__(self, api_key: str, model_name: str = DEFAULT_TEXT_MODEL, config: Optional[TextConfig] = None):
         super().__init__(model_name, config)
-        self.client = genai.Client(api_key=api_key)
+        self.client = _client(api_key)
 
     def accepts_attachment(self, mime_type: str) -> bool:
         # GeminiはPDF・画像・テキストを直接読める(Word・Excelは読めない)
@@ -219,7 +237,7 @@ class GeminiTextGenerator(TextGenerator):
 class GeminiSpeechGenerator(SpeechGenerator):
     def __init__(self, api_key: str, model_name: str = DEFAULT_SPEECH_MODEL, config: Optional[SpeechConfig] = None):
         super().__init__(model_name, config)
-        self.client = genai.Client(api_key=api_key)
+        self.client = _client(api_key)
         self._api_key = api_key
 
     def list_voices(self, language_code: Optional[str] = None) -> list[VoiceInfo]:
@@ -268,9 +286,9 @@ class GeminiSpeechGenerator(SpeechGenerator):
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
         )
 
-    def synthesize(self, text: Union[str, Prompt], voice: str) -> bytes:
+    def synthesize(self, text: Union[str, Prompt], voice: str, style: Optional[str] = None) -> bytes:
         # 音声はストリームで分割されて届くため、PCMをつないでから1つのWAVにする。
-        contents = build_contents(to_messages(text))
+        contents = build_speech_contents(text, style)
         config = self.build_config(voice)
 
         def call() -> tuple[bytes, Optional[str], Any]:
@@ -297,7 +315,7 @@ class GeminiEmbeddingGenerator(EmbeddingGenerator):
 
     def __init__(self, api_key: str, model_name: str = DEFAULT_EMBEDDING_MODEL, config: Optional[EmbeddingConfig] = None):
         super().__init__(model_name, config)
-        self.client = genai.Client(api_key=api_key)
+        self.client = _client(api_key)
 
     def build_config(self, purpose: EmbeddingPurpose) -> types.EmbedContentConfig:
         return types.EmbedContentConfig(

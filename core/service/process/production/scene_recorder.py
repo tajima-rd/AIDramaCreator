@@ -11,7 +11,7 @@
 があるシーンは断る
 (課金の無駄を防ぐ。scene_problemsで先に一覧にする)。声は、演者に読む言語の声(Actor.voices)があればそれ、無ければ既定の声。提供元・モデルが空なら、演者の既定、それも空ならproject.yamlのgenai.tts。
 利用者の書いた設定(演じ方・訛り・場所等)は音声合成に渡さない(core.prompt.recording)。代わりに、作品ごとの音声の共通設定
-(英語の声の基準と自由度。無くてもよい)を、すべての台詞に同じ文で渡す。
+(英語の声の基準。無くてもよい)を、すべての台詞に同じ文で渡す。temperatureは送らない(SPEECH_CONFIG)。
 読み上げる文の中の用語辞書の表記は、音声合成に渡す直前に読みに置き換える(台本は変えない。term_reading_finder)。
 """
 
@@ -27,8 +27,8 @@ from core.model.drama import Cast, Dramaturgy, Scene
 from core.model.drama.script_element import Dialogue
 from core.project.project import Project
 from core.prompt.ai_build.direction import bare_text
-from core.prompt.recording import check_english, speech_prompt
-from core.schema.formats.recording_setting import RecordingFreedom, RecordingSetting
+from core.prompt.recording import check_english, speech_style
+from core.schema.formats.recording_setting import RecordingSetting
 from core.service.process.edit.term_reading_finder import ReadingFinder, spoken_reading_finder
 from core.service.process.genai.generator_builder import build_actor_speech_generator
 
@@ -39,8 +39,9 @@ TRANSLATION = "translation"
 PAUSES_MS = {"short": 300, "medium": 700, "long": 1500}
 DEFAULT_PAUSE_MS = PAUSES_MS["short"]
 
-# 音声の共通設定の自由度 → 音声合成のtemperature(低いほど、台詞ごとの読み方のばらつきが小さい)
-FREEDOM_TEMPERATURES: dict[RecordingFreedom, float] = {"lowest": 0.3, "low": 0.6, "standard": 1.0, "high": 1.4}
+# 音声合成のtemperatureは送らない(提供元の既定)。下げると読み終えても止まらず、同じ台詞を繰り返したり台本に無いことを話したりし、
+# 台詞ごとのトーンもそろわなかった(2026-12-28、gemini-3.8-flash-ttsでtemperature 0.3。出力が台詞の2〜5倍の長さ)
+SPEECH_CONFIG = SpeechConfig(temperature=None)
 
 
 class RecordingLanguage:
@@ -237,7 +238,6 @@ def record_scene(
     profiles = {c.cast_id: c.profile.strip() for c in setting.casts}
     common = setting.common.strip()
     check_english([common, *profiles.values()])
-    config = SpeechConfig(temperature=FREEDOM_TEMPERATURES[setting.freedom])
     takes, problems = _takes(dramaturgy, scene, language)
     if problems:
         raise ValueError("このシーンの音声は作れません:\n" + "\n".join(f"* {p}" for p in problems))
@@ -248,10 +248,10 @@ def record_scene(
     for take in takes:
         key = (take.voice.tts_provider, take.voice.tts_model)
         if key not in generators:
-            generators[key] = build_actor_speech_generator(project, *key, config)
+            generators[key] = build_actor_speech_generator(project, *key, SPEECH_CONFIG)
         text = finder.spoken(take.text) if finder else take.text
-        prompt = speech_prompt(take.cast, take.dialogue, text, name, profiles.get(take.cast.id, ""), common)
-        wav = generators[key].synthesize(prompt, voice=take.voice.voice_name)
+        style = speech_style(take.cast, take.dialogue, name, profiles.get(take.cast.id, ""), common)
+        wav = generators[key].synthesize(text, voice=take.voice.voice_name, style=style)
         audio += AudioSegment.from_wav(io.BytesIO(wav)) + _pause(take.dialogue)
     out = io.BytesIO()
     audio.export(out, format="mp3")

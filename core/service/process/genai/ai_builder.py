@@ -339,7 +339,7 @@ def _scene_fingerprint(content: dict[str, Any], dramaturgy_id: str, scene_id: st
         for line in (scene.get("script") or {}).get("lines") or []
     ]
     elements = [
-        [e.get("id"), ref(e, "line"), ref(e, "cast"), e.get("text"), e.get("action"), e.get("direction")]
+        [e.get("id"), ref(e, "line"), ref(e, "cast"), e.get("text"), e.get("direction")]
         for e in scene.get("elements") or []
     ]
     casts = [[c.get("id"), c.get("key")] for c in dramaturgy.get("casts", [])]

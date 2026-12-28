@@ -2,7 +2,7 @@
 """
 音声の生成(Dramaturgy EditorのRecordingタブ)の公開API。原稿は編集用の下書き(draft_id)から読む(画面に出ている内容)。
 音声はシーンごとに作り、<プロジェクト>/recordings/<作品のid>/<言語>/<シーンのid>.mp3に置く(生成し直すと上書き)。
-音声の共通設定(全シーンに同じ文で渡す声の指示と自由度。無くてもよい)は<プロジェクト>/recordings/<作品のid>.yamlに置く。
+音声の共通設定(全シーンに同じ文で渡す声の指示。無くてもよい)は<プロジェクト>/recordings/<作品のid>.yamlに置く。
 
 エラーは例外で返す: project_idが未登録ならProjectNotFoundError、下書きが無ければDraftNotFoundError、音声が無ければKeyError、
 作品・シーン・言語の誤り・足りないもの・音声合成の未設定はValueError。音声合成の呼び出しの失敗はその例外のまま。
@@ -135,7 +135,6 @@ def delete_recordings(project_id: str, dramaturgy_id: str) -> RecordingResetResu
 def _setting_info(dramaturgy: Dramaturgy, setting: RecordingSetting) -> RecordingSettingInfo:
     profiles = {c.cast_id: c.profile for c in setting.casts}
     return RecordingSettingInfo(
-        freedom=setting.freedom,
         common=setting.common,
         casts=[
             CastVoiceProfileInfo(cast_id=c.id, name=c.character.name, profile=profiles.get(c.id, ""))
@@ -155,7 +154,6 @@ def save_recording_setting(project_id: str, dramaturgy_id: str, setting: Recordi
     """音声の共通設定を保存する(空の指示は省く。すべて既定なら設定を消す)。英語でない指示はValueError。"""
     layout = resolve_layout(project_id)
     saved = RecordingSetting(
-        freedom=setting.freedom,
         common=setting.common.strip(),
         casts=[CastVoiceProfile(cast_id=c.cast_id, profile=c.profile.strip()) for c in setting.casts if c.profile.strip()],
     )

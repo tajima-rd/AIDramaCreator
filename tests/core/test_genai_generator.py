@@ -180,6 +180,12 @@ def test_synthesize_joins_pcm_into_one_wav():
     assert sample_rate == 24000 and data_size == 10
     config = gen.client.models.calls[0]["config"]
     assert config.speech_config.voice_config.prebuilt_voice_config.voice_name == "Kore"
+    # 読み上げる文は「## Transcript:」の下、読み方の指示はspeech_metadataで分けて渡す
+    part = gen.client.models.calls[0]["contents"][0].parts[0]
+    assert part.text == "## Transcript:\nこんにちは" and part.speech_metadata is None
+    gen.synthesize("こんにちは", voice="Kore", style="Style: Warm.")
+    part = gen.client.models.calls[1]["contents"][0].parts[0]
+    assert part.text == "## Transcript:\nこんにちは" and part.speech_metadata.style == "Style: Warm."
 
     gen.client = SimpleNamespace(models=_FakeModels(chunks=[]))
     with pytest.raises(ValueError):

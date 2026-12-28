@@ -121,7 +121,7 @@ def test_gemini_embedding_task_type(monkeypatch):
             )
 
     monkeypatch.setattr(
-        gemini_generator.genai, "Client", lambda api_key: SimpleNamespace(models=_Models())
+        gemini_generator.genai, "Client", lambda api_key, http_options=None: SimpleNamespace(models=_Models())
     )
     embedder = gemini_generator.GeminiEmbeddingGenerator(
         "k", config=EmbeddingConfig(dimensions=768)
@@ -148,7 +148,7 @@ def test_gemini_embedding_separates_texts(monkeypatch):
             )
 
     monkeypatch.setattr(
-        gemini_generator.genai, "Client", lambda api_key: SimpleNamespace(models=_Merging())
+        gemini_generator.genai, "Client", lambda api_key, http_options=None: SimpleNamespace(models=_Merging())
     )
     embedder = gemini_generator.GeminiEmbeddingGenerator("k")
     assert embedder.embed(["a", "bb", "ccc"], "document") == [[1.0], [2.0], [3.0]]

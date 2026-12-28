@@ -193,8 +193,9 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
 - 企画書と今の作品の比較(2026-12-16): Report EditorのChange LogのCompare with Proposal...で、Researcherがシーン(1シーンずつ)→作品のあらすじ→幕→登場人物の順に
   企画書と比べ(途中経過を一時的に保存)、最後のサマリから選んだ違いを理由とともに変更の記録に残す。偽の生成AIで確かめた(**本物ではまだ確かめていない**)。
   [architecture.md](architecture.md) 12節。テストは`tests/api/test_proposal_comparison.py`・`tests/gui`。
-- 音声の共通設定(2026-12-16): Dramaturgy EditorのRecordingタブの言語の欄の下で、全シーンに同じ文で渡す指示(全員に共通・配役ごとの声の基準)と
-  自由度(4段階)を決め、`recordings/<作品のid>.yaml`に残す。自動設定で、配役と人物の設定から生成AIが提案する。偽の生成AI・音声合成で確かめた
+- 音声の共通設定(2026-12-16): Dramaturgy EditorのRecordingタブの言語の欄の下で、全シーンに同じ文で渡す指示(全員に共通・配役ごとの声の基準)を決め、
+  `recordings/<作品のid>.yaml`に残す。自動設定で、配役と人物の設定から生成AIが提案する。音声合成には、読み上げる文と分けて読み方の指示
+  (Geminiのspeech_metadata)として渡す(2026-12-28。本物で、台詞を繰り返さずに読むことを確かめた)。偽の生成AI・音声合成で確かめた
   (**本物ではまだ確かめていない**)。[architecture.md](architecture.md) 8節。テストは`tests/api/test_recording.py`・`tests/gui`。
 - リセットと、音声合成の前の読みの置き換え(2026-12-15): Dramaturgy EditorのScenesタブのReset…(台詞・演出付きの原稿・訳文から選ぶ)、AI EditorのScript・Direction・TranslationのReset(その工程の分)で、作品のすべてのシーンの分をまとめて消す(結び付くものも消える。下書きへの変更)。RecordingタブのReset Recordingsで、作品の音声をすべての言語の分まで消す。音声合成に渡す文では、用語辞書の表記を読みに置き換える(台本は変えない。人が書いた注記を優先、決まらない語は表記のまま、かな・ハングル・発音の綴りの言語だけ)。Recordingタブのシーンごとに置き換える語を出す。テスト(`tests/api/test_recording.py`・`tests/core/test_term_reading_finder.py`・`tests/gui`)。TEST_PROJECT_01の写しで、置き換えた文を音声合成を呼ばずに確かめた。[architecture.md](architecture.md) 8節・13節。
 - Recordingの生成を画面から切り離す(2026-12-14): 別のタブ・画面に移っても生成は続き、メニューバーのバッジで進み具合を見てStopで止められる。Recordingタブを開き直すと進み具合が戻る。同時には1つだけ。偽の音声合成でheadless Chromeを通して確かめた。[architecture.md](architecture.md) 8節。
@@ -222,7 +223,7 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
   生成AIを決まった応答に差し替えたサーバーにより、一括の下書き(途中で止める・失敗したシーンを飛ばす・続きから書く)とCSVの往復を確かめた。
   本物の生成AIではまだ確かめていない。
 - AI EditorのDirectionの工程(演出付きの原稿。音声合成の直前。2026-10-05): Directorの`direct_scene`で、選んだシーンの台詞ごとに、音声にする文
-  (感情タグ入り。文言は変えない)・ト書き・演出を作る(訳文は作らない。2026-10-06)。右側はDramaturgy Editorの埋め込み専用の`direction`
+  (感情タグ入り。文言は変えない)・演出(感情・速さ・後の間)を作る(訳文は作らない。2026-10-06)。右側はDramaturgy Editorの埋め込み専用の`direction`
   (Clear Directionで原稿を消す)。[architecture.md](architecture.md) 10節。テストは`tests/api/test_ai_build_direction.py`。headless Chromeで、
   ワンショット・Apply・直接の保存・Clear Directionを確かめた。本物の生成AIではまだ確かめていない。
 - Dramaturgy EditorのRecordingタブ(音声の生成。2026-10-05): 言語(制作の言語=音声にする文、既定の音声の言語・訳文のある言語=その言語の訳文)を選び、演出付きの原稿から

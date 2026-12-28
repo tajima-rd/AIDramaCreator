@@ -191,12 +191,13 @@ def _import_direction(client, ctx, data, apply=True):
 def test_direction_csv_round_trip(client, ctx):
     rows = _export_direction(client, ctx)
     assert [(r["act"], r["scene"], r["number"], r["speaker"]) for r in rows] == [("1", "1", "1", "客"), ("1", "1", "2", "西谷"), ("1", "1", "3", "客")]
-    assert rows[1]["line"] == "ようこそ" and rows[1]["text"] == "ようこそ" and rows[1]["style"] == ""
+    assert rows[1]["line"] == "ようこそ" and rows[1]["text"] == "ようこそ" and rows[1]["emotion"] == ""
+    assert not {"action", "style", "dynamics"} & set(rows[1])
     before = _revisions(client, ctx)
     assert parse_yaml(_import_direction(client, ctx, _csv(rows)))["changes"] == []
     assert _revisions(client, ctx) == before
 
-    rows[1].update(text="[warmly]ようこそ!", action="手を振る", style="warm", emotion="joy")
+    rows[1].update(text="[warmly]ようこそ!", pace="Slow", emotion="joy")
     rows[2]["line"] = "台詞は取り込まない"
     preview = parse_yaml(_import_direction(client, ctx, _csv(rows[1:]), apply=False))
     assert preview["changes"] == ["Act 1 · Scene 1 駅: 演出を1行変更"]
@@ -205,19 +206,19 @@ def test_direction_csv_round_trip(client, ctx):
     station = _scenes(client, ctx)[0]
     line = next(line for line in station["script"]["lines"] if line["text"] == "ようこそ")
     element = next(e for e in station["elements"] if e["line"]["ref"] == line["key"])
-    assert (element["text"], element["action"], element["direction"]) == ("[warmly]ようこそ!", "手を振る", {"style": "warm", "emotion": "joy"})
+    assert (element["text"], element["direction"]) == ("[warmly]ようこそ!", {"pace": "Slow", "emotion": "joy"})
     assert _texts(station)[2] == "どうも"
 
     # 空にした欄は消え、音声にする文が空なら台詞の文言
     rows = _export_direction(client, ctx)
-    rows[1].update(text="", action="", emotion="")
+    rows[1].update(text="", emotion="")
     assert parse_yaml(_import_direction(client, ctx, _csv(rows)))["changes"] == ["Act 1 · Scene 1 駅: 演出を1行変更"]
     element = next(e for e in _scenes(client, ctx)[0]["elements"] if e["id"] == element["id"])
-    assert element["text"] == "ようこそ" and "action" not in element and element["direction"] == {"style": "warm"}
+    assert element["text"] == "ようこそ" and element["direction"] == {"pace": "Slow"}
 
 
 def test_direction_csv_creates_dialogue_for_undirected_line(client, ctx):
-    rows = _csv([{"line_id": "", "text": "", "action": "", "style": "", "emotion": "", "pace": "", "dynamics": "", "pause_after": ""}])
+    rows = _csv([{"line_id": "", "text": "", "emotion": "", "pace": "", "pause_after": ""}])
     assert _import_direction(client, ctx, rows).status_code == 400  # line_idが無い
     # 原稿の無い台詞(ScriptのCSVで足した行)は、何か書いたときだけ原稿を作る
     script = _export(client, ctx)

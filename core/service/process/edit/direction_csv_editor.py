@@ -50,7 +50,6 @@ def _values(dialogue: dict[str, Any]) -> dict[str, str]:
     direction = dialogue.get("direction") or {}
     return {
         "text": normalize(dialogue.get("text")),
-        "action": normalize(dialogue.get("action")),
         **{f: normalize(direction.get(f)) for f in DIRECTION_FIELDS},
     }
 
@@ -129,7 +128,7 @@ def import_direction_csv(
                 f"{row.number}行目: 話者・台詞の列は取り込みません(台詞はScriptで直してください)。"
             )
         dialogue = _dialogues(entry).get(line["key"])
-        values = {column: row[column] for column in ("text", "action", *DIRECTION_FIELDS)}
+        values = {column: row[column] for column in ("text", *DIRECTION_FIELDS)}
         if values == (_values(dialogue) if dialogue else {k: "" for k in values}):
             continue
         if dialogue is None and not any(values.values()):
@@ -138,7 +137,7 @@ def import_direction_csv(
             warnings.append(
                 f"{label}: 音声にする文が台詞の文言と違います(音声はこの文で作ります)。"
             )
-        own = {"text": values["text"] or line["text"], "action": values["action"] or None}
+        own = {"text": values["text"] or line["text"]}
         direction = {f: values[f] or None for f in DIRECTION_FIELDS}  # nullはその属性を消す
         _, elements, created = patches.setdefault(entry.scene["id"], (entry, [], 0))
         if dialogue is not None:

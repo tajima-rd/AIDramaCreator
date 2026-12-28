@@ -9,7 +9,7 @@
  * showToastをグローバル利用する。
  */
 
-const SCENE_EDIT_DIRECTION_FIELDS = ["style", "pace", "dynamics", "emotion", "pause_after"];
+const SCENE_EDIT_DIRECTION_FIELDS = ["emotion", "pace", "pause_after"];
 
 const SceneEdits = {
   buffers: new Map(), // `${step}:${シーンのid}` → {step, dramaturgyId, sceneId, base, data}(baseは入力を始めたときの下書きの内容)
@@ -37,7 +37,7 @@ const SceneEdits = {
     return new Map((scene.elements || []).filter((e) => e.type === "dialogue" && e.line).map((e) => [e.line.ref, e]));
   },
 
-  // 下書きにある内容(画面の欄の形)。script: [{id, cast, text}](castは配役のid)、direction: [{line, text, action, style, ...}]、
+  // 下書きにある内容(画面の欄の形)。script: [{id, cast, text}](castは配役のid)、direction: [{line, text, emotion, pace, pause_after}]、
   // translation: [{line, text}](lineは台詞のid)
   saved(step, dramaturgy, scene) {
     if (step === "script") {
@@ -54,7 +54,7 @@ const SceneEdits = {
     }
     return this.lines(scene).map((l) => {
       const e = dialogues.get(l.key) || {};
-      const values = { line: l.id, text: e.text || "", action: e.action || "" };
+      const values = { line: l.id, text: e.text || "" };
       for (const f of SCENE_EDIT_DIRECTION_FIELDS) values[f] = (e.direction || {})[f] || "";
       return values;
     });
@@ -207,7 +207,7 @@ const SceneEdits = {
     this.lines(scene).forEach((line, i) => {
       const row = byLine.get(line.id);
       if (!row || this.signature("direction", [row]) === this.signature("direction", [before.get(line.id)])) return;
-      const own = { text: value(row.text) || line.text, action: value(row.action) };
+      const own = { text: value(row.text) || line.text };
       const direction = Object.fromEntries(SCENE_EDIT_DIRECTION_FIELDS.map((f) => [f, value(row[f])]));
       const current = dialogues.get(line.key);
       if (current) elements.push({ id: current.id, ...own, direction });

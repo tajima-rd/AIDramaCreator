@@ -35,7 +35,7 @@ Web GUIで、利用者が書くか、生成AIのエージェントに提案さ�
     ▼
 読み上げ台本(Script。1シーンずつ台詞)
     ▼
-演出付きの原稿(Direction。台詞ごとの感情タグ・ト書き・演出) → 訳文(ScenesタブのTranslation。言語ごと)
+演出付きの原稿(Direction。台詞ごとの感情タグ・感情・速さ・後の間) → 訳文(ScenesタブのTranslation。言語ごと)
     ▼
 音声(Dramaturgy EditorのRecordingタブ。言語ごと・シーンごとのmp3)
 ```

@@ -265,8 +265,10 @@ class SpeechGenerator(abc.ABC):
         self.label: str = ""  # 記録に残す処理の名前(例: タスクの識別子)
 
     @abc.abstractmethod
-    def synthesize(self, text: Union[str, Prompt], voice: str) -> bytes:
-        """textをvoice(提供元の声の名前)で読み上げ、WAVのバイト列を返す。"""
+    def synthesize(self, text: Union[str, Prompt], voice: str, style: Optional[str] = None) -> bytes:
+        """textをvoice(提供元の声の名前)で読み上げ、WAVのバイト列を返す。textは読み上げる文だけにする。
+        styleは読み方の指示(声の質・感情・速さ等。読み上げない)。読み上げる文に指示を混ぜると、指示を台本として読んだり
+        台詞を繰り返したりする提供元があるので、指示はstyleで分けて渡す。"""
 
     def list_voices(self, language_code: Optional[str] = None) -> list[VoiceInfo]:
         """提供元の声の一覧(language_codeを渡すと、その言語の声だけ)。取得の手段が無い提供元はNotImplementedError。"""

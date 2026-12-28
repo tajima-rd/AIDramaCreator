@@ -3,7 +3,7 @@
 音声の共通設定の自動設定(Dramaturgy EditorのRecordingタブ。docs/architecture.md 8節)。
 
 作品の配役と、その人物の設定のうち声に影響するものから、全シーンに共通の声の指示(英語)を生成AIに提案させる。提案を返すだけで、
-保存はしない(利用者が画面で確かめて直してから保存する)。自由度(temperature)は提案させず、今の値のまま返す。
+保存はしない(利用者が画面で確かめて直してから保存する)。
 """
 
 from core.genai import Message, TextConfig
@@ -45,7 +45,6 @@ def suggest_recording_setting(project: Project, dramaturgy: Dramaturgy, current:
     if missing:
         warnings.append(f"「{'」「'.join(missing)}」の声の基準は提案されませんでした。")
     setting = RecordingSetting(
-        freedom=current.freedom,
         common=reply.common.strip(),
         casts=[CastVoiceProfile(cast_id=c.id, profile=profiles.get(c.id, "")) for c in casts],
     )

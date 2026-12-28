@@ -213,7 +213,7 @@ def target_scene_synopsis_patch(dramaturgy: Dramaturgy, reply: SceneSynopsisRepl
 # 演出付きの原稿
 # ---------------------------------------------------------------------------
 
-_DIRECTION_FIELDS = ("style", "pace", "dynamics", "emotion", "pause_after")
+_DIRECTION_FIELDS = ("pace", "emotion", "pause_after")
 
 
 def _known_tags(text: str, where: str, warnings: list[str]) -> str:
@@ -259,7 +259,7 @@ def direction_patch(
                 continue  # 演出の無い台詞は、今の原稿を残す
             warnings.append(f"台詞{number}の演出が無いので、台詞のままの原稿にしました。")
             draft = DialogueDirectionDraft(
-                number=number, text="", action="", style="", pace="", dynamics="", emotion="", pause_after=""
+                number=number, text="", pace="", emotion="", pause_after=""
             )
         where = f"台詞{number}"
         text = _known_tags(draft.text or "", where, warnings)
@@ -273,13 +273,11 @@ def direction_patch(
             "line": {"ref": line["key"]},
             "cast": {"ref": line["cast"]["ref"]},
             "text": text,
-            "action": _text(draft.action),
             "direction": {field: _text(getattr(draft, field)) for field in _DIRECTION_FIELDS},
         }
         if current is not None:
             same = (
                 current.get("text") == values["text"]
-                and current.get("action") == values["action"]
                 and _compact(current.get("direction") or {}) == _compact(values["direction"])
             )
             if same:

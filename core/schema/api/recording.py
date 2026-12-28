@@ -8,7 +8,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel
 
-from core.schema.formats.recording_setting import RecordingFreedom, RecordingSetting
+from core.schema.formats.recording_setting import RecordingSetting
 
 
 class RecordingLanguageInfo(BaseModel):
@@ -53,7 +53,6 @@ class CastVoiceProfileInfo(BaseModel):
 class RecordingSettingInfo(BaseModel):
     """音声の共通設定。castsは作品の今の配役すべて(声の基準が無ければ空文字)。"""
 
-    freedom: RecordingFreedom
     common: str = ""
     casts: list[CastVoiceProfileInfo] = []
 

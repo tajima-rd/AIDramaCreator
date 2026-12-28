@@ -556,7 +556,6 @@ def test_reset_scenes_and_recordings(server_url, client, project, monkeypatch):
         page.locator("#dr_setting_suggest").click()
         ui.settle()
         assert page.locator("#dr_setting_cast_1").input_value() == "Voice 2."
-        page.locator("#dr_setting_freedom").select_option("low")
         ui.shot("recording_setting")
         page.locator("#dr_setting_save").click()
         ui.settle()

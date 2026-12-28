@@ -1119,7 +1119,7 @@ customElements.define(
       if ((proposal.dialogues || []).length) {
         const rows = proposal.dialogues
           .map((d) => {
-            const facts = [d.action, d.style, d.emotion, d.pace, d.dynamics, d.pause_after && `pause: ${d.pause_after}`].filter(Boolean);
+            const facts = [d.emotion, d.pace, d.pause_after && `pause: ${d.pause_after}`].filter(Boolean);
             return `<li><b>${escapeHtml(String(d.number))}.</b> ${escapeHtml(d.text || "")}${
               facts.length ? `<div class="field-hint">${escapeHtml(facts.join(" · "))}</div>` : ""
             }</li>`;

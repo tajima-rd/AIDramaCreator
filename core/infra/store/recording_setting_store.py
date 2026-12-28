@@ -20,7 +20,7 @@ def recording_setting_path(layout: ProjectLayout, dramaturgy_id: str) -> str:
 
 
 def read_recording_setting(layout: ProjectLayout, dramaturgy_id: str) -> RecordingSetting:
-    """無ければ既定の設定(指示は空、自由度は標準)。手で直したファイルの形が誤っていればValueError。"""
+    """無ければ既定の設定(指示は空)。手で直したファイルの形が誤っていればValueError。"""
     path = recording_setting_path(layout, dramaturgy_id)
     if not os.path.exists(path):
         return RecordingSetting()

@@ -37,7 +37,7 @@ Character・CharacterGroup・Relationship)は、dramaturgyと並ぶ最上位の�
               scenes: [{id, key, order, title, synopsis, expected_minutes, period, location,   # expected_minutesは想定再生時間(分。任意)
                         situation: {location, description, time_of_day, environment},
                         script: {lines: [{id, key, order, cast, text}]},
-                        elements: [{type: dialogue, id, key, order, line, cast, text, action, direction,
+                        elements: [{type: dialogue, id, key, order, line, cast, text, direction,
                                     translations: [{language, text}], situation}   # translationsは言語ごとの訳文(同じ言語は1つ)
                                    | {type: sound_effect | atmosphere | music, id, key, order}]}]}]
       history: {edges: [{id, key, label, kind, source, target}]}   # source/targetはTemporalNodeへの参照
@@ -262,9 +262,7 @@ class ScriptSpec(_Spec):
 
 
 class DirectionSpec(_Spec):
-    style: Optional[str] = None
     pace: Optional[str] = None
-    dynamics: Optional[str] = None
     emotion: Optional[str] = None
     pause_after: Optional[str] = None
 
@@ -289,7 +287,6 @@ class DialogueSpec(_Spec):
     line: Ref  # Lineへの参照(モデルではDialogue.line_id)
     cast: Ref  # Castへの参照(モデルではDialogue.cast_id)
     text: str
-    action: Optional[str] = None
     direction: Optional[DirectionSpec] = None
     translations: list[TranslationSpec] = []  # 言語ごとの訳文(同じ言語は1つ)
     situation: Optional[SituationSpec] = None  # 場面の途中で変わるときだけ

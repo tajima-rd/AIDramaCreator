@@ -64,7 +64,7 @@ def ctx(client, project):
 
 
 def _draft(number, text, **values):
-    base = dict(action="", style="", pace="", dynamics="", emotion="", pause_after="")
+    base = dict(pace="", emotion="", pause_after="")
     return DialogueDirectionDraft(number=number, text=text, **{**base, **values})
 
 
@@ -98,9 +98,8 @@ def test_one_shot_creates_directed_dialogues(client, ctx, fake):
     fake["generator"] = _FakeGenerator(
         _reply(
             [
-                _draft(1, "[excited] ようこそ、ハチ北へ。[angry]", action="Waves", style="Warm", pace="Moderate",
-                       emotion="Glad"),
-                _draft(2, "どうぞよろしくお願いします。", style="Polite"),
+                _draft(1, "[excited] ようこそ、ハチ北へ。[angry]", pace="Moderate", emotion="Glad"),
+                _draft(2, "どうぞよろしくお願いします。", emotion="Polite"),
                 _draft(9, "無い台詞"),
             ]
         )
@@ -119,15 +118,19 @@ def test_one_shot_creates_directed_dialogues(client, ctx, fake):
         assert text in request
     assert "translated" not in fake["generator"].calls[0]["system"]
     assert "[whispers]" in fake["generator"].calls[0]["system"]
+    # ト書き・話し方・強弱は作らせない(音声合成に渡さない。2026-12-28)
+    schema = str(DirectionReply.model_json_schema())
+    for name in ("action", "style", "dynamics"):
+        assert f"'{name}'" not in schema, name
 
     assert _action(client, ctx, message["id"], "apply").status_code == 200
     elements = _elements(client, ctx)
     assert [line for line, _ in elements] == ["ようこそ、ハチ北へ。", "よろしくお願いします。", "ほな、行こか。"]
     first, second, third = (e for _, e in elements)
-    assert first["text"] == "[excited] ようこそ、ハチ北へ。" and first["action"] == "Waves"
-    assert first["direction"] == {"style": "Warm", "pace": "Moderate", "emotion": "Glad"}
+    assert first["text"] == "[excited] ようこそ、ハチ北へ。"
+    assert first["direction"] == {"pace": "Moderate", "emotion": "Glad"}
     # 文言を変えた台詞・演出の無い台詞は、台詞のまま
-    assert second["text"] == "よろしくお願いします。" and second["direction"] == {"style": "Polite"}
+    assert second["text"] == "よろしくお願いします。" and second["direction"] == {"emotion": "Polite"}
     assert third["text"] == "ほな、行こか。" and first["cast"] != second["cast"]
 
     assert _action(client, ctx, message["id"], "undo").status_code == 200
@@ -136,7 +139,7 @@ def test_one_shot_creates_directed_dialogues(client, ctx, fake):
 
 def test_second_proposal_rewrites_elements_keeping_ids(client, ctx, fake):
     fake["generator"] = _FakeGenerator(
-        _reply([_draft(n, "", action="Smiles") for n in (1, 2, 3)])
+        _reply([_draft(n, "", emotion="Calm") for n in (1, 2, 3)])
     )
     first = parse_yaml(_send(client, ctx))
     assert _action(client, ctx, first["id"], "apply").status_code == 200
@@ -148,9 +151,9 @@ def test_second_proposal_rewrites_elements_keeping_ids(client, ctx, fake):
     assert _action(client, ctx, second["id"], "apply").status_code == 200
     elements = [e for _, e in _elements(client, ctx)]
     assert [e["id"] for e in elements] == ids
-    # 返した行は丸ごと書き換え(空のト書きは消える)、返さなかった行は残る
-    assert elements[1]["text"] == "[whispers] よろしくお願いします。" and "action" not in elements[1]
-    assert elements[0]["action"] == "Smiles"
+    # 返した行は丸ごと書き換え(空の感情は消える)、返さなかった行は残る
+    assert elements[1]["text"] == "[whispers] よろしくお願いします。" and "direction" not in elements[1]
+    assert elements[0]["direction"] == {"emotion": "Calm"}
 
 
 def test_scene_without_lines_is_refused_and_script_is_locked_after_direction(client, ctx, fake):
@@ -177,11 +180,11 @@ def test_direction_keeps_existing_translations(client, ctx, fake):
         {"id": ctx["scene_ids"][0], "elements": [{"id": element["id"], "translations": translations}]}]}]}]}
     assert client.post(f"{ctx['base']}/edit", content=yaml.safe_dump(patch, allow_unicode=True)).status_code == 200
     # 演出を作り直しても、訳文は残る
-    fake["generator"] = _FakeGenerator(_reply([_draft(1, "[excited] ようこそ、ハチ北へ。", style="Bright")]))
+    fake["generator"] = _FakeGenerator(_reply([_draft(1, "[excited] ようこそ、ハチ北へ。", emotion="Bright")]))
     second = parse_yaml(_send(client, ctx))
     assert _action(client, ctx, second["id"], "apply").status_code == 200
     element = _elements(client, ctx)[0][1]
-    assert element["direction"] == {"style": "Bright"} and element["translations"] == translations
+    assert element["direction"] == {"emotion": "Bright"} and element["translations"] == translations
 
 
 def test_output_limit_grows_with_the_lines(client, ctx, fake, monkeypatch):

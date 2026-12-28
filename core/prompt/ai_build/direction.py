@@ -3,7 +3,9 @@
 AI Editorの演出付きの原稿の工程(Direction。docs/architecture.md 10節)。相談相手はDirector、タスクはdirect_scene。
 
 右側で選んだ1つのシーンの台詞(Scene.script)の1行ごとに、演出付きの台詞(Scene.elementsのDialogue)を作る: 音声にする文
-(台詞の文言は変えず、音声合成の感情タグだけを挿む)・ト書き・演出(話し方・速さ・強弱・感情・後の間)。音声合成はこの原稿から作る。
+(台詞の文言は変えず、音声合成の感情タグだけを挿む)・演出(感情・速さ・後の間)。音声合成はこの原稿から作る。
+ト書き・話し方・強弱は作らない(音声合成に渡すと、台詞ごとにトーンが変わり、台本に無い台詞を作って話した。声の基準は
+Recordingタブの音声の共通設定にまとめる。2026-12-28ユーザー決定)。
 訳文は作らない(翻訳はStageManagerの担当。Dramaturgy EditorのScenesタブのTranslationで、言語ごとに作る。2026-10-06ユーザー)。
 効果音・環境音・BGMは扱わない(モデルに中身の属性がまだ無い)。台詞は番号(1から)で指す。
 """
@@ -72,10 +74,7 @@ class DialogueDirectionDraft(BaseModel):
 
     number: int = Field(description="台詞の番号(「このシーンの台詞」の番号。1から)")
     text: str = Field(description="音声にする文。台詞の文言をそのまま使い、感情タグだけを挿む")
-    action: str = Field(description="ト書き(動作・表情・周りの様子。英語)。無ければ空文字")
-    style: str = Field(description="話し方(英語。例: Warm and welcoming)。無ければ空文字")
     pace: str = Field(description="速さ(Slow・Moderate・Fastのどれか)。無ければ空文字")
-    dynamics: str = Field(description="強弱(英語。例: Soft, rising at the end)。無ければ空文字")
     emotion: str = Field(description="感情(英語。例: Relieved)。無ければ空文字")
     pause_after: str = Field(description="この台詞の後の間(Short・Medium・Longのどれか)。無ければ空文字")
 
@@ -95,7 +94,7 @@ GUIDE = [
     "このシーンの台詞の1行ごとに、音声合成に渡す演出付きの台詞を作る。音声はこの原稿から作る。",
     "音声にする文(text)は、台詞の文言を1字も変えずに使い、感情・話し方の変わり目(文頭・文末・途中)に感情タグを挿む。"
     "使える感情タグは次のものだけ: " + ", ".join(AUDIO_TAGS) + "。1つの台詞に複数挿んでも、挿まなくてもよい。",
-    "ト書き(action)と演出(style・dynamics・emotion)は、音声合成への指示なので英語で、具体的に短く書く。"
+    "感情(emotion)は、音声合成への指示なので英語で、具体的に短く書く(声の質・年齢感・訛り等の声の基準は書かない。音声の共通設定で決める)。"
     "速さ(pace)はSlow・Moderate・Fast、後の間(pause_after)はShort・Medium・Longのどれかにする。演出は抽象的な言葉で表す(ミリ秒等の数値にしない)。",
     "人物の性格・年齢・話し方、配役の演じ方・話す速さ・訛り、シーンの場所・状況・あらすじ、前後の台詞の流れから演出を決める。",
 ]
@@ -156,10 +155,7 @@ def _direction_text(dialogue: Dialogue) -> str:
     direction = dialogue.direction
     facts = [
         ("音声にする文", dialogue.text),
-        ("ト書き", dialogue.action),
-        ("話し方", direction.style),
         ("速さ", direction.pace),
-        ("強弱", direction.dynamics),
         ("感情", direction.emotion),
         ("後の間", direction.pause_after),
     ]
@@ -207,7 +203,7 @@ def direction_summary(proposal: dict[str, Any]) -> str:
     for item in proposal.get("dialogues") or []:
         facts = [
             item.get("text"),
-            *(f"{key}: {item.get(key)}" for key in ("action", "style", "pace", "dynamics", "emotion", "pause_after") if item.get(key)),
+            *(f"{key}: {item.get(key)}" for key in ("pace", "emotion", "pause_after") if item.get(key)),
         ]
         rows.append(f"{item.get('number')}. " + " / ".join(f for f in facts if f))
     return "\n".join(rows)

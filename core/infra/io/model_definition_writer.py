@@ -612,12 +612,9 @@ def _script_element(element: ScriptElement, keys: _Keys, scene_key: str) -> dict
                 "line": keys.ref(element.line_id),
                 "cast": keys.ref(element.cast_id),
                 "text": element.text,
-                "action": element.action,
                 "direction": _compact(
                     {
-                        "style": direction.style,
                         "pace": direction.pace,
-                        "dynamics": direction.dynamics,
                         "emotion": direction.emotion,
                         "pause_after": direction.pause_after,
                     }

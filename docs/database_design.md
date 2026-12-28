@@ -107,7 +107,7 @@ QIDMのdraftsにあった根拠(evidence)・会話(conversation)は、対話方�
 | `act` ⊂dramaturgy | id・dramaturgy_id・sort_order・title・synopsis |
 | `scene` ⊂act | id・act_id・sort_order・title・synopsis・period_id・location_id・situation_location_id・situation_description・situation_time_of_day・situation_environment・expected_minutes(2026-12-16に足した列。前に作ったDBには無いことがあり、無ければ未設定として読む。値のあるシーンを確定するときに`write_model`が足す) |
 | `line` ⊂scene | id・scene_id・sort_order・cast_id→cast・text |
-| `script_element` ⊂scene | id・scene_id・sort_order・kind(dialogue / sound_effect / atmosphere / music)・Dialogueの列(line_id・cast_id・text・action・direction_style・direction_pace・direction_dynamics・direction_emotion・direction_pause_after・has_situation・situation_location_id・situation_description・situation_time_of_day・situation_environment) |
+| `script_element` ⊂scene | id・scene_id・sort_order・kind(dialogue / sound_effect / atmosphere / music)・Dialogueの列(line_id・cast_id・text・direction_pace・direction_emotion・direction_pause_after・has_situation・situation_location_id・situation_description・situation_time_of_day・situation_environment) |
 | `script_element_translation` ⊂script_element | element_id・sort_order・language・text(主キーはelement_idとlanguage。台詞の言語ごとの訳文。2026-10-06) |
 | `dramaturgy_translation_note` ⊂dramaturgy | dramaturgy_id・sort_order・language・text(主キーはdramaturgy_idとlanguage。作品の言語ごとの翻訳の方針。2026-12-14) |
 

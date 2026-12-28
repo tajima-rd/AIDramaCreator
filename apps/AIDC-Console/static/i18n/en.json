@@ -415,7 +415,7 @@
     "direction": {
       "export": "Export Direction CSV",
       "import": "Import Direction CSV",
-      "exportTitle": "Save the directed script of all lines (text to speak, stage directions, direction) as CSV.",
+      "exportTitle": "Save the directed script of all lines (text to speak, emotion, pace, pause after) as CSV.",
       "lost": "The directed script of lines not in the CSV is kept."
     },
     "importTitle": "Read an edited CSV (the changes are shown before they are applied).",
@@ -1320,14 +1320,11 @@
       "deletedProject": "Deleted {{name}} (confirm with Save Version)."
     },
     "direction": {
-      "action": "Action",
-      "style": "Style",
       "emotion": "Emotion",
-      "dynamics": "Dynamics",
       "pauseAfter": "Pause After",
       "clear": "Clear Direction",
-      "hint": "Audio is made from this directed script (direction can also be added by the generative AI with Direction in the AI Editor). Stage directions and direction are instructions to speech synthesis, so write them in English. Translations are made per language with Translation in the Scenes tab.",
-      "hintEmbedded": "Audio is made from this directed script. Stage directions and direction are instructions to speech synthesis, so write them in English. Translations are made per language with Translation in the Scenes tab of the Dramaturgy Editor.",
+      "hint": "Audio is made from this directed script (direction can also be added by the generative AI with Direction in the AI Editor). Emotion is an instruction to speech synthesis, so write it in English (the voice baseline, such as voice quality and accent, is set in Common Voice Settings of the Recording tab). Translations are made per language with Translation in the Scenes tab.",
+      "hintEmbedded": "Audio is made from this directed script. Emotion is an instruction to speech synthesis, so write it in English (the voice baseline, such as voice quality and accent, is set in Common Voice Settings of the Recording tab). Translations are made per language with Translation in the Scenes tab of the Dramaturgy Editor.",
       "notDirected": "Not directed",
       "text": "Text (text to speak)",
       "confirmClear": "Clear this scene's directed script (direction and translations per line)? The lines are kept.",
@@ -1454,11 +1451,6 @@
     "setting": {
       "title": "Common Voice Settings (Optional)",
       "hint": "Sent as the same instruction with every line of every scene, to keep the voice from changing between scenes. You can record with these left empty. Write in English (text in other languages may be read aloud by the speech synthesis). If you write in another language, Auto Set turns it into English.",
-      "freedom": "Freedom",
-      "freedomLowest": "Lowest (Most Consistent)",
-      "freedomLow": "Low",
-      "freedomStandard": "Standard",
-      "freedomHigh": "High (More Variation)",
       "common": "Instruction for All Casts",
       "castProfile": "Voice Profile: {{name}}",
       "unsaved": "Not saved (saved when you start recording)",

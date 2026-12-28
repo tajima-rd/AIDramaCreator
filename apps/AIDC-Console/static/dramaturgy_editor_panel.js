@@ -666,7 +666,6 @@ customElements.define(
       const mine = this.voiceSetting;
       if (mine && this.voiceSettingDirty) {
         const profiles = new Map(mine.casts.map((c) => [c.cast_id, c.profile]));
-        saved.freedom = mine.freedom;
         saved.common = mine.common;
         saved.casts.forEach((c) => (c.profile = profiles.has(c.cast_id) ? profiles.get(c.cast_id) : c.profile));
       }
@@ -681,7 +680,7 @@ customElements.define(
 
     voiceSettingBody() {
       const v = this.voiceSetting;
-      return { freedom: v.freedom, common: v.common, casts: v.casts.map((c) => ({ cast_id: c.cast_id, profile: c.profile })) };
+      return { common: v.common, casts: v.casts.map((c) => ({ cast_id: c.cast_id, profile: c.profile })) };
     }
 
     // 下書きではなくプロジェクトのrecordings/<作品>.yamlに保存する。保存できたらtrue
@@ -735,14 +734,6 @@ customElements.define(
       const v = this.voiceSetting;
       if (!v) return "";
       const off = locked ? "disabled" : "";
-      const freedoms = [
-        ["lowest", t("recording.setting.freedomLowest")],
-        ["low", t("recording.setting.freedomLow")],
-        ["standard", t("recording.setting.freedomStandard")],
-        ["high", t("recording.setting.freedomHigh")],
-      ]
-        .map(([value, label]) => `<option value="${value}" ${value === v.freedom ? "selected" : ""}>${escapeHtml(label)}</option>`)
-        .join("");
       const casts = v.casts
         .map(
           (c, i) => `
@@ -760,10 +751,6 @@ customElements.define(
           <summary>${escapeHtml(t("recording.setting.title"))}</summary>
           <div class="dr-setting-body">
             <div class="field-hint">${escapeHtml(t("recording.setting.hint"))}</div>
-            <div class="field">
-              <label for="dr_setting_freedom">${escapeHtml(t("recording.setting.freedom"))}</label>
-              <select id="dr_setting_freedom" ${off}>${freedoms}</select>
-            </div>
             <div class="field">
               <label for="dr_setting_common">${escapeHtml(t("recording.setting.common"))}</label>
               <textarea id="dr_setting_common" ${off}>${escapeHtml(v.common)}</textarea>
@@ -793,10 +780,6 @@ customElements.define(
         box.querySelector("#dr_setting_save").disabled = false;
       };
       box.addEventListener("toggle", () => (this.voiceSettingOpen = box.open));
-      box.querySelector("#dr_setting_freedom").addEventListener("change", (ev) => {
-        v.freedom = ev.target.value;
-        changed();
-      });
       box.querySelector("#dr_setting_common").addEventListener("input", (ev) => {
         v.common = ev.target.value;
         changed();
@@ -1425,14 +1408,9 @@ customElements.define(
             <div class="panel-section-title">${i + 1}. ${escapeHtml(castCharacter.get(line.cast && line.cast.ref) || "")}
               <span class="field-hint">${escapeHtml(line.text)}</span>${elementOf(line) ? "" : ` <span class="dataset-badge">${escapeHtml(t("dramaturgyEditor.direction.notDirected"))}</span>`}</div>
             ${field(`dd_text_${i}`, escapeHtml(t("dramaturgyEditor.direction.text")), row.text, 2)}
-            ${field(`dd_action_${i}`, escapeHtml(t("dramaturgyEditor.direction.action")), row.action)}
             <div class="panel-form-row">
-              ${field(`dd_style_${i}`, escapeHtml(t("dramaturgyEditor.direction.style")), row.style)}
               ${field(`dd_emotion_${i}`, escapeHtml(t("dramaturgyEditor.direction.emotion")), row.emotion)}
-            </div>
-            <div class="panel-form-row">
               ${field(`dd_pace_${i}`, escapeHtml(t("dramaturgyEditor.pace")), row.pace)}
-              ${field(`dd_dynamics_${i}`, escapeHtml(t("dramaturgyEditor.direction.dynamics")), row.dynamics)}
               ${field(`dd_pause_${i}`, escapeHtml(t("dramaturgyEditor.direction.pauseAfter")), row.pause_after)}
             </div>`;
             })
@@ -1443,7 +1421,7 @@ customElements.define(
           </div>
         </div>
       `;
-      const ids = { text: "text", action: "action", style: "style", emotion: "emotion", pace: "pace", dynamics: "dynamics", pause_after: "pause" };
+      const ids = { text: "text", emotion: "emotion", pace: "pace", pause_after: "pause" };
       const changed = this.wireSceneSave(body, "direction", entry, () =>
         rows.map((row, i) => {
           const values = { line: row.line };

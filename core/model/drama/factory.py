@@ -247,12 +247,11 @@ def build_dialogue(
     line_id: str,
     cast_id: str,
     text: str,
-    action: Optional[str] = None,
     direction: Optional[Direction] = None,
     translations: Optional[list[Translation]] = None,
     situation: Optional[Situation] = None,
 ) -> Dialogue:
-    return Dialogue(order, line_id, cast_id, text, action, direction, translations, situation)
+    return Dialogue(order, line_id, cast_id, text, direction, translations, situation)
 
 
 # 固有の属性を持たない原稿の要素。種類の名前(モデル定義YAMLのtype)→クラス
