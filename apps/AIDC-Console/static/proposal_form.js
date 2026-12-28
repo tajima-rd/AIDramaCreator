@@ -3,6 +3,8 @@
  * ProposalForm — 企画書(Proposal)のフォーム。Dramaturgy EditorのProposalタブと、AI EditorのProposalタブで共通に使う。
  * 題・キャッチコピー・ログライン・企画意図・対象地域・あらすじ・登場人物(名前と説明の行を追加・削除)を編集し、Saveで
  * 呼び出し側(onSave)に、下書きへ重ねる企画書の値(空の項目はnull=消す。登場人物は一覧ごと)を渡す。
+ * 登場人物は、名前から書く新しい行と、プロジェクトに登録済みの人物(charactersOf()が返す一覧)から選んだ行を足せる。登録済みの人物とは
+ * 名前で結び付き(前後の空白は無視。サーバーのproposal.registered_charactersと同じ)、AI EditorのProposalではその設定が生成AIに渡る。
  * withImportならImport from YAML(企画書のYAMLをフォームに読み込む。下書きにはSaveで入る)を置く。
  * textField/escapeHtml/escapeAttr/showToast/jsyamlをグローバル利用する。入力欄のidは"pp_"で始まる(1画面に1つだけ置く)。
  */
@@ -56,9 +58,10 @@ function proposalFromYaml(text) {
 
 class ProposalForm {
   // onSave(values)は、下書きへ重ねる企画書の値を受け取って保存する(失敗は呼び出し側で知らせる)
-  constructor(container, { onSave, withImport = false }) {
+  constructor(container, { onSave, charactersOf = () => [], withImport = false }) {
     this.container = container;
     this.onSave = onSave;
+    this.charactersOf = charactersOf;
     this.withImport = withImport;
   }
 
@@ -83,7 +86,14 @@ class ProposalForm {
           <label>${escapeHtml(t("proposal.field.characters"))}</label>
           <div id="pp_characters"></div>
           <div class="field-hint">${escapeHtml(t("proposal.hint.characters"))}</div>
-          <div><button type="button" class="btn" id="pp_add_character">${iconLabel("add", escapeHtml(t("proposal.addCharacter")))}</button></div>
+          <div class="proposal-character-add">
+            <button type="button" class="btn" id="pp_add_character">${iconLabel("add", escapeHtml(t("proposal.addCharacter")))}</button>
+            <span class="proposal-character-existing">
+              <select id="pp_existing_character" aria-label="${escapeAttr(t("proposal.existingCharacter"))}"></select>
+              <button type="button" class="btn" id="pp_add_existing">${iconLabel("add", escapeHtml(t("proposal.addExistingCharacter")))}</button>
+            </span>
+          </div>
+          <div class="field-hint">${escapeHtml(t("proposal.hint.existingCharacters"))}</div>
         </div>
         <div class="panel-actions panel-actions--sticky">
           ${this.withImport ? `<button type="button" class="btn" id="pp_import">${iconLabel("import", escapeHtml(t("proposal.importYaml")))}</button>` : ""}
@@ -105,6 +115,15 @@ class ProposalForm {
     this.container.querySelector("#pp_add_character").addEventListener("click", () => {
       UnsavedInput.mark();
       this.renderCharacters([...this.readCharacters(), { name: "", description: "" }]);
+    });
+    this.container.querySelector("#pp_add_existing").addEventListener("click", () => {
+      const name = this.container.querySelector("#pp_existing_character").value;
+      if (!name) return;
+      UnsavedInput.mark();
+      this.renderCharacters([...this.readCharacters(), { name, description: "" }]);
+    });
+    this.container.querySelector("#pp_characters").addEventListener("input", (ev) => {
+      if (ev.target.classList.contains("pc-name")) this.refreshExisting();
     });
     this.container.querySelector("#pp_save").addEventListener("click", async (ev) => {
       const button = ev.currentTarget;
@@ -143,6 +162,7 @@ class ProposalForm {
     const container = this.container.querySelector("#pp_characters");
     if (characters.length === 0) {
       container.innerHTML = `<p class="field-hint">${escapeHtml(t("proposal.noCharacters"))}</p>`;
+      this.refreshExisting();
       return;
     }
     container.innerHTML = characters
@@ -155,6 +175,7 @@ class ProposalForm {
         <div class="field">
           <input type="text" class="pc-description" placeholder="${escapeAttr(t("proposal.characterDescription"))}" value="${escapeAttr(c.description || "")}">
         </div>
+        <span class="dataset-badge pc-registered" title="${escapeAttr(t("proposal.registeredTitle"))}" hidden>${escapeHtml(t("proposal.registered"))}</span>
         <button type="button" class="btn btn-icon pc-remove" ${iconOnlyAttrs(t("proposal.removeCharacter"))}>${iconSvg("delete")}</button>
       </div>`
       )
@@ -168,6 +189,26 @@ class ProposalForm {
         this.renderCharacters(current);
       });
     });
+    this.refreshExisting();
+  }
+
+  // 登録済みの人物の選択肢(まだ行に無い人物だけ)と、登録済みの人物と名前が同じ行の印を、今の入力に合わせる
+  refreshExisting() {
+    const registered = [...new Set(this.charactersOf().map((c) => (c.name || "").trim()).filter(Boolean))];
+    const rows = [...this.container.querySelectorAll(".proposal-character-row")];
+    const used = new Set(rows.map((row) => row.querySelector(".pc-name").value.trim()));
+    for (const row of rows) {
+      row.querySelector(".pc-registered").hidden = !registered.includes(row.querySelector(".pc-name").value.trim());
+    }
+    const select = this.container.querySelector("#pp_existing_character");
+    const candidates = registered.filter((name) => !used.has(name));
+    const selected = select.value;
+    select.innerHTML = candidates.length
+      ? candidates.map((name) => `<option value="${escapeAttr(name)}">${escapeHtml(name)}</option>`).join("")
+      : `<option value="">${escapeHtml(registered.length ? t("proposal.allExistingAdded") : t("proposal.noExistingCharacters"))}</option>`;
+    if (candidates.includes(selected)) select.value = selected;
+    select.disabled = !candidates.length;
+    this.container.querySelector("#pp_add_existing").disabled = !candidates.length;
   }
 
   readCharacters() {

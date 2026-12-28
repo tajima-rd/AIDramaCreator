@@ -4,14 +4,17 @@ AI EditorのProposal(企画書)の工程。相談相手はScriptwriter、タス�
 企画書は作品制作の初期シードで、仮の設定でよい(docs/model_design.md)。
 """
 
+from collections.abc import Sequence
 from typing import Optional
 
 from pydantic import BaseModel, Field
 
 from core.genai.prompt import BulletInstruction, MandatoryRule, Prompt, Section
 from core.model.agent.base_agent import BaseAgent
+from core.model.drama import Cast, Character
 from core.model.drama.proposal import Proposal, ProposalCharacter
 from core.prompt.agent_instruction import agent_task_sections
+from core.prompt.ai_build.casting import cast_text
 from core.prompt.ai_build.common import (
     COMMON_RULES,
     DIALOGUE_RULES,
@@ -20,6 +23,7 @@ from core.prompt.ai_build.common import (
     EvidenceItem,
 )
 from core.prompt.character_import import proposal_text
+from core.prompt.character_profile import character_profile
 
 TASK = "draft_proposal"
 
@@ -56,6 +60,10 @@ PROPOSAL_GUIDE = [
     "企画書は、音声ドラマの制作を始めるための初期シード(仮の設定でよい)。項目は、題・キャッチコピー・ログライン・企画意図・"
     "対象地域・あらすじ・登場人物(名前と説明)。",
     "企画書の題・あらすじ・登場人物は、作品の正式な題・あらすじ・人物とは別に持つ(後で作品を作るときの元になる)。",
+    "「登録済みの登場人物の設定」は、企画書の登場人物のうち、プロジェクトに登録済みの人物の設定と、この作品での配役。あらすじ・登場人物の説明等は、"
+    "この設定(人物像・話し方・経歴・人物関係・役の重さ)に沿わせ、食い違う内容を書かない。",
+    "登録済みの登場人物は、利用者が求めない限り、登場人物から外さず、名前を変えない(名前で登録済みの人物と結び付くため)。"
+    "説明には、設定の写しではなく、この作品での役割を書く。",
     "企画書は、作品の入力の言語(無ければ利用者の言語)で書く。",
 ]
 
@@ -81,9 +89,31 @@ def proposal_prompt(agent: Optional[BaseAgent], mode: BuildMode) -> Prompt:
     )
 
 
-def proposal_context(proposal: Proposal, input_language: Optional[str]) -> str:
-    """生成AIに渡す今の企画書(最新の利用者の発言に添える)。"""
+def registered_characters(proposal: Proposal, characters: Sequence[Character]) -> list[Character]:
+    """企画書の登場人物のうち、プロジェクトに登録済みの人物。名前(前後の空白は無視)が同じなら同じ人物とみなす
+    (企画書の取り込みと同じ決まり。docs/architecture.md 9節)。"""
+    names = {(c.name or "").strip() for c in proposal.characters} - {""}
+    return [c for c in characters if (c.name or "").strip() in names]
+
+
+def proposal_context(
+    proposal: Proposal,
+    input_language: Optional[str],
+    characters: Sequence[Character] = (),
+    casts: Sequence[Cast] = (),
+) -> str:
+    """生成AIに渡す今の企画書(最新の利用者の発言に添える)。charactersはプロジェクトの人物、castsはこの作品の配役で、
+    企画書の登場人物に名前のある人物の分だけを添える。"""
     lines = [proposal_text(proposal)]
+    registered = registered_characters(proposal, characters)
+    if registered:
+        lines += ["", "# 登録済みの登場人物の設定"]
+        # 人物設定の見出し(#・##)を、この節の下の深さ(##・###)にする
+        lines += [("#" + character_profile(c)).replace("\n## ", "\n### ") for c in registered]
+        ids = {c.id for c in registered}
+        cast_lines = [cast_text(cast) for cast in casts if cast.character.id in ids]
+        if cast_lines:
+            lines += ["", "# 登録済みの登場人物の、この作品での配役", *cast_lines]
     if input_language:
         lines.append(f"(作品の入力の言語: {input_language})")
     return "\n".join(lines)

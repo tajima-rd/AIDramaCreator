@@ -36,11 +36,12 @@ BUILD_STEPS: list[BuildStep] = [
     BuildStep("characters", "Characters", "scriptwriter", "create_character", True),
     BuildStep("groups", "Groups", "scriptwriter", "create_character_group", True),
     BuildStep("relationships", "Relationships", "scriptwriter", "create_relationship", True),
+    # 役の重さ・演じ方を踏まえてあらすじを書けるように、配役はあらすじの前(2026-12-28ユーザー決定)。
+    # 声を選ぶタスク(assign_voice)も、この工程で担う(core.prompt.ai_build.casting)
+    BuildStep("casting", "Casting", "casting_director", "cast_character", True),
     BuildStep("synopsis", "Synopsis", "scriptwriter", "write_synopsis", True),
     # 全シーンを1回で書かせると応答の長さの上限に達するので、1シーンずつ(2026-12-16ユーザー決定)
     BuildStep("scenes", "Scenes", "scriptwriter", "write_synopsis", True, per_scene=True),
-    # 声を選ぶタスク(assign_voice)も、この工程で担う(core.prompt.ai_build.casting)
-    BuildStep("casting", "Casting", "casting_director", "cast_character", True),
     BuildStep("script", "Script", "scriptwriter", "write_dialogue", True, per_scene=True),
     BuildStep("direction", "Direction", "director", "direct_scene", True, per_scene=True),
     # 訳文(StageManager。シーンごと・言語ごと。2026-12-14ユーザー決定)

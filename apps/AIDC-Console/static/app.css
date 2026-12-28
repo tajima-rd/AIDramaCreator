@@ -587,6 +587,11 @@ input[type=file]:disabled::file-selector-button { opacity: 0.5; cursor: default;
 .proposal-character-row { align-items: center; margin-bottom: 6px; }
 .proposal-character-row > .field.proposal-character-name { flex: 0 0 160px; }
 .proposal-character-row > .field { gap: 0; }
+.proposal-character-row > .pc-registered { flex: 0 0 auto; }
+.proposal-character-add { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.proposal-character-existing { display: flex; gap: 6px; min-width: 0; }
+.proposal-character-existing > select { flex: 0 1 200px; min-width: 0; }
+.proposal-character-existing > .btn { flex: 0 0 auto; }
 .panel-form-row { display: flex; gap: 10px; }
 .panel-form-row > .field { flex: 1 1 0; }
 /* AI EditorのScenes: シーンの挿入の欄(Act・Position・Titleとボタン)。ボタンは入力欄の下端に揃える */

@@ -141,7 +141,7 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
   headless Chromeで、手元のllama.cpp(Gemma 4 26B-A4B)による取り込み・矛盾の確認・キャンセル、名前だけの人物の追加、同名の拒否、まとまり・人物関係の表示、
   使われている人物関係の削除の拒否、Save Versionを確かめた(手元の生成AIでは1回に約3分かかった。[known_issues.md](known_issues.md))。
 - AI Editor(`ai_build_panel.js`、Edit > AI Editor、2026-10-02): 生成AIと相談しながら作品を作るパネル([architecture.md](architecture.md) 10節)。
-  左に参照する資料・チャット(Dialogue/One-shot Draft)、右に工程のタブ(Proposal・Characters・Groups・Relationships・Synopsis・Scenes・Casting・Script・Direction)と
+  左に参照する資料・チャット(Dialogue/One-shot Draft)、右に工程のタブ(Proposal・Characters・Groups・Relationships・Casting・Synopsis・Scenes・Script・Direction・Translation)と
   その内容(企画書のフォーム、人物パネル・Dramaturgy Editorの該当タブを埋め込んだもの)。人物の工程(2026-10-02)は追加と更新だけで削除しない。
   Gemma(`gemma-4-31b-it`)で、企画書から人物4人・まとまり・向きのある関係6つを作れることを確かめた(約90秒)。
   提案は会話の中に変わる項目を出し、Apply・Undo。Clear・Save Version。会話は作品ごとに保存し、パネルを開き直すと続きから。
@@ -149,6 +149,9 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
   APIは`ai_build`(`GET /projects/{id}/ai-build/steps`、`GET|POST|DELETE .../ai-build/{工程}/messages`、`POST .../ai-build/messages/{id}/apply|undo`)。
   企画書のフォームはDramaturgy Editorと共通(`proposal_form.js`)。headless Chromeで、生成AIを決まった応答に差し替えたサーバーにより、
   対話・ワンショット・Apply・Undo・フォームの直接の保存・Save Version・開き直し・Clearを確かめた。
+- 企画書の登場人物に既存の人物を指定(2026-12-28): 「新規キャラクターの追加」と「既存のキャラクターから追加」。AI EditorのProposalの工程で、登録済みの人物の
+  設定とこの作品での配役を生成AIに渡す。工程の順はCastingをSynopsisの前に移し、Synopsis・Scenesにも配役を渡す([architecture.md](architecture.md) 10節)。
+  テストは`tests/api/test_ai_build.py`・`test_ai_build_synopsis.py`・`tests/gui/test_console_proposal_characters.py`。本物の生成AIではまだ確かめていない。
 - AI EditorのCharactersの工程で語尾の追加・更新(2026-12-17): 種類ごとに重ね、返さなかった種類は残す。提案の中身にも語尾を出す。
   Reconcile from Scriptの人物の工程も同じ形を使うので、語尾を直せる。テストは`tests/api/test_ai_build_world.py`・`tests/gui/test_console_endings.py`。本物の生成AIではまだ確かめていない。
 - AI EditorのSynopsisの工程(2026-10-05): Scriptwriterの`write_synopsis`で、作品全体のあらすじと、今ある幕の題・あらすじを書く

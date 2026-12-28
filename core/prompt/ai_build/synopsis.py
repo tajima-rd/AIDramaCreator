@@ -15,6 +15,7 @@ from core.genai.prompt import BulletInstruction, ForbiddenRule, MandatoryRule, P
 from core.model.agent.base_agent import BaseAgent
 from core.model.drama import Act, Dramaturgy, Location, Scene
 from core.prompt.agent_instruction import agent_task_sections
+from core.prompt.ai_build.casting import cast_text
 from core.prompt.ai_build.common import COMMON_RULES, BuildMode, EvidenceItem
 from core.prompt.character_import import proposal_text
 from core.prompt.character_profile import character_profile
@@ -44,6 +45,7 @@ GUIDE = [
     "作品全体のあらすじ(メタメタストーリー)は、物語の始まりから結末までの流れを、主な人物と場所を挙げて書く。",
     "幕のあらすじ(メタストーリー)は、その幕で起きること・人物の変化・次の幕へのつながりを書く。幕どうしで流れがつながるようにする。",
     "企画書(特に企画意図・あらすじ・対象地域)、この作品の登場人物と人物関係、作品で使う場所(案内すること・事実)を元にする。",
+    "「配役」があれば、役の重さに合わせる(主役を物語の中心に置き、脇役・端役はそれに応じた扱いにする)。",
     "幕にシーンがあれば、そのシーンの題・場所・あらすじと食い違わないようにする。",
     "あらすじは、作品の入力の言語(無ければ利用者の言語)で書く。",
     "幕は「今の幕」の番号で指す。提案には、変える幕だけを入れる。",
@@ -124,12 +126,15 @@ def location_lines(location: Location, indent: str = "") -> list[str]:
 
 
 def dramaturgy_background(dramaturgy: Dramaturgy) -> list[str]:
-    """あらすじを書く元になる内容(企画書・登場人物・場所・作品の題・言語・作品全体のあらすじ)。"""
+    """あらすじを書く元になる内容(企画書・登場人物・配役・場所・作品の題・言語・作品全体のあらすじ)。
+    配役が無ければ、配役の節は書かない(配役の前にあらすじを書いてもよい)。"""
     lines = [proposal_text(dramaturgy.proposal), "", "# この作品の登場人物"]
     # 人物設定の見出し(#・##)を、この節の下の深さ(###・####)にする
     lines += [
         ("##" + character_profile(c)).replace("\n## ", "\n#### ") for c in dramaturgy.characters
     ] or ["(まだいない。AI EditorのCharactersの工程で作る)"]
+    if dramaturgy.casts:
+        lines += ["", "# 配役", *[cast_text(cast) for cast in dramaturgy.casts]]
     lines += ["", "# 作品で使う場所"]
     lines += [line for loc in dramaturgy.locations for line in location_lines(loc)] or ["(まだ無い)"]
     lines += ["", f"# 作品: {dramaturgy.title}"]
@@ -140,7 +145,7 @@ def dramaturgy_background(dramaturgy: Dramaturgy) -> list[str]:
 
 
 def synopsis_context(dramaturgy: Dramaturgy) -> str:
-    """生成AIに渡す今の内容(企画書・登場人物・場所・今の作品と幕のあらすじ、幕のシーン)。"""
+    """生成AIに渡す今の内容(企画書・登場人物・配役・場所・今の作品と幕のあらすじ、幕のシーン)。"""
     lines = dramaturgy_background(dramaturgy)
     lines += ["", "# 今の幕"]
     acts = ordered_acts(dramaturgy)

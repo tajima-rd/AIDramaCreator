@@ -29,9 +29,9 @@ Web GUIで、利用者が書くか、生成AIのエージェントに提案さ�
     ▼
 人物・まとまり・人物関係(プロジェクトの世界観。Character Editor・AI EditorのCharacters/Groups/Relationships)
     ▼
-作品・幕のあらすじ(AI EditorのSynopsis) → シーンの題・あらすじ(Scenes。場所の地図からも作れる)
+配役と声(AI EditorのCasting。演者=音声合成の話者)
     ▼
-配役と声(Casting。演者=音声合成の話者)
+作品・幕のあらすじ(Synopsis) → シーンの題・あらすじ(Scenes。場所の地図からも作れる)
     ▼
 読み上げ台本(Script。1シーンずつ台詞)
     ▼

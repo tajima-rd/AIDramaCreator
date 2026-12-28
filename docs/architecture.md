@@ -766,6 +766,12 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   (Script・Direction・Translationの入力は描き直しても残る。下のSave All)。ほかの工程でSaveしていない入力があれば、Apply・Undoの前に確かめ、
   送信・一括の下書きの前には先に保存を求める(2026-12-17)。ApplyやUndoが断られたとき・Send to All Scenesが終わったときは、下書きが変わっていないので右側を描き直さない。
 - 企画書のフォームは、Dramaturgy EditorのProposalタブと共通の部品(`proposal_form.js`の`ProposalForm`)。
+- **企画書の登場人物に、登録済みの人物を使う**(2026-12-28ユーザー決定・実装): 登場人物の追加は「新規キャラクターの追加」(空の行)と
+  「既存のキャラクターから追加」(プロジェクトの人物から選ぶ)に分ける。
+  - 企画書は人物への参照を持たず、**名前で結び付く**(前後の空白は無視。9節の取り込みと同じ決まり)。名前を書いて一致したときも同じで、行に「登録済み」の印が出る。
+  - Proposalの工程では、結び付いた人物の設定(`character_profile`)と、この作品での配役を生成AIに渡す(`proposal.proposal_context`)。
+    ほかの人物は渡さない。登録済みの人物は、利用者が求めない限り、外したり名前を変えたりしないよう指示する。
+  - 作品の登場人物(`Dramaturgy.characters`)には加えない(加えるのはCharactersの工程・取り込み)。
 - **人物の工程は3つのタブに分ける**(2026-10-02ユーザー決定): Characters(Scriptwriterの`create_character`。人物の一覧を作り、
   まとまりと人物関係も大まかに作る)・Groups(`create_character_group`。まとまりの詳細を固める)・Relationships(`create_relationship`。
   人物関係の詳細を固める)。詳細はタブを切り替えて固める。
@@ -794,11 +800,13 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   - 選んだ声は演者(`Actor`)の話者・提供元・モデルにする(演者がいなければ「<人物>役の演者」を作る)。選んである声は、利用者が求めたときか
     条件に合わなくなったときだけ変えさせる。プロンプトは`core/prompt/ai_build/casting.py`、部分YAMLは`ai_build_patch.cast_patch`。
   - 統合前のAuditionの会話は、画面に出ない(DBには残る。選んだ声は作品に入っている)。
-- **あらすじの工程はSynopsisのタブ**(2026-10-05ユーザー決定・実装。Relationshipsの後、Castingの前): Scriptwriterの`write_synopsis`で、
+- **あらすじの工程はSynopsisのタブ**(2026-10-05ユーザー決定・実装。Castingの後、Scenesの前): Scriptwriterの`write_synopsis`で、
   作品全体のあらすじ(メタメタストーリー)と、幕ごとの題・あらすじ(メタストーリー)を書く。シーンのあらすじ(プロット)は次のScenesの工程。
   - **更新だけ**: 生成AIは今ある幕を番号(1から。`order`の順)で指し、幕を増やしも減らしもさせない(幕数は利用者がActsタブで決める)。
     無い番号の幕は外して注意を返す。空の値では既存の値を消さない(対話でもワンショットでも)。
-  - 生成AIには、企画書・この作品の登場人物(人物設定)・作品で使う場所・今の作品と幕のあらすじ・幕のシーン(題・場所・あらすじ。食い違わないように)を渡す。
+  - **配役はあらすじの前に決める**(2026-12-28ユーザー決定・実装。工程のタブもCasting → Synopsis → Scenesの順。以前はScenesの後): 役の重さ・演じ方を踏まえて
+    書けるように、SynopsisとScenesの工程に今の配役を渡す。配役が無くても断らない(順は勧めるだけで、強制しない)。
+  - 生成AIには、企画書・この作品の登場人物(人物設定)・配役・作品で使う場所・今の作品と幕のあらすじ・幕のシーン(題・場所・あらすじ。食い違わないように)を渡す。
   - 右側はDramaturgy Editorの埋め込み専用のSynopsis(作品のあらすじと全部の幕の題・あらすじを1つのSaveで直す。`loadEmbedded`)。
   - 提案の部分YAMLは`ai_build_patch.synopsis_patch`、プロンプトは`core/prompt/ai_build/synopsis.py`。
 - **シーンのあらすじの工程はScenesのタブ**(2026-10-05ユーザー決定・実装。Synopsisの後): Scriptwriterの`write_synopsis`で、シーンごとの題・あらすじを書く。
@@ -823,7 +831,7 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
     生成AIの提案は作るときに番号をシーンのidに置き換えて部分YAMLにする(`ai_build_patch.scene_synopsis_patch`)ので、挿入の後にApplyしても正しいシーンに当たる
     (提案の表示の番号だけが古くなる)。
   - 提案の部分YAMLは`ai_build_patch.scene_synopsis_patch`、プロンプトは`core/prompt/ai_build/scene_synopsis.py`。
-- **読み上げ台本の工程はScriptのタブ**(2026-10-05ユーザー決定・実装。Castingの後): Scriptwriterの`write_dialogue`で、**1シーンずつ**台詞
+- **読み上げ台本の工程はScriptのタブ**(2026-10-05ユーザー決定・実装。Scenesの後): Scriptwriterの`write_dialogue`で、**1シーンずつ**台詞
   (`Scene.script`の話者と台詞の並び)を書く。演出付きの原稿(`Scene.elements`。Director)は扱わない(後で別の工程にする)。
   - 右側の上でシーンを選ぶ(既定は最初のシーン)。会話もシーンごとに分ける(上の「会話は作品ごとに1本」)。
   - **話者は配役済みの人物だけ**: 生成AIは人物の名前で指し、配役にいない人物の行・空の行は外して注意を返す(画面に出す提案も、反映する行だけ)。

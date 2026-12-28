@@ -349,6 +349,7 @@ customElements.define(
 
     async reloadContent() {
       const content = await this.draft.content();
+      this.characters = content.characters || []; // プロジェクトの人物(企画書に既存の人物を足すため)
       this.dramaturgy = (content.dramaturgies || []).find((d) => d.id === this.dramaturgyId) || null;
     }
 
@@ -618,6 +619,7 @@ customElements.define(
       }
       if (this.activeStep === "proposal") {
         new ProposalForm(view, {
+          charactersOf: () => this.characters || [],
           onSave: async (values) => {
             try {
               await this.draft.edit({ dramaturgies: [{ id: this.dramaturgyId, proposal: values }] });

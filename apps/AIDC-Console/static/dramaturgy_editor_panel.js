@@ -1775,6 +1775,7 @@ customElements.define(
     renderProposalTab(body) {
       new ProposalForm(body, {
         withImport: true,
+        charactersOf: () => (this.content && this.content.characters) || [],
         onSave: async (values) => {
           try {
             await this.editDramaturgy({ proposal: values });

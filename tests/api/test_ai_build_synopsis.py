@@ -134,3 +134,27 @@ def test_history_includes_previous_synopsis_proposal(client, ctx, fake):
     # 会話は工程ごと
     assert len(_messages(client, ctx, step="synopsis")) == 4
     assert _messages(client, ctx, step="proposal") == []
+
+
+@pytest.mark.parametrize("step", ["synopsis", "scenes"])
+def test_casts_are_passed(client, ctx, step):
+    """配役(役の重さ)は、作品のあらすじとシーンのあらすじの両方に渡す。配役が無ければ節を書かない。"""
+    from core.infra.io.model_definition_reader import build_model_definition_from_yaml
+    from core.prompt.ai_build.scene_synopsis import scene_synopsis_context
+    from core.prompt.ai_build.synopsis import synopsis_context
+
+    def context():
+        model = build_model_definition_from_yaml(client.get(f"{ctx['base']}/content").text)
+        dramaturgy = model.dramaturgies[0]
+        if step == "synopsis":
+            return synopsis_context(dramaturgy)
+        return scene_synopsis_context(dramaturgy, dramaturgy.acts[0].scenes[0].id)
+
+    assert "# 配役" not in context()
+    key = parse_yaml(client.get(f"{ctx['base']}/content"))["characters"][0]["key"]
+    patch = (
+        f"dramaturgies: [{{id: {ctx['dramaturgy_id']}, "
+        f"casts: [{{key: c1, character: {{ref: {key}}}, billing: lead}}]}}]"
+    )
+    assert client.post(f"{ctx['base']}/edit", content=patch).status_code == 200
+    assert "# 配役\n* 西谷: 主役" in context()

@@ -6,6 +6,7 @@ AI Editor(routers/ai_build.py)の結合テスト。生成AIは偽物に差し替
 - ワンショット下書きは企画書を丸ごと置き換える提案、対話は変わった項目だけの提案(空で返した項目は変えない)
 - 提案は記録されるだけで下書きは変わらず、Applyで下書きに重なり、Undoで戻る。後に別の変更があればUndoは400
 - 2回目からは今の工程の会話の履歴を渡す。作品のScriptwriterの文面を指示に含める(いなければプロジェクトの既定)
+- 企画書の登場人物と同じ名前の登録済みの人物は、設定とこの作品での配役を渡す(ほかの人物は渡さない)
 - 資料は、添付できれば添付し、できなければテキストにして渡す
 - 生成AIの呼び出しの失敗は502で、発言を記録しない。Clearで今の工程の会話を消す
 """
@@ -149,15 +150,47 @@ def test_steps_are_listed_with_availability(client, ctx):
         ("characters", True),
         ("groups", True),
         ("relationships", True),
+        ("casting", True),
         ("synopsis", True),
         ("scenes", True),
-        ("casting", True),
         ("script", True),
         ("direction", True),
         ("translation", True),
     ]
     assert steps[0]["role_name"] == "scriptwriter" and steps[0]["task_code"] == "draft_proposal"
     assert steps[-1]["per_scene"] and steps[-1]["per_language"] and steps[-1]["role_name"] == "stage_manager"
+
+
+def test_registered_characters_and_casts_are_passed(client, ctx, fake):
+    world = """
+characters:
+  - {key: a, name: 西谷, age: 50代, speech_style: {tone: 丁寧}}
+  - {key: b, name: 無関係な人, age: 20代}
+"""
+    assert client.post(f"{ctx['base']}/edit", content=world).status_code == 200
+    content = parse_yaml(client.get(f"{ctx['base']}/content"))
+    keys = [c["key"] for c in content["characters"]]
+    patch = {
+        "dramaturgies": [
+            {
+                "id": ctx["dramaturgy_id"],
+                "characters": [{"ref": k} for k in keys],
+                "casts": [
+                    {"key": "ca", "character": {"ref": keys[0]}, "billing": "lead"},
+                    {"key": "cb", "character": {"ref": keys[1]}, "billing": "minor"},
+                ],
+            }
+        ]
+    }
+    resp = client.post(f"{ctx['base']}/edit", content=yaml.safe_dump(patch, allow_unicode=True))
+    assert resp.status_code == 200, resp.text
+    fake["generator"] = _FakeGenerator(_reply(has_proposal=False))
+    assert _send(client, ctx, "dialogue", "相談").status_code == 200
+    request = fake["generator"].calls[0]["messages"][-1].text
+    assert "# 登録済みの登場人物の設定\n## 西谷" in request
+    assert "* 年齢: 50代" in request and "* 口調: 丁寧" in request
+    assert "* 西谷: 主役" in request
+    assert "無関係な人" not in request
 
 
 def test_one_shot_proposes_whole_proposal_and_apply_undo(client, ctx, fake):

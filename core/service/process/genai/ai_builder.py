@@ -408,7 +408,9 @@ _HANDLERS: dict[str, _StepHandler] = {
     "proposal": _StepHandler(
         proposal_prompts.ProposalReply,
         lambda agent, code, mode: proposal_prompts.proposal_prompt(agent, mode),
-        lambda project, model, dramaturgy, scene_id: proposal_prompts.proposal_context(dramaturgy.proposal, dramaturgy.input_language),
+        lambda project, model, dramaturgy, scene_id: proposal_prompts.proposal_context(
+            dramaturgy.proposal, dramaturgy.input_language, model.characters, dramaturgy.casts
+        ),
         lambda project, content, dramaturgy, scene_id, code, reply, mode: proposal_patch(dramaturgy, reply, mode),
         lambda reply: reply.proposal.model_dump(),
     ),
