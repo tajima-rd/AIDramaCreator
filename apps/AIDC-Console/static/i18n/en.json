@@ -1454,6 +1454,8 @@
     "record": "Record",
     "rerecord": "Re-record",
     "recordAll": "Record All ({{count}})",
+    "downloadAll": "Download All ({{count}})",
+    "downloadAllTitle": "Save the recordings in the selected language as one zip. Files are named like \"scene-01-title.mp3\", numbered in scene order across the whole work.",
     "hint": "Synthesizes each line of the directed script with the actor's voice and makes one audio file per scene (speech synthesis is called for every line, which costs money). The script is read from this screen's draft (including unconfirmed changes). Recording again overwrites.",
     "confirmOne": "Synthesize {{count}} line(s) (this costs money)?",
     "confirmAll": "Synthesize {{scenes}} scene(s), {{lines}} line(s) in order (this costs money; existing audio is overwritten).",

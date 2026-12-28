@@ -5,9 +5,13 @@
 音声が無ければ404、音声合成の呼び出しの失敗は502。プロジェクト・下書きの不在はapi/main.pyの共通の例外ハンドラが404にする。
 """
 
+import os
+from typing import Optional
+
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 
 from api.routers._http import _bad_request, _not_found
 from api.yaml_io import parse_yaml_body, yaml_response
@@ -92,13 +96,32 @@ async def suggest_recording_setting(project_id: str, dramaturgy_id: str, request
         ) from exc
 
 
+@router.get("/projects/{project_id}/recordings/{dramaturgy_id}/{language}/archive.zip")
+async def export_recordings(project_id: str, dramaturgy_id: str, language: str, draft_id: str):
+    """その言語の音声をまとめたzip(YAMLではない)。"""
+    try:
+        path = await run_in_threadpool(recording_api.export_recordings, project_id, draft_id, dramaturgy_id, language)
+    except (ProjectNotFoundError, DraftNotFoundError):
+        raise
+    except KeyError as exc:
+        raise _not_found(exc) from exc
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+    return FileResponse(path, media_type="application/zip", background=BackgroundTask(os.remove, path))
+
+
 @router.get("/projects/{project_id}/recordings/{dramaturgy_id}/{language}/{scene_id}.mp3")
-async def recording_file(project_id: str, dramaturgy_id: str, language: str, scene_id: str):
-    """音声のファイルそのもの(YAMLではない)。ブラウザで再生できるようinlineで返す。"""
+async def recording_file(
+    project_id: str, dramaturgy_id: str, language: str, scene_id: str, filename: Optional[str] = None
+):
+    """音声のファイルそのもの(YAMLではない)。ブラウザで再生できるようinlineで返す。filenameは保存するときの名前
+    (一覧のdownload_name。ブラウザはリンクのdownload属性より応答の名前を優先するので、応答に付ける)。"""
     try:
         path = recording_api.recording_file(project_id, dramaturgy_id, language, scene_id)
     except KeyError as exc:
         raise _not_found(exc) from exc
     except ValueError as exc:
         raise _bad_request(exc) from exc
-    return FileResponse(path, media_type=MEDIA_TYPE, filename=f"{scene_id}.mp3", content_disposition_type="inline")
+    return FileResponse(
+        path, media_type=MEDIA_TYPE, filename=filename or f"{scene_id}.mp3", content_disposition_type="inline"
+    )

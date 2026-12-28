@@ -28,6 +28,7 @@ class RecordingSceneInfo(BaseModel):
     recorded: bool  # 音声があるか
     recorded_at: Optional[str] = None
     size: Optional[int] = None  # 音声のファイルの大きさ(バイト)
+    download_name: str  # ダウンロードするときの名前(scene-01-題.mp3。番号は作品を通した並び)
 
 
 class RecordingListResult(BaseModel):

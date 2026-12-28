@@ -400,7 +400,12 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
     - **保存先はプロジェクトのフォルダ**: `<プロジェクト>/recordings/<作品のid>/<言語>/<シーンのid>.mp3`(`recording_store`)。生成し直すと上書きし、
       失敗したら前の音声を残す。作品の版(Save Version)とは結び付けない。原稿は編集用の下書き(画面に出ている内容)から読む。
     - API: `GET /projects/{id}/recordings`(言語と、シーンごとの足りないもの・音声の有無)・`POST .../recordings`(1シーンを作る。音声合成の失敗は502)・
-      `GET .../recordings/{作品}/{言語}/{シーン}.mp3`(音声)。処理は`core/service/process/production/scene_recorder.py`。
+      `GET .../recordings/{作品}/{言語}/{シーン}.mp3`(音声。`filename`=保存するときの名前)・
+      `GET .../recordings/{作品}/{言語}/archive.zip`(その言語の音声の一括ダウンロード)。処理は`core/service/process/production/scene_recorder.py`。
+    - **ダウンロードの名前**(2026-12-28ユーザー要望・実装): `scene-01-題.mp3`(一覧の`download_name`)。番号は**作品を通したシーンの順番**(幕ごとに
+      1へ戻すと、幕の違うシーンが同じ番号になり順に並ばない)。2桁で、100シーン以上なら桁を増やす。題が無ければ番号だけ。Chromeはリンクの`download`属性より
+      応答の`Content-Disposition`の名前を優先するので、名前は応答にも付ける。一括ダウンロード(Download All)は、選んでいる言語の、今の作品にあるシーンの
+      音声だけを同じ名前でzipに入れる。書き出しなので、生成AIの処理中も使える。
   - Locations(2026-10-02): 作品が参照する場所と、その間の移動(SiteFlow)。地図の取り込み(Import KML / GeoPackage...。7節)、
     他の作品からの取り込み(下)、場所の名前・案内・事実を書き換え(場所はプロジェクトで共有)、
     移動の向きを決める。形は表示だけ(編集はLocation Editorか取り込みで)。**Make Scenes**は、シーンの無い場所から選んだ幕にシーンを機械的に作る

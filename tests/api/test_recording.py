@@ -13,12 +13,14 @@
 import io
 import os
 import wave
+import zipfile
+from urllib.parse import quote
 
 import pytest
 import yaml
 from pydub import AudioSegment
 
-from core.infra.store import genai_usage_store
+from core.infra.store import genai_usage_store, recording_store
 from core.prompt.recording_setting import CastProfileDraft, RecordingSettingReply
 from core.service.process.genai import recording_setting_suggester
 from core.service.process.production import scene_recorder
@@ -415,3 +417,31 @@ def test_record_scene_keeps_the_time_spent(client, ctx, speech, project):
     (usage,) = genai_usage_store.list_usages(project.layout.project_db_path)
     assert (usage.dramaturgy_id, usage.scene_id, usage.language) == (ctx["dramaturgy_id"], ctx["scene_ids"][0], "ja")
     assert (usage.task, usage.calls, usage.succeeded) == ("speech", 2, True)
+
+
+def test_download_names_follow_scene_order_across_acts(client, ctx, project):
+    """名前はscene-01-題.mp3。番号は幕が変わっても続き、使えない文字は置き換える。zipはその言語の音声だけを入れる。"""
+    draft = f"/projects/{ctx['pid']}/drama-drafts/{ctx['draft_id']}"
+    acts = parse_yaml(client.get(f"{draft}/content"))["dramaturgies"][0]["acts"]
+    patch = {"dramaturgies": [{"id": ctx["dramaturgy_id"], "acts": [
+        {"id": acts[0]["id"], "scenes": [{"id": ctx["scene_ids"][2], "title": ""}]},
+        {"order": 1, "scenes": [{"order": 0, "title": 'a/b: "c"?'}]}]}]}
+    resp = client.post(f"{draft}/edit", content=yaml.safe_dump(patch))
+    assert resp.status_code == 200, resp.text
+    scenes = _list(client, ctx)["scenes"]
+    names = [s["download_name"] for s in scenes]
+    assert names == ["scene-01-リフト乗り場.mp3", "scene-02-未演出.mp3", "scene-03.mp3", "scene-04-a_b_ _c__.mp3"]
+
+    base = f"{ctx['url']}/{ctx['dramaturgy_id']}"
+    params = {"draft_id": ctx["draft_id"]}
+    assert client.get(f"{base}/ja/archive.zip", params=params).status_code == 404
+    for language, index in (("ja", 0), ("ja", 3), ("en", 1)):
+        recording_store.save_recording(project.layout, ctx["dramaturgy_id"], language, scenes[index]["scene_id"], b"%d" % index)
+    resp = client.get(f"{base}/ja/archive.zip", params=params)
+    assert resp.status_code == 200 and resp.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(resp.content)) as archive:
+        assert {n: archive.read(n) for n in archive.namelist()} == {names[0]: b"0", names[3]: b"3"}
+
+    # ブラウザは応答の名前を優先するので、応答に付ける
+    resp = client.get(f"{base}/ja/{scenes[0]['scene_id']}.mp3", params={"filename": names[0]})
+    assert resp.headers["content-disposition"] == f"inline; filename*=utf-8''{quote(names[0])}"

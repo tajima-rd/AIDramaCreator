@@ -180,6 +180,8 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
   [architecture.md](architecture.md) 8節「生成AIの処理中のロック」「生成AIを呼ぶボタン」。
 - シーンの想定再生時間(2026-12-16): 任意の設定。AI EditorのScriptの台詞の長さの目安になる([architecture.md](architecture.md) 10節)。列の無いDBでも動く。
   テストは`tests/core/test_drama_draft_editor.py`・`tests/api/test_ai_build_script.py`・`tests/gui`。
+- 音声のダウンロード(2026-12-28): ファイル名を`scene-01-題.mp3`(番号は作品を通したシーンの順番)にし、Recordingタブに選んでいる言語の音声を
+  1つのzipで保存するDownload Allを足した。[architecture.md](architecture.md) 8節。テストは`tests/api/test_recording.py`・`tests/gui/test_console_recording_download.py`。
 - シーンの話す割合(2026-12-28): 配役ごとに台詞の量の割合(%)を決められる(任意)。0%の人物はそのシーンに登場しない。話せる人物が1人なら100%に固定。
   Scriptに指定と実際の割合を出す。[architecture.md](architecture.md) 10節。テストは`tests/core/test_drama_draft_editor.py`・`tests/api/test_ai_build_script.py`・
   `tests/gui/test_console_speech_share.py`(生成AIは偽物。本物の生成AIでは未確認)。

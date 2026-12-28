@@ -19,6 +19,7 @@ const AI_LOCK_VIEW = [
   "[data-ai-view]",
   "#ab_scene",
   "#dr_language",
+  "#dr_download_all",
   "#dtr_language",
   "#rf_filter",
   "#dc_open_character_editor",

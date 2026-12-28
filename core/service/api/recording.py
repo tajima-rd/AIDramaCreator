@@ -8,12 +8,17 @@
 作品・シーン・言語の誤り・足りないもの・音声合成の未設定はValueError。音声合成の呼び出しの失敗はその例外のまま。
 """
 
+import os
+import re
+import tempfile
 from typing import Optional
 
 from core.infra.io.model_definition_reader import ModelDefinition
+from core.infra.io.recording_archive_writer import write_recording_archive
 from core.infra.store import recording_setting_store, recording_store
 from core.infra.store.project_file_store import read_project
 from core.infra.store.project_registry_store import resolve_layout
+from core.infra.store.recording_store import EXTENSION
 from core.infra.store.recording_store import (
     MEDIA_TYPE as MEDIA_TYPE,  # 音声の種類(インターフェースが応答に付ける)
 )
@@ -37,6 +42,9 @@ from core.service.process.edit.term_reading_finder import ReadingFinder
 from core.service.process.genai import recording_setting_suggester
 from core.service.process.production import scene_recorder
 
+_UNSAFE_IN_FILENAME = re.compile(r'[\\/:*?"<>|\x00-\x1f\x7f]')
+_MAX_TITLE_LENGTH = 60  # ファイル名の上限(255バイト)に、日本語の題でも収まる長さ
+
 
 def _dramaturgy(layout: ProjectLayout, draft_id: str, dramaturgy_id: str) -> Dramaturgy:
     model: ModelDefinition = drama_draft_editor.load_draft_model(layout.project_db_path, draft_id)
@@ -53,6 +61,14 @@ def _scenes(dramaturgy: Dramaturgy) -> list[tuple[int, int, Act, Scene]]:
         for act_number, act in enumerate(sorted(dramaturgy.acts, key=lambda a: a.order), start=1)
         for scene_number, scene in enumerate(sorted(act.scenes, key=lambda s: s.order), start=1)
     ]
+
+
+def _download_name(dramaturgy: Dramaturgy, scene: Scene) -> str:
+    """ダウンロードするときの名前(scene-01-題.mp3)。番号は作品を通した並び(幕が変わっても続ける。1から)。"""
+    ids = [s.id for _, _, _, s in _scenes(dramaturgy)]
+    digits = max(2, len(str(len(ids))))
+    title = _UNSAFE_IN_FILENAME.sub("_", (scene.title or "").strip())[:_MAX_TITLE_LENGTH].strip(" .")
+    return f"scene-{ids.index(scene.id) + 1:0{digits}d}" + (f"-{title}" if title else "") + EXTENSION
 
 
 def _scene_info(
@@ -77,6 +93,7 @@ def _scene_info(
         recorded=recording is not None,
         recorded_at=recording.recorded_at if recording else None,
         size=recording.size if recording else None,
+        download_name=_download_name(dramaturgy, scene),
     )
 
 
@@ -125,6 +142,27 @@ def recording_file(project_id: str, dramaturgy_id: str, language: str, scene_id:
     if recording is None:
         raise KeyError(f"音声がありません: {language}/{scene_id}")
     return recording.path
+
+
+def export_recordings(project_id: str, draft_id: str, dramaturgy_id: str, language: str) -> str:
+    """作品の今のシーンの、その言語の音声をまとめたzip(一時ファイルのパス。消すのは呼び出し側)。音声が1つも無ければKeyError。"""
+    layout = resolve_layout(project_id)
+    dramaturgy = _dramaturgy(layout, draft_id, dramaturgy_id)
+    entries: list[tuple[str, str]] = []
+    for _, _, _, scene in _scenes(dramaturgy):
+        recording = recording_store.find_recording(layout, dramaturgy.id, language, scene.id)
+        if recording is not None:
+            entries.append((_download_name(dramaturgy, scene), recording.path))
+    if not entries:
+        raise KeyError(f"音声がありません: {language}")
+    fd, zip_path = tempfile.mkstemp(prefix="aidc-recordings-", suffix=".zip")
+    try:
+        with os.fdopen(fd, "wb") as out:
+            write_recording_archive(entries, out)
+    except BaseException:
+        os.remove(zip_path)
+        raise
+    return zip_path
 
 
 def delete_recordings(project_id: str, dramaturgy_id: str) -> RecordingResetResult:

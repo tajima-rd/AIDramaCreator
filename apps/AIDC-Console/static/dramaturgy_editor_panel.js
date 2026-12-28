@@ -849,6 +849,35 @@ customElements.define(
       if (!list.scenes[index].recorded) list.recorded_total = (list.recorded_total || 0) + 1;
       Object.assign(list.scenes[index], { recorded: scene.recorded, recorded_at: scene.recorded_at, size: scene.size });
       row.outerHTML = this.recordingRowHtml(list.scenes[index]);
+      this.drawDownloadAll();
+    }
+
+    // 一括ダウンロードのボタン(数は、今の言語の音声のあるシーン)
+    drawDownloadAll() {
+      const button = this.querySelector("#dr_download_all");
+      if (!button) return;
+      const count = this.recordingList.scenes.filter((s) => s.recorded).length;
+      button.disabled = this.downloadingAll || !count;
+      setButtonLabel(button, t("recording.downloadAll", { count }));
+    }
+
+    // 今の言語の音声を、1つのzipで保存する
+    async downloadAllRecordings() {
+      if (this.downloadingAll) return;
+      this.downloadingAll = true;
+      this.drawDownloadAll();
+      try {
+        const language = this.recordingLanguage;
+        const name = ((this.dramaturgy && this.dramaturgy.title) || "recordings").replace(/[\\/:*?"<>|]/g, "_");
+        const params = new URLSearchParams({ draft_id: this.draft.draftId });
+        const res = await rawApiFetch(`/projects/${this.projectId}/recordings/${this.dramaturgyId}/${language}/archive.zip?${params}`);
+        await saveBlobToFile(await res.blob(), `${name}_${language}.zip`, { description: "ZIP", accept: { "application/zip": [".zip"] } });
+      } catch (e) {
+        showApiError(e);
+      } finally {
+        this.downloadingAll = false;
+        if (this.recordingList) this.drawDownloadAll();
+      }
     }
 
     // 録音の一覧の、行のほかの部分: 消す音声の数と、直前の録音で失敗したシーン
@@ -858,6 +887,7 @@ customElements.define(
       if (!reset) return;
       reset.disabled = !total;
       setButtonLabel(reset, t("recording.reset", { count: total }));
+      this.drawDownloadAll();
       const box = this.querySelector("#dr-result");
       const key = `${this.projectId}/${this.dramaturgyId}`;
       const result = RecordingJob.results.get(key);
@@ -881,7 +911,8 @@ customElements.define(
 
     recordingUrl(scene) {
       const path = `/projects/${this.projectId}/recordings/${this.dramaturgyId}/${this.recordingLanguage}/${scene.scene_id}.mp3`;
-      return `${state.serverBaseUrl.replace(/\/$/, "")}${path}?t=${encodeURIComponent(scene.recorded_at || "")}`;
+      const params = new URLSearchParams({ filename: scene.download_name, t: scene.recorded_at || "" });
+      return `${state.serverBaseUrl.replace(/\/$/, "")}${path}?${params}`;
     }
 
     // シーン1つの行(状態・音声・録音のボタン)
@@ -897,7 +928,7 @@ customElements.define(
           : "");
       const audio = s.recorded
         ? `<audio controls preload="none" src="${escapeAttr(this.recordingUrl(s))}"></audio>
-           <div class="field-hint">${escapeHtml(new Date(s.recorded_at).toLocaleString())} · <a href="${escapeAttr(this.recordingUrl(s))}" download="act_${s.act_number}_scene_${s.scene_number}.mp3">${escapeHtml(t("common.button.download"))}</a></div>`
+           <div class="field-hint">${escapeHtml(new Date(s.recorded_at).toLocaleString())} · <a href="${escapeAttr(this.recordingUrl(s))}" download="${escapeAttr(s.download_name)}">${escapeHtml(t("common.button.download"))}</a></div>`
         : `<span class="field-hint">${escapeHtml(t("recording.notYet"))}</span>`;
       return `
         <div class="dr-row" data-scene-row="${escapeAttr(s.scene_id)}">
@@ -938,6 +969,8 @@ customElements.define(
           </div>
           <div class="panel-actions">
             <button type="button" class="btn btn-primary" id="dr_all" ${locked || !ready.length ? "disabled" : ""}>${iconLabel("mic", escapeHtml(t("recording.recordAll", { count: ready.length })))}</button>
+            <button type="button" class="btn" id="dr_download_all" title="${escapeAttr(t("recording.downloadAllTitle"))}"
+              >${iconLabel("download", "")}</button>
             <button type="button" class="btn" id="dr_reset" title="${escapeAttr(t("recording.resetTitle"))}"
               >${iconLabel("reset", "")}</button>
           </div>
@@ -970,6 +1003,7 @@ customElements.define(
         if (!confirm(message)) return;
         this.recordScenes(ready);
       });
+      root.querySelector("#dr_download_all").addEventListener("click", () => this.downloadAllRecordings());
       root.querySelector("#dr_reset").addEventListener("click", () => this.resetRecordings());
       this.drawRecordingSummary();
     }
