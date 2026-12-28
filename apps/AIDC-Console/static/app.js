@@ -1007,11 +1007,6 @@ async function mountTermEditor(projectId) {
 // Edit
 // ---------------------------------------------------------------------------
 
-// Edit > New Dramaturgy...: 題・幕数・言語から、空の幕を持つ作品を作り、すぐに確定する(Treeに出る)。エージェントは
-// プロジェクトのユーザー既定(職能ごと)を必ず入れる。
-// 作品の追加専用の下書きを作って確定するため、Dramaturgy Editorの下書きに確定していない変更があると、
-// その下書きが確定できなくなる。そのため、変更があれば先にSave Versionを求める(変更が無ければ、
-// 次にDramaturgy Editorを開くときに作り直される)。
 // Treeの作品の一覧と、開いている編集の画面(Dramaturgy Editor・人物パネル・地図・AI Editor)を読み直す
 // (作品の作成・モデル定義YAMLの取り込みで、画面の持つ下書きの中身が古くなったとき)
 async function reloadOpenedEditors(projectId) {
@@ -1030,6 +1025,31 @@ async function reloadOpenedEditors(projectId) {
   if (analysisPanel) await analysisPanel.load(projectId, analysisPanel.dramaturgyId, dramaturgyTitle(analysisPanel.dramaturgyId));
 }
 
+// 作品を足す専用の下書きを作り、change(下書きのURL)で中身を変えて、すぐに確定する(Treeに出る)。足したらtrue。
+// この確定でDramaturgy Editorの下書きは古い版のものになり、確定できなくなる。そのため、そちらに確定していない変更があれば先に
+// Save Versionを求め(false)、変更が無ければ破棄して新しい版から開き直す。
+async function commitNewDramaturgy(projectId, note, change) {
+  const editor = await findEditorDraft(projectId);
+  if (editor.changeCount > 0) {
+    showToast(t("common.toast.unconfirmedChangesFirst"), "error");
+    return false;
+  }
+  const draft = await apiFetch(`/projects/${projectId}/drama-drafts`, { method: "POST", bodyObj: { title: note } });
+  const base = `/projects/${projectId}/drama-drafts/${draft.draft_id}`;
+  try {
+    await change(base);
+    await apiFetch(`${base}/confirm`, { method: "POST", bodyObj: { note } });
+  } catch (e) {
+    await apiFetch(`${base}/discard`, { method: "POST" }).catch(() => {});
+    throw e;
+  }
+  if (editor.draft) {
+    await apiFetch(`/projects/${projectId}/drama-drafts/${editor.draft.draft_id}/discard`, { method: "POST" });
+  }
+  return true;
+}
+
+// Edit > New Dramaturgy...: 題・幕数・言語から、空の幕を持つ作品を作る。エージェントはプロジェクトのユーザー既定(職能ごと)を必ず入れる。
 async function actionNewDramaturgy() {
   if (!state.project) {
     showToast(t("common.toast.openProjectFirst"), "error");
@@ -1075,16 +1095,6 @@ async function actionNewDramaturgy() {
           if (!ok || !UnsavedInput.confirmLeave()) return; // 作った後に、開いている画面を読み直す
           const projectId = state.project.project_id;
           try {
-            const editor = await findEditorDraft(projectId);
-            if (editor.changeCount > 0) {
-              showToast(t("common.toast.unconfirmedChangesFirst"), "error");
-              return;
-            }
-            const draft = await apiFetch(`/projects/${projectId}/drama-drafts`, {
-              method: "POST",
-              bodyObj: { title: "New Dramaturgy" },
-            });
-            const base = `/projects/${projectId}/drama-drafts/${draft.draft_id}`;
             const language = (id) => box.querySelector(`#${id}`).value.trim() || null;
             const defaults = (await apiFetch(`/projects/${projectId}/agent-defaults`)).defaults || {};
             const agents = {};
@@ -1096,19 +1106,62 @@ async function actionNewDramaturgy() {
             };
             if (language("f_input_language")) dramaturgy.input_language = language("f_input_language");
             if (language("f_output_language")) dramaturgy.output_language = language("f_output_language");
-            try {
-              await apiFetch(`${base}/edit`, { method: "POST", bodyObj: { dramaturgies: [dramaturgy] } });
-              await apiFetch(`${base}/confirm`, { method: "POST", bodyObj: { note: `New Dramaturgy: ${title}` } });
-            } catch (e) {
-              await apiFetch(`${base}/discard`, { method: "POST" }).catch(() => {});
-              throw e;
-            }
-            if (editor.draft) {
-              await apiFetch(`/projects/${projectId}/drama-drafts/${editor.draft.draft_id}/discard`, { method: "POST" });
-            }
+            const added = await commitNewDramaturgy(projectId, `New Dramaturgy: ${title}`, (base) =>
+              apiFetch(`${base}/edit`, { method: "POST", bodyObj: { dramaturgies: [dramaturgy] } })
+            );
+            if (!added) return;
             closeModal();
             showToast(t("dramaturgy.new.created", { title }), "ok");
             // 開いているDramaturgy Editor・人物パネル・地図・AI Editorは古い版の下書きを持っているので、新しい版から開き直す
+            await reloadOpenedEditors(projectId);
+          } catch (e) {
+            showApiError(e);
+          }
+        },
+      },
+    ],
+  });
+}
+
+// Edit > Copy Dramaturgy...: Treeで選んだ作品を写して、別の作品を作る(人物を替えて作り直すため)。台詞・原稿・訳文・シーンのあらすじは
+// 写さない(何を写すかはサーバーのdramaturgy_copier)。
+function actionCopyDramaturgy() {
+  if (!state.project) {
+    showToast(t("common.toast.openProjectFirst"), "error");
+    return;
+  }
+  if (!state.selectedDramaturgyId) {
+    showToast(t("common.toast.selectDramaturgyFirst"), "error");
+    return;
+  }
+  if (AiJob.blocked(state.project.project_id)) return;
+  const projectId = state.project.project_id;
+  const sourceId = state.selectedDramaturgyId;
+  const source = dramaturgyTitle(sourceId);
+  openModal({
+    title: escapeHtml(t("dramaturgy.copy.title")),
+    bodyHtml:
+      `<p class="field-hint">${escapeHtml(t("dramaturgy.copy.source", { title: source }))}</p>` +
+      textField("f_title", escapeHtml(t("dramaturgy.copy.titleField")), t("dramaturgy.copy.defaultTitle", { title: source })) +
+      `<p class="field-hint">${escapeHtml(t("dramaturgy.copy.dropped"))}</p>` +
+      `<p class="field-hint">${escapeHtml(t("dramaturgy.copy.kept"))}</p>`,
+    buttons: [
+      { label: escapeHtml(t("common.button.cancel")), onClick: closeModal },
+      {
+        label: escapeHtml(t("dramaturgy.copy.run")), icon: "copy",
+        primary: true,
+        onClick: async () => {
+          const box = document.getElementById("modal-box");
+          const title = box.querySelector("#f_title").value.trim();
+          fieldError(box, "f_title", title ? "" : t("common.validation.required"));
+          if (!title || !UnsavedInput.confirmLeave()) return; // 作った後に、開いている画面を読み直す
+          try {
+            const added = await commitNewDramaturgy(projectId, `Copy Dramaturgy: ${title}`, (base) =>
+              apiFetch(`${base}/copy-dramaturgy`, { method: "POST", bodyObj: { dramaturgy_id: sourceId, title } })
+            );
+            if (!added) return;
+            closeModal();
+            showToast(t("dramaturgy.copy.created", { title }), "ok");
             await reloadOpenedEditors(projectId);
           } catch (e) {
             showApiError(e);
@@ -1328,6 +1381,7 @@ function buildMenus() {
         { label: t("menu.edit.termEditor"), icon: "edit", action: actionOpenTermEditor },
         { separator: true },
         { label: t("menu.edit.newDramaturgy"), icon: "new", action: actionNewDramaturgy },
+        { label: t("menu.edit.copyDramaturgy"), icon: "copy", action: actionCopyDramaturgy },
         { label: t("menu.edit.dramaturgyEditor"), icon: "edit", action: actionOpenDramaturgyEditor },
         { separator: true },
         { label: t("menu.edit.locationEditor"), icon: "map", action: actionOpenLocationMap },

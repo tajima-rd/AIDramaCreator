@@ -82,6 +82,7 @@
     "edit": {
       "title": "編集",
       "newDramaturgy": "新しい作品...",
+      "copyDramaturgy": "作品をコピー...",
       "dramaturgyEditor": "作品エディタ",
       "locationEditor": "場所エディタ",
       "characterEditor": "人物エディタ",
@@ -205,6 +206,16 @@
       "inputLanguageHint": "制作に使う言語(台詞を書く言語)",
       "outputLanguage": "既定の音声の言語",
       "outputLanguageHint": "既定の音声の言語。ほかの言語の訳文は、作品エディタの「シーン」タブで作れます",
+      "created": "作品「{{title}}」を作成しました"
+    },
+    "copy": {
+      "title": "作品をコピー",
+      "source": "コピー元: {{title}}",
+      "titleField": "新しい作品の題",
+      "defaultTitle": "{{title}}(コピー)",
+      "dropped": "コピーしないもの: 台本・演出・訳文・シーンのあらすじ(と音声)",
+      "kept": "コピーするもの: それ以外のすべて(企画書・登場人物・配役・エージェント・幕と、題・場所の付いたシーンの枠など)。場所は複製するので、直してもコピー元は変わりません",
+      "run": "コピー",
       "created": "作品「{{title}}」を作成しました"
     }
   },

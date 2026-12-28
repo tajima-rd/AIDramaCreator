@@ -82,6 +82,7 @@
     "edit": {
       "title": "Edit",
       "newDramaturgy": "New Dramaturgy...",
+      "copyDramaturgy": "Copy Dramaturgy...",
       "dramaturgyEditor": "Dramaturgy Editor",
       "locationEditor": "Location Editor",
       "characterEditor": "Character Editor",
@@ -205,6 +206,16 @@
       "inputLanguageHint": "The language used for production (the language the lines are written in).",
       "outputLanguage": "Output Language",
       "outputLanguageHint": "The default language of the audio. Translations into other languages can be made in the Scenes tab of the Dramaturgy Editor.",
+      "created": "Created the dramaturgy \"{{title}}\"."
+    },
+    "copy": {
+      "title": "Copy Dramaturgy",
+      "source": "Source: {{title}}",
+      "titleField": "Title of the New Dramaturgy",
+      "defaultTitle": "{{title}} (Copy)",
+      "dropped": "Not copied: scripts, directions, translations, and scene synopses (and recordings).",
+      "kept": "Copied: everything else, including the proposal, characters, casts, agents, acts, and the scenes themselves with their titles and locations. Locations are duplicated, so editing them does not change the source.",
+      "run": "Copy",
       "created": "Created the dramaturgy \"{{title}}\"."
     }
   },

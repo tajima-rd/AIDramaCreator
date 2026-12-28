@@ -313,7 +313,7 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   QIDMのDomain Editorにあたる)・`Location Editor`(下の「地図の上での場所の編集」)・`Character Editor`・`Report Editor`(制作報告書と変更の記録。12節)、
   `AI Editor`(生成AIと相談しながら作る。10節)。Toolsに`Reconcile from Script...`(11節)。
   - **Editの並び(2026-12-14ユーザー決定・実装)**: 先頭にプロジェクトのPoolの画面`Character Editor`・`Term Editor`(13節)、区切り線の下に作品の画面(`New Dramaturgy...`・
-    `Dramaturgy Editor`|`Location Editor`・`Report Editor`|`AI Editor`)。Location Editorは、場所の扱いが決まるまで作品の画面に置く
+    `Copy Dramaturgy...`・`Dramaturgy Editor`|`Location Editor`・`Report Editor`|`AI Editor`)。Location Editorは、場所の扱いが決まるまで作品の画面に置く
     ([future_design.md](future_design.md)「ProjectとDramaturgyの情報の整理」)。
 - **Tree(2026-12-14ユーザー決定・実装)**: `Project`(Projectパネル)の下に`Character Pool`(Character Editorを開く)・`Term Dictionary`(Term Editorを開く。13節)の枝、`Dramaturgies`・`Datasets`。
   Poolの枝の下に人物を1件ずつは並べない(Character Editorに一覧がある)。`Location Pool`の枝は、場所の扱いが決まるまで置かない。
@@ -463,7 +463,18 @@ Geminiの上限(1分あたりの回数RPM・入力トークン数TPM、1日あ�
   - Reset to User Default=作品のエージェントをユーザー既定で置き換える。Save as User Default=今の入力をユーザー既定にする。
     Reset to System Default=ユーザー既定をシステム既定に戻す(作品は変えない)。空にした項目はシステム既定になる(部分YAMLの`null`)。
   - Actor(演者)は出さない(置き場所は保留)。幕の`order`は0から連番で、削除したら詰める。
-- New Dramaturgyは別の下書きで作品を足して確定するため、Dramaturgy Editorの下書きに未確定の変更があれば断る(先にSave Versionを求める)。
+- New Dramaturgy・Copy Dramaturgyは別の下書きで作品を足して確定するため、Dramaturgy Editorの下書きに未確定の変更があれば断る(先にSave Versionを求める)。
+- **作品のコピー(Edit > Copy Dramaturgy...。2026-12-17ユーザー指示・実装)**: 同じ企画・前提・指示・事実のまま、登場する人物(ガイド等)を
+  替えた別の作品を作るためのもの。Treeで選んだ作品を写し、題を付けてすぐに確定する。
+  - **写さないもの**(ユーザー指定): 台詞(Script)・演出付きの原稿(Direction)・訳文(Translation)・シーンのあらすじ。シーンは場所と結び付いた殻
+    (題・順番・場所・時期・状況・想定再生時間)として残す。
+  - それ以外はすべて写す(指定の無いものを消さない): 企画書・前提・作品と幕のあらすじ・登場人物と人物関係の参照・配役と演者の声・エージェント・
+    時間の位相・翻訳の方針。人物を替えるのは写した後に利用者が行う(台詞が無いので、配役の削除・追加が自由にできる)。
+  - 人物・人物関係・時点はプロジェクトのものを共有し、**場所と移動は複製する**(Locationsタブの「他の作品からの取り込み」と同じ考え方。
+    作品ごとに案内すること等を変えられる)。
+  - 作品モデルの外のもの(音声とその共通設定・AI Editorの会話・制作報告書と変更の記録・地図の補助情報のDataset)は写さない。
+  - 実装: `core/service/process/edit/dramaturgy_copier.py`、API`POST /projects/{id}/drama-drafts/{draft_id}/copy-dramaturgy`
+    (`dramaturgy_id`・`title`)、画面は`app.js`の`actionCopyDramaturgy`(New Dramaturgyと`commitNewDramaturgy`を共有)。
 
 ### プロジェクトの場所と持ち運び(Project > Browse...・Base Folder・Import/Export Project。2026-12-10ユーザー決定・実装)
 

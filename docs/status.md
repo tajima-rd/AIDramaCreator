@@ -69,6 +69,9 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
   テストは`tests/api/test_geodata_import.py`・`tests/core/test_geodata_reader.py`。
 - 他の作品からの場所の取り込み(2026-12-17): LocationsタブのImport from Another Dramaturgy...で、同じプロジェクトの他の作品の場所を選び、
   その間の移動と一緒に複製する([architecture.md](architecture.md) 8節)。テストは`tests/gui/test_console_location_import.py`。
+- 作品のコピー(2026-12-17): Edit > Copy Dramaturgy...で、Treeで選んだ作品を、台詞・原稿・訳文・シーンのあらすじを除いて写し、別の作品を作る
+  (人物を替えて作り直すため。[architecture.md](architecture.md) 8節)。テストは`tests/api/test_dramaturgy_copy.py`・
+  `tests/gui/test_console_dramaturgy_copy.py`。
 - 地図の上での場所の編集(2026-10-02): Edit > Location Editor(`apps/AIDC-Console/static/location_map_panel.js`。Leaflet 1.9.4・
   Leaflet-Geoman(無料版)2.20.2を`static/vendor/`にベンダリング。背景は地理院タイル(標準・淡色・写真)とOpenStreetMap)。面を描くとLocation、
   線を描くとSiteFlow(頂点をクリックして描く)、形の編集・移動・削除、属性の入力、移動の向きの矢印、形の無い場所への面の描き足し(Draw Shape)。

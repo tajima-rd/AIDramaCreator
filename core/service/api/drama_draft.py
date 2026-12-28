@@ -26,6 +26,8 @@ from core.schema import (
     DramaDraftChangeResult,
     DramaDraftConfirmRequest,
     DramaDraftConfirmResult,
+    DramaDraftCopyDramaturgyRequest,
+    DramaDraftCopyDramaturgyResult,
     DramaDraftCreateRequest,
     DramaDraftDefinitionImportRequest,
     DramaDraftDefinitionImportResult,
@@ -47,7 +49,12 @@ from core.schema import (
 )
 from core.schema.formats.dramaturgy_definition import DramaturgyDefinition
 from core.service.api.drama_model import definition_from_yaml
-from core.service.process.edit import drama_draft_editor, geodata_importer, location_map_editor
+from core.service.process.edit import (
+    drama_draft_editor,
+    dramaturgy_copier,
+    geodata_importer,
+    location_map_editor,
+)
 from core.service.process.edit.dataset_editor import save_project_file_dataset
 from core.service.process.edit.drama_draft_editor import DraftConflictError
 
@@ -56,6 +63,7 @@ __all__ = [
     "DraftNotFoundError",
     "apply_proposal",
     "confirm_draft",
+    "copy_dramaturgy",
     "create_draft",
     "discard_draft",
     "edit_draft",
@@ -131,6 +139,18 @@ def edit_draft(project_id: str, draft_id: str, yaml_text: str) -> DramaDraftChan
     """利用者の直接編集(部分YAML)を保存する。"""
     revision = drama_draft_editor.edit_draft(_db_path(project_id), draft_id, yaml_text)
     return DramaDraftChangeResult(revision=revision)
+
+
+def copy_dramaturgy(
+    project_id: str, draft_id: str, request: DramaDraftCopyDramaturgyRequest
+) -> DramaDraftCopyDramaturgyResult:
+    """下書きの作品を写して、別の作品として足す(core.service.process.edit.dramaturgy_copier)。"""
+    result = dramaturgy_copier.copy_dramaturgy(
+        _db_path(project_id), draft_id, request.dramaturgy_id, request.title
+    )
+    return DramaDraftCopyDramaturgyResult(
+        revision=result.revision, dramaturgy_id=result.dramaturgy_id
+    )
 
 
 def import_yaml(

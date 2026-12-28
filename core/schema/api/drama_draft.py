@@ -43,6 +43,18 @@ class DramaDraftChangeResult(BaseModel):
     revision: int
 
 
+class DramaDraftCopyDramaturgyRequest(BaseModel):
+    """下書きの作品を写して、別の作品として足す(台詞・原稿・訳文・シーンのあらすじは写さない)。"""
+
+    dramaturgy_id: str
+    title: str  # 新しい作品の題
+
+
+class DramaDraftCopyDramaturgyResult(BaseModel):
+    revision: int
+    dramaturgy_id: str  # 新しい作品の識別子
+
+
 class DramaDraftImportPathRequest(BaseModel):
     """サーバーの手元にあるモデル定義YAMLのファイルか、分割したファイルを置いたディレクトリを取り込む。"""
 

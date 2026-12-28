@@ -171,6 +171,7 @@ QGIS等でそのまま開ける(GDALは拡張子が`.gpkg`でないという警�
 | POST `/drama-drafts/{draft_id}/import-geodata`(`dramaturgy_id`・`filename`・`content_base64`) | `drama_draft.import_geodata` | 履歴の番号・件数・補助情報のDataset |
 | GET `/drama-drafts/{draft_id}/map`(`?dramaturgy_id=`) | `drama_draft.get_map` | 作品の場所・移動(形はGeoJSON)・補助情報の層 |
 | POST `/drama-drafts/{draft_id}/map`(`dramaturgy_id`・`locations`・`site_flows`) | `drama_draft.save_map` | 履歴の番号・件数 |
+| POST `/drama-drafts/{draft_id}/copy-dramaturgy`(`dramaturgy_id`・`title`) | `drama_draft.copy_dramaturgy` | 履歴の番号・新しい作品のid |
 | POST `/drama-drafts/{draft_id}/undo` | `drama_draft.undo` | 履歴の番号 |
 | POST `/drama-drafts/{draft_id}/confirm`(`note`) | `drama_draft.confirm_draft` | 版の番号 |
 | POST `/drama-drafts/{draft_id}/discard` | `drama_draft.discard_draft` | 下書きの管理情報 |

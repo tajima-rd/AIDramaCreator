@@ -14,6 +14,7 @@ from api.routers._http import _bad_request
 from api.yaml_io import parse_yaml_body, read_text_body, yaml_response
 from core.schema import (
     DramaDraftConfirmRequest,
+    DramaDraftCopyDramaturgyRequest,
     DramaDraftCreateRequest,
     DramaDraftDefinitionImportRequest,
     DramaDraftGeodataImportRequest,
@@ -69,6 +70,15 @@ async def edit_draft(project_id: str, draft_id: str, request: Request):
     text = await read_text_body(request)
     try:
         return yaml_response(drama_draft_api.edit_draft(project_id, draft_id, text))
+    except _INVALID as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.post("/projects/{project_id}/drama-drafts/{draft_id}/copy-dramaturgy")
+async def copy_dramaturgy(project_id: str, draft_id: str, request: Request):
+    body = await parse_yaml_body(request, DramaDraftCopyDramaturgyRequest)
+    try:
+        return yaml_response(drama_draft_api.copy_dramaturgy(project_id, draft_id, body))
     except _INVALID as exc:
         raise _bad_request(exc) from exc
 
