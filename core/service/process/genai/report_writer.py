@@ -14,6 +14,7 @@ from core.schema.formats.production_report import SECTION_KEYS, STAGES, Producti
 from core.service.process.edit import drama_draft_editor, production_report_editor
 from core.service.process.genai.ai_builder import MAX_OUTPUT_TOKENS, role_agent
 from core.service.process.genai.generator_builder import build_task_text_generator
+from core.service.process.genai.usage_recorder import recorded_usage
 
 
 class WriteOutcome:
@@ -39,11 +40,12 @@ def write_sections(project: Project, dramaturgy_id: str, number: int, keys: list
               f"* 作品: {report.facts.get('overview', {}).get('title', '')} / 報告日: {report.report_date}"]  # fmt: skip
     sections = [(k, section_title(k, report), to_markdown(fact_blocks(k, report))) for k in keys]
     generator = build_task_text_generator(project, prompts.TASK, TextConfig(max_output_tokens=MAX_OUTPUT_TOKENS))
-    reply = generator.generate_structured(
-        [Message(role="user", text=prompts.report_request(header, sections))],
-        prompts.ReportReply,
-        system_instruction=prompts.report_prompt(agent),
-    )
+    with recorded_usage(layout.project_db_path, dramaturgy_id, prompts.TASK):
+        reply = generator.generate_structured(
+            [Message(role="user", text=prompts.report_request(header, sections))],
+            prompts.ReportReply,
+            system_instruction=prompts.report_prompt(agent),
+        )
     texts: dict[str, str] = {s.key: s.text.strip() for s in reply.sections if s.key in keys and s.text.strip()}
     warnings = [w for w in reply.warnings if w.strip()]
     missing = [section_title(k, report) for k in keys if k not in texts]

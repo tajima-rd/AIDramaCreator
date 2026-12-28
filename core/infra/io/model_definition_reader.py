@@ -38,6 +38,7 @@ from core.model.drama import (
     SentenceEnding,
     SiteFlow,
     Situation,
+    SpeechShare,
     SpeechStyle,
     TemporalNode,
     Translation,
@@ -400,6 +401,21 @@ def _check_site_flow_endpoints(
             raise ValueError(f"{where}の線の{label}が、{target}の場所の面に入っていません")
 
 
+def _speech_shares(scene_spec: SceneSpec, refs: "_References", where: str) -> list[SpeechShare]:
+    """シーンの配役ごとの話す割合。同じ配役が2つある・合計が100%を超えるときはエラー。合計が100%に満たないのは許す
+    (配役を消した後等。使うときに直す。core.prompt.ai_build.speech_share)。"""
+    shares = [
+        SpeechShare(refs.resolve("Cast", spec.cast, f"{where}の話す割合"), spec.percent)
+        for spec in scene_spec.speech_shares
+    ]
+    if len({share.cast.id for share in shares}) != len(shares):
+        raise ValueError(f"{where}の話す割合に、同じ配役が2つ以上あります")
+    total = sum(share.percent for share in shares)
+    if total > 100:
+        raise ValueError(f"{where}の話す割合の合計が100%を超えています({total}%)")
+    return shares
+
+
 def _dramaturgy(dramaturgy_spec: DramaturgySpec, refs: "_References") -> Dramaturgy:
     """1つの作品を組み立てる(時間の位相 → 配役 → 幕・シーン・台詞 → 演出付きの原稿 → 作品)。"""
     history = History()
@@ -471,6 +487,7 @@ def _dramaturgy(dramaturgy_spec: DramaturgySpec, refs: "_References") -> Dramatu
                 _situation(scene_spec.situation, refs, where),
                 Script(lines),
                 expected_minutes=scene_spec.expected_minutes,
+                speech_shares=_speech_shares(scene_spec, refs, where),
                 id=scene_spec.id,
             )
             refs.register("Scene", scene_spec.key, scene)

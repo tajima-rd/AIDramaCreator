@@ -832,6 +832,10 @@ ai-build-panel .panel-tab:disabled { color: var(--text-disabled); cursor: defaul
 .ab-scene-select select { flex: 1 1 auto; min-width: 0; }
 .scene-duration [hidden] { display: none; }
 .scene-duration input[type="number"] { width: 8em; flex: 0 0 auto; }
+.speech-share [hidden] { display: none; }
+.speech-share-rows { display: grid; grid-template-columns: max-content max-content 1fr; gap: 4px 10px; align-items: center; }
+.speech-share-rows input[type="number"] { width: 7em; }
+.speech-share .field-warning, .ab-share-actual .field-warning { color: var(--warn-text); }
 /* Scenesの工程: 一覧の中の、会話と送信の対象に選んだシーン */
 .panel-section-title.dz-selected { color: var(--accent); }
 .ab-script-lines { display: flex; flex-direction: column; gap: 6px; container-type: inline-size; }

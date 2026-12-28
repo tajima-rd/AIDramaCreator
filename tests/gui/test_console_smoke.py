@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from core.infra.store import recording_store
+from core.infra.store import genai_usage_store, recording_store
 from core.prompt.ai_build.scene_synopsis import SceneSynopsisDraft, SceneSynopsisReply
 from core.prompt.recording_setting import CastProfileDraft, RecordingSettingReply
 from core.service.process.genai import (
@@ -1026,6 +1026,7 @@ def test_analysis_panel_shows_figures_and_charts(server_url, client, project):
     dramaturgy = parse_yaml(client.get(f"{base}/content"))["dramaturgies"][0]
     scenes = sorted(dramaturgy["acts"][0]["scenes"], key=lambda s: s["order"])
     recording_store.save_recording(project.layout, dramaturgy["id"], "ja", scenes[1]["id"], mp3_bytes(25000))
+    genai_usage_store.add_usage(project.layout.project_db_path, dramaturgy["id"], "write_dialogue", 2, 60.0, True)
     assert client.post(f"{base}/confirm", content="note: GUI check\n").status_code == 200
     with playwright_api.sync_playwright() as p:
         browser = p.chromium.launch(executable_path=CHROME, headless=True)
@@ -1063,6 +1064,10 @@ def test_analysis_panel_shows_figures_and_charts(server_url, client, project):
         page.locator("#da-tabs [data-tab='acts']").click()
         assert "0:25 (1/2)" in page.locator(".da-table tbody tr").first.inner_text()
         ui.shot("analysis_acts")
+        page.locator("#da-tabs [data-tab='production']").click()
+        assert page.locator(".da-tile-value").all_inner_texts() == ["1:13", "1:00", "0:13"]  # 実測60秒と、台詞2つの推定
+        assert "台詞" in page.locator(".da-table tbody tr").first.inner_text()
+        ui.shot("analysis_production")
         errors = page.evaluate("() => window.__aidcErrors")
         browser.close()
     assert page_errors == [] and errors == []

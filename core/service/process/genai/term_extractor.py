@@ -23,6 +23,7 @@ from core.prompt.scene_translation import language_name
 from core.service.process.edit import drama_draft_editor, term_editor
 from core.service.process.edit.term_reading_finder import reading_scheme
 from core.service.process.genai.generator_builder import build_task_text_generator
+from core.service.process.genai.usage_recorder import recorded_usage
 
 MAX_OUTPUT_TOKENS = 8192
 
@@ -107,7 +108,9 @@ def extract_terms(project: Project, dramaturgy_id: str, scene_id: str, draft_id:
         project, prompts.TASK, TextConfig(temperature=0.2, max_output_tokens=MAX_OUTPUT_TOKENS)
     )
     drafts: dict[str, prompts.TermCandidateDraft] = {}
-    for item in _ask(generator, dramaturgy.title, language_name(language), lines):
+    with recorded_usage(db_path, dramaturgy_id, prompts.TASK, scene_id, language):
+        items = _ask(generator, dramaturgy.title, language_name(language), lines)
+    for item in items:
         text = (item.text or "").strip()
         if text and text not in drafts:
             drafts[text] = item

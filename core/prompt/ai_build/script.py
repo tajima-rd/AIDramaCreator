@@ -3,7 +3,7 @@
 AI Editorの読み上げ台本の工程(Script。docs/architecture.md 10節)。相談相手はScriptwriter、タスクはwrite_dialogue。
 
 右側で選んだ1つのシーンの台詞(Scene.script。話者と台詞の並び)を書く。演出付きの原稿(Scene.elements。Director)は扱わない。
-話者は作品の配役にいる人物だけ(生成AIは人物の名前で指す)。提案は、そのシーンの台詞の全体(並びごと置き換える)。
+話者は作品の配役にいる人物のうち、シーンの話す割合が0%でない人物だけ(生成AIは人物の名前で指す)。提案は、そのシーンの台詞の全体(並びごと置き換える)。
 演出付きの原稿があるシーンは断る(原稿は台詞を識別子で参照するため)。
 """
 
@@ -18,6 +18,7 @@ from core.prompt.agent_instruction import agent_task_sections
 from core.prompt.ai_build.casting import cast_text
 from core.prompt.ai_build.common import COMMON_RULES, BuildMode, EvidenceItem
 from core.prompt.ai_build.scene_synopsis import scene_text
+from core.prompt.ai_build.speech_share import absent_names, share_lines, speaking_casts
 from core.prompt.ai_build.synopsis import ordered_acts, ordered_scenes
 from core.prompt.character_profile import character_profile
 
@@ -69,6 +70,8 @@ GUIDE = [
     "音声ドラマとして読み上げる、このシーンの台詞(人物どうしの掛け合い)を扱う。別のシーンの話を混ぜない。",
     "台詞の口調は、人物の一人称・口調・語尾・話し方と、人物関係の呼び方・口調に合わせる。配役の演じ方も参考にする。",
     "「この場所の事実」と食い違うことを言わせない。",
+    "「このシーンに登場しない人物」は、その場にいないものとして扱う(話させない。その人物に呼びかけたり、返事や動作を描いたりしない)。"
+    "あらすじに出ていても同じ。ほかの人物が話題に出すのはよい。",
     "台詞は、作品の入力の言語(無ければ利用者の言語)で書く。",
 ]
 
@@ -81,6 +84,8 @@ WRITING_GUIDE = [
     "シーンの場所に「この場所で案内すること」があれば、人物の台詞の中で聞き手に案内する。",
     "台詞だけで場面が伝わるように書く(音声だけの作品なので、場所・状況・動作も台詞で伝える)。",
     "長さは利用者の指定に従う。指定が無ければ、「台詞の長さの目安」に合わせ、その長さの中であらすじを過不足なく描く。",
+    "「話す割合の目安」があれば、人物ごとの台詞の文字数の合計(行の数ではない)が、その割合になるように書く。"
+    "利用者の発言に割合の指定があれば、そちらに従う。",
 ]
 
 # 今の台詞を直すときのこと(対話)
@@ -94,6 +99,8 @@ REVISING_GUIDE = [
     "あらすじにあって原文に無い内容を足さず、原文にあってあらすじに無い話題を消さない・差し替えない。"
     "そのような違いは直さずに、どの行のことかをwarningsに書いて利用者に任せる。",
     "「台詞の長さの目安」は、利用者が長さを合わせるよう求めたときだけ使う(そのときは行を足す・消す・縮めてよい)。",
+    "「話す割合の目安」も、利用者が割合を合わせるよう求めたときだけ使う。登場しない人物の行が原文にあるときは、利用者がその行を直す・"
+    "消すよう求めたのでなければ、一字一句そのまま写し(「話せる人物」にいない人物の行でも、写すのはよい)、その行が残っていることをwarningsに書く。",
     "返事(message)には、直した行の番号と、何をどう直したかを書く。",
 ]
 
@@ -181,6 +188,9 @@ def script_context(dramaturgy: Dramaturgy, scene_id: str) -> str:
     if scene.elements:
         # 演出付きの原稿は台詞(Line)を識別子で参照するので、台詞を置き換えると食い違う
         raise ValueError("このシーンには演出付きの原稿があります。台詞を書き換えると原稿と食い違うので、ここでは書きません。")
+    speakers = speaking_casts(dramaturgy, scene)
+    if not speakers:
+        raise ValueError("このシーンで話せる人物がいません(全員の話す割合が0%です)。シーンの話す割合を直してください。")
     act = ordered_acts(dramaturgy)[act_number - 1]
 
     lines = [f"# 作品: {dramaturgy.title}"]
@@ -202,15 +212,18 @@ def script_context(dramaturgy: Dramaturgy, scene_id: str) -> str:
         lines.append(following.synopsis or "(あらすじはまだ無い)")
 
     lines += ["", f"# 台詞を書くシーン(第{act_number}幕のシーン{scene_number})"]
-    lines += scene_text(scene_number, scene)
+    lines += scene_text(scene_number, scene, absent=absent_names(dramaturgy, scene))
 
     lines += ["", "# 台詞の長さの目安", _length_text(scene)]
+    shares = share_lines(speakers, scene_target_chars(scene))
+    if shares:
+        lines += ["", "# 話す割合の目安(台詞の文字数の割合)", *shares]
 
     lines += ["", "# 話せる人物(配役)"]
-    lines += [cast_text(cast) for cast in dramaturgy.casts]
+    lines += [cast_text(cast) for cast, _ in speakers]
     lines += ["", "# 話せる人物の設定"]
     # 人物設定の見出し(#・##)を、この節の下の深さ(###・####)にする
-    lines += [("##" + character_profile(cast.character)).replace("\n## ", "\n#### ") for cast in dramaturgy.casts]
+    lines += [("##" + character_profile(cast.character)).replace("\n## ", "\n#### ") for cast, _ in speakers]
 
     lines += ["", "# このシーンの今の台詞"]
     # 番号は、直した行を返事で指すためのもの(台詞には含めない)

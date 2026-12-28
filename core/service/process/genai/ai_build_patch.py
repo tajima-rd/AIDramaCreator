@@ -19,11 +19,12 @@ AI Editorの生成AIの提案を、編集用の下書きへ重ねる部分YAML(d
   音声にする文は、感情タグを除くと台詞の文言と同じでなければならない(違えば台詞のまま使い、注意を返す)。一覧に無い感情タグは外す。
   訳文(translations)は作らず、今の訳文を残す。演出の無い台詞は、今の原稿を残す(無ければ台詞のままの原稿を作る)
 - 台詞(Script): 選んだシーンの台詞の全体を置き換える(今の行を順に書き換え、余った行は消し、足りない行は足す)。話者は人物の名前で
-  指し、作品の配役にいない人物の行・空の行は外して注意を返す
+  指し、作品の配役にいない人物の行・シーンに登場しない(話す割合が0%の)人物の行・空の行は外して注意を返す
 """
 
 import math
 import re
+from collections.abc import Sequence
 from difflib import SequenceMatcher
 from typing import Any, Optional
 
@@ -426,11 +427,17 @@ def _rewrite_warnings(before: list[str], after: list[str]) -> list[str]:
 
 
 def script_patch(
-    content: dict[str, Any], dramaturgy_id: str, scene_id: str, drafts: list[LineDraft], revising: bool = False
+    content: dict[str, Any],
+    dramaturgy_id: str,
+    scene_id: str,
+    drafts: list[LineDraft],
+    revising: bool = False,
+    absent: Sequence[str] = (),
 ) -> PatchOutcome:
     """シーンの台詞の提案を部分YAMLにする(台詞の全体を置き換える)。changesは変わる内容の説明。
     revising(対話で今の台詞を直す)なら、元の台詞が残っていない行を注意にする。新しく書いた台詞の長い行は、文の切れ目で分ける
-    (今の台詞を直すときは、行の数を変えないので分けない)。"""
+    (今の台詞を直すときは、行の数を変えないので分けない)。
+    absent(シーンに登場しない人物の名前)の行は外す。直すときに、今の台詞にある行がそのまま返ったものは残す(勝手に消さない)。"""
     dramaturgy = _dramaturgy_spec(content, dramaturgy_id)
     act, scene = next(
         (a, sc) for a in dramaturgy.get("acts", []) for sc in a.get("scenes", []) if sc.get("id") == scene_id
@@ -442,6 +449,7 @@ def script_patch(
         if c.get("character") and c["character"]["ref"] in names
     }
     current = sorted((scene.get("script") or {}).get("lines") or [], key=lambda line: line.get("order", 0))
+    existing = {(line["cast"]["ref"], line["text"].strip()) for line in current}
     warnings: list[str] = []
     new_lines: list[tuple[str, str]] = []  # (配役のkey, 台詞)
     shown: list[dict[str, str]] = []  # 画面に出す、反映する行
@@ -451,6 +459,9 @@ def script_patch(
             continue
         if speaker not in cast_keys:
             warnings.append(f"「{speaker}」は配役にいないので、その台詞「{text[:20]}」を外しました。")
+            continue
+        if speaker in absent and not (revising and (cast_keys[speaker], text) in existing):
+            warnings.append(f"「{speaker}」はこのシーンに登場しない(話す割合が0%)ので、その台詞「{text[:20]}」を外しました。")
             continue
         for piece in [text] if revising and current else split_long_line(text):
             new_lines.append((cast_keys[speaker], piece))

@@ -577,6 +577,9 @@ def _scene(scene: Scene, keys: _Keys) -> dict[str, Any]:
             "title": scene.title,
             "synopsis": scene.synopsis,
             "expected_minutes": scene.expected_minutes,
+            "speech_shares": [
+                {"cast": keys.ref(share.cast), "percent": share.percent} for share in scene.speech_shares
+            ],
             "period": keys.ref(scene.period),
             "location": keys.ref(scene.location),
             "situation": _situation(scene.situation, keys),

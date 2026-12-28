@@ -5,6 +5,7 @@
  * 横棒のグラフで見せる。読むだけ(作品も下書きも変えない)。編集用の下書きがあればその内容、無ければ確定した版を読む。
  * - グラフはライブラリを使わずHTML/CSSで描く。色は値の種類で決まる(文字数・目安=--chart-script、実再生時間=--chart-recorded)
  * - 棒にポインターを当てる・キーボードで選ぶと、その行のすべての値を出す(同じ値は下の表にもある)
+ * - 制作時間のタブは、生成AIを呼んだ時間の合計(手作業の時間を含まない)。実測と、記録の無い分の推定を分けて出す
  * t/apiFetch/showApiError/escapeHtml/escapeAttr/iconSvg/iconOnlyAttrs/languageOptionLabel/findEditorDraftをグローバル利用する。
  */
 
@@ -20,6 +21,25 @@ function daTime(seconds) {
 const daCount = (value) => value.toLocaleString("en-US");
 // 差(+1:05・-0:12)
 const daDifference = (seconds) => (seconds === null ? "-" : (Math.round(seconds) < 0 ? "-" : Math.round(seconds) > 0 ? "+" : "±") + daTime(seconds));
+
+const daTile = (label, value, hint) =>
+  `<div class="da-tile"><div class="da-tile-label">${escapeHtml(label)}</div><div class="da-tile-value">${escapeHtml(value)}</div><div class="field-hint">${escapeHtml(hint)}</div></div>`;
+
+// 制作時間の作業の種類(production_time_estimator.CATEGORIES)の表示名
+const DA_WORK_LABELS = {
+  proposal: () => t("analysis.production.category.proposal"),
+  characters: () => t("analysis.production.category.characters"),
+  casting: () => t("analysis.production.category.casting"),
+  synopsis: () => t("analysis.production.category.synopsis"),
+  script: () => t("analysis.production.category.script"),
+  direction: () => t("analysis.production.category.direction"),
+  translation: () => t("analysis.production.category.translation"),
+  recording: () => t("analysis.production.category.recording"),
+  review: () => t("analysis.production.category.review"),
+  report: () => t("analysis.production.category.report"),
+  terms: () => t("analysis.production.category.terms"),
+  other: () => t("analysis.production.category.other"),
+};
 
 // 目盛りの間隔: 4〜5本に収まる、きりのよい数(時間は秒で、分のきりのよい所)
 function daStep(max, time) {
@@ -40,7 +60,7 @@ customElements.define(
       this.dramaturgyId = null;
       this.workTitle = "";
       this.language = "";
-      this.tab = "scenes"; // scenes(シーンごと)・acts(幕ごと)
+      this.tab = "scenes"; // scenes(シーンごと)・acts(幕ごと)・production(制作時間)
       this.data = null; // DramaAnalysisResult
       this.serial = 0; // 読み込みの番号(古い応答を捨てる)
       this.onJobFinished = ({ detail }) => {
@@ -107,7 +127,7 @@ customElements.define(
 
     renderTabs() {
       const tabs = this.querySelector("#da-tabs");
-      const defs = [["scenes", t("analysis.tab.scenes")], ["acts", t("analysis.tab.acts")]];
+      const defs = [["scenes", t("analysis.tab.scenes")], ["acts", t("analysis.tab.acts")], ["production", t("analysis.tab.production")]];
       tabs.innerHTML = defs
         .map(([key, label]) => `<button type="button" class="panel-tab ${this.tab === key ? "active" : ""}" data-tab="${key}">${escapeHtml(label)}</button>`)
         .join("");
@@ -160,12 +180,14 @@ customElements.define(
     renderBody() {
       this.hideTooltip();
       const body = this.querySelector("#da-body");
+      if (this.tab === "production") {
+        body.innerHTML = this.productionHtml(this.data.production_time);
+        return;
+      }
       const d = this.data;
       const total = { ...d.totals, complete: d.totals.recorded_count > 0 && d.totals.unrecorded_count === 0 };
       const rows = this.rows();
       const scripted = total.recorded_count + total.unrecorded_count;
-      const tile = (label, value, hint) =>
-        `<div class="da-tile"><div class="da-tile-label">${escapeHtml(label)}</div><div class="da-tile-value">${escapeHtml(value)}</div><div class="field-hint">${escapeHtml(hint)}</div></div>`;
       const difference = this.difference(total);
       const recordedHint = !d.language
         ? t("analysis.tile.noLanguage")
@@ -181,10 +203,10 @@ customElements.define(
           <span class="field-hint">${escapeHtml(d.source === "draft" ? t("analysis.sourceDraft") : t("analysis.sourceConfirmed"))}</span>
         </div>
         <div class="da-tiles">
-          ${tile(t("analysis.value.chars"), daCount(total.chars), t("analysis.tile.charsHint", { scenes: total.scene_count, lines: daCount(total.line_count) }))}
-          ${tile(t("analysis.value.estimated"), daTime(total.estimated_seconds), t("analysis.tile.estimatedHint", { count: d.chars_per_minute }))}
-          ${tile(t("analysis.value.expected"), daTime(total.expected_seconds), t("analysis.tile.expectedHint", { count: total.expected_count, total: total.scene_count }))}
-          ${tile(t("analysis.value.recorded"), daTime(total.recorded_seconds), recordedHint)}
+          ${daTile(t("analysis.value.chars"), daCount(total.chars), t("analysis.tile.charsHint", { scenes: total.scene_count, lines: daCount(total.line_count) }))}
+          ${daTile(t("analysis.value.estimated"), daTime(total.estimated_seconds), t("analysis.tile.estimatedHint", { count: d.chars_per_minute }))}
+          ${daTile(t("analysis.value.expected"), daTime(total.expected_seconds), t("analysis.tile.expectedHint", { count: total.expected_count, total: total.scene_count }))}
+          ${daTile(t("analysis.value.recorded"), daTime(total.recorded_seconds), recordedHint)}
         </div>
         ${rows.length ? `
           <h3 class="panel-section-title">${escapeHtml(t("analysis.chart.chars"))}</h3>
@@ -203,6 +225,38 @@ customElements.define(
         this.reload();
       });
       this.wireTooltip(body, rows);
+    }
+
+    // 制作時間のタブ: 生成AIを呼んだ時間の合計と、作業の種類ごとの内訳(実測・推定)
+    productionHtml(time) {
+      if (!time.items.length) return `<p class="placeholder">${escapeHtml(t("analysis.production.empty"))}</p>`;
+      const since = time.measured_since
+        ? t("analysis.production.since", { date: new Date(time.measured_since).toLocaleDateString(I18N.language) })
+        : t("analysis.production.notStarted");
+      const cells = (r) =>
+        [daCount(r.measured_count), daTime(r.measured_seconds), daCount(r.estimated_count), daTime(r.estimated_seconds), daTime(r.total_seconds)]
+          .map((value) => `<td>${escapeHtml(value)}</td>`).join("");
+      const sum = (name) => time.items.reduce((total, item) => total + item[name], 0);
+      const heads = [
+        t("analysis.production.measuredCount"),
+        t("analysis.production.measured"),
+        t("analysis.production.estimatedCount"),
+        t("analysis.production.estimated"),
+        t("analysis.production.total"),
+      ];
+      return `
+        <div class="da-tiles">
+          ${daTile(t("analysis.production.total"), daTime(time.total_seconds), t("analysis.production.totalHint"))}
+          ${daTile(t("analysis.production.measured"), daTime(time.measured_seconds), since)}
+          ${daTile(t("analysis.production.estimated"), daTime(time.estimated_seconds), t("analysis.production.estimatedHint"))}
+        </div>
+        <h3 class="panel-section-title">${escapeHtml(t("analysis.production.breakdown"))}</h3>
+        <div class="data-table-wrap da-table-wrap"><table class="data-table da-table">
+          <thead><tr><th>${escapeHtml(t("analysis.production.work"))}</th>${heads.map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead>
+          <tbody>${time.items.map((r) => `<tr><td>${escapeHtml(DA_WORK_LABELS[r.category]())}</td>${cells(r)}</tr>`).join("")}</tbody>
+          <tfoot><tr><td>${escapeHtml(t("analysis.total"))}</td>${cells({ ...time, measured_count: sum("measured_count"), estimated_count: sum("estimated_count") })}</tr></tfoot>
+        </table></div>
+        <p class="field-hint">${escapeHtml(t("analysis.production.hint"))}</p>`;
     }
 
     // 横棒のグラフ。kind=chars(文字数)・time(目安と実再生時間の2本と、想定再生時間の印)

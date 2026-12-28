@@ -7,6 +7,7 @@ AI Editorのシーンのあらすじの工程(Scenes。docs/architecture.md 10�
 シーンは利用者がAI EditorのScenesのInsert Scene・Dramaturgy EditorのScenesタブ・Make Scenesで作る)。空の値では既存の値を消さない(対話でもワンショットでも)。
 """
 
+from collections.abc import Sequence
 from typing import Any, Optional
 
 from pydantic import BaseModel, Field
@@ -16,6 +17,7 @@ from core.model.agent.base_agent import BaseAgent
 from core.model.drama import Act, Dramaturgy, Scene
 from core.prompt.agent_instruction import agent_task_sections
 from core.prompt.ai_build.common import COMMON_RULES, BuildMode, EvidenceItem
+from core.prompt.ai_build.speech_share import absent_names
 from core.prompt.ai_build.synopsis import (
     dramaturgy_background,
     location_lines,
@@ -51,6 +53,7 @@ GUIDE = [
     "シーンの場所に「この場所で案内すること」があれば、そのシーンの中で人物が聞き手に案内する内容として、あらすじに入れる。"
     "「この場所の事実」は、案内や描写の裏付けに使い、事実と食い違う内容を書かない。",
     "企画書、この作品の登場人物と人物関係を元にする。",
+    "「このシーンに登場しない人物」は、そのシーンの場にいる人物として書かない(行動・発言をさせない。ほかの人物が話題に出すのはよい)。",
     "あらすじは、作品の入力の言語(無ければ利用者の言語)で書く。",
     "書くのは「題・あらすじを書くシーン」の1つだけ。ほかのシーンは、流れをつなぎ、内容が重ならないようにするための参考にする。",
     "シーンは「今のシーン」の幕とシーンの番号で指す。提案(scenes)には、書くシーンの1つだけを入れる。",
@@ -99,9 +102,12 @@ def scene_synopsis_prompt(agent: Optional[BaseAgent], mode: BuildMode) -> Prompt
     )
 
 
-def scene_text(number: int, scene: Scene, location_detail: bool = True) -> list[str]:
+def scene_text(
+    number: int, scene: Scene, location_detail: bool = True, absent: Sequence[str] = ()
+) -> list[str]:
     """シーンの見出し・場所・時期・状況・あらすじ(Script・Scenesの工程で使う)。location_detailがFalseなら場所は名前だけ
-    (場所の案内すること・事実を別の所に1回だけ書くとき。シーンごとに繰り返すと送る量が増えるため)。"""
+    (場所の案内すること・事実を別の所に1回だけ書くとき。シーンごとに繰り返すと送る量が増えるため)。
+    absentはこのシーンに登場しない人物の名前(話す割合が0%)。"""
     lines = [f"### シーン{number}: {scene.title or '(題なし)'}"]
     if scene.location and not location_detail:
         lines.append(f"* 場所: {scene.location.name}")
@@ -117,17 +123,21 @@ def scene_text(number: int, scene: Scene, location_detail: bool = True) -> list[
     ):
         if value:
             lines.append(f"* {label}: {value}")
+    if absent:
+        lines.append(f"* このシーンに登場しない人物: {'・'.join(absent)}")
     lines.append(scene.synopsis or "(あらすじはまだ無い)")
     return lines
 
 
-def _act_text(number: int, act: Act, listed_locations: set[str]) -> list[str]:
+def _act_text(dramaturgy: Dramaturgy, number: int, act: Act, listed_locations: set[str]) -> list[str]:
     lines = ["", f"## 第{number}幕: {act.title or '(題なし)'}", f"幕のあらすじ: {act.synopsis or '(まだ無い)'}"]
     scenes = ordered_scenes(act)
     for scene_number, scene in enumerate(scenes, start=1):
         # 「作品で使う場所」に書いた場所は、シーンでは名前だけにする
         detail = scene.location is not None and scene.location.id not in listed_locations
-        lines += scene_text(scene_number, scene, location_detail=detail)
+        lines += scene_text(
+            scene_number, scene, location_detail=detail, absent=absent_names(dramaturgy, scene)
+        )
     if not scenes:
         lines.append("(この幕にはシーンが無い)")
     return lines
@@ -141,13 +151,15 @@ def scene_synopsis_context(dramaturgy: Dramaturgy, scene_id: str) -> str:
     acts = ordered_acts(dramaturgy)
     listed = {location.id for location in dramaturgy.locations}
     for number, act in enumerate(acts, start=1):
-        lines += _act_text(number, act, listed)
+        lines += _act_text(dramaturgy, number, act, listed)
     for number, act in enumerate(acts, start=1):
         for scene_number, scene in enumerate(ordered_scenes(act), start=1):
             if scene.id == scene_id:
                 detail = scene.location is not None and scene.location.id not in listed
                 lines += ["", f"# 題・あらすじを書くシーン(第{number}幕のシーン{scene_number})"]
-                lines += scene_text(scene_number, scene, location_detail=detail)
+                lines += scene_text(
+                    scene_number, scene, location_detail=detail, absent=absent_names(dramaturgy, scene)
+                )
                 return "\n".join(lines)
     raise ValueError(f"シーンが見つかりません: {scene_id}")
 

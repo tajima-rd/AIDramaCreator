@@ -27,7 +27,7 @@ Apply・直接編集・取り込みは、渡した部分YAML(モデル定義YAML
 | 2 | 一覧の要素の特定 | idがあればidで、無ければkeyで同じ要素を探して重ねる。無ければ末尾に追加 |
 | 3 | 値の上書き | 同じ場所の値は部分YAMLの値で上書きする(分割ファイルの読み込みは今までどおり食い違いをエラーにする) |
 | 4 | 値を消す | `null`を書くと、その属性を消す |
-| 5 | idもkeyも無い一覧 | 書いた一覧で丸ごと置き換える: 作品の`characters`・`relationships`(参照)・企画書の`characters`・エージェントの`rules`・`prohibitions`・`tasks`(nullで消すと職能の既定に戻る)・`members`・`involved_relationships`・`characteristics`・`features`・`endings`・`examples` |
+| 5 | idもkeyも無い一覧 | 書いた一覧で丸ごと置き換える: 作品の`characters`・`relationships`(参照)・企画書の`characters`・エージェントの`rules`・`prohibitions`・`tasks`(nullで消すと職能の既定に戻る)・`members`・`involved_relationships`・`characteristics`・`features`・`endings`・`examples`・`speech_shares`(シーンの話す割合) |
 | 6 | 要素の削除 | `{id: …, delete: true}`(keyでも可)。所有している子も消える。消した要素を参照している所が残れば、反映しない(参照切れのValueError) |
 | 7 | `dramaturgy:`(単数) | `dramaturgies`の1要素として扱う(規則2で特定) |
 | 8 | 置き換え | 取り込みは`replace`を選べば、下書きの中身を全体で置き換える(複数の文書は分割ファイルと同じ規則で重ね合わせる) |
@@ -106,6 +106,7 @@ QIDMのdraftsにあった根拠(evidence)・会話(conversation)は、対話方�
 | `cast` ⊂dramaturgy | id・dramaturgy_id・sort_order・character_id・performance_title・performance_description・performance_pace・voice_gender・language・accent・billing |
 | `act` ⊂dramaturgy | id・dramaturgy_id・sort_order・title・synopsis |
 | `scene` ⊂act | id・act_id・sort_order・title・synopsis・period_id・location_id・situation_location_id・situation_description・situation_time_of_day・situation_environment・expected_minutes(2026-12-16に足した列。前に作ったDBには無いことがあり、無ければ未設定として読む。値のあるシーンを確定するときに`write_model`が足す) |
+| `scene_speech_share` ⊂scene | scene_id・sort_order・cast_id→cast・percent(主キーはscene_idとcast_id。配役ごとの話す割合。2026-12-28。前に作ったDBには開くときに作る) |
 | `line` ⊂scene | id・scene_id・sort_order・cast_id→cast・text |
 | `script_element` ⊂scene | id・scene_id・sort_order・kind(dialogue / sound_effect / atmosphere / music)・Dialogueの列(line_id・cast_id・text・direction_pace・direction_emotion・direction_pause_after・has_situation・situation_location_id・situation_description・situation_time_of_day・situation_environment) |
 | `script_element_translation` ⊂script_element | element_id・sort_order・language・text(主キーはelement_idとlanguage。台詞の言語ごとの訳文。2026-10-06) |
@@ -148,6 +149,14 @@ QGIS等でそのまま開ける(GDALは拡張子が`.gpkg`でないという警�
 | `term_reading` ⊂term_form | form_id・sort_order・scheme・text・is_default(表記ごとに1つ)・context・accent(将来用。今は使わない)。主キーはform_idとsort_order |
 
 `term_form`は(language, text)に索引を持つ(本文の表記から引くため)。
+
+## D. 生成AIを呼んだ時間(2026-12-28。版の外)
+
+制作時間の概算([architecture.md](architecture.md) 14節)に使う記録(`core/infra/store/genai_usage_store.py`)。足すだけで、書き直さない。
+
+| テーブル | 列 |
+| --- | --- |
+| `genai_usage` | id・dramaturgy_id・scene_id・language・task・calls(送信の数)・seconds・succeeded・created_at(終わった日時) |
 
 ## 公開API・HTTP(2026-10-01)
 

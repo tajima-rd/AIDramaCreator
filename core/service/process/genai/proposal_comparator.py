@@ -35,6 +35,7 @@ from core.service.process.edit import (
 )
 from core.service.process.genai.ai_builder import role_agent
 from core.service.process.genai.generator_builder import build_task_text_generator
+from core.service.process.genai.usage_recorder import recorded_usage
 
 # 応答の長さの上限。Geminiは推論も出力の上限に数え、比較は推論が長い(8192では推論だけで使い切って切れた。2026-12-16)。
 # DirectionのDIRECTION_MAX_OUTPUT_TOKENSと同じ値にする
@@ -245,11 +246,12 @@ def run_stage(project: Project, dramaturgy_id: str, run_id: str, index: int) -> 
     else:
         context, prompt = _stage_context(run, stage, proposal, model), prompts.stage_prompt(agent, stage.kind)
     generator = build_task_text_generator(project, prompts.TASK, TextConfig(max_output_tokens=MAX_OUTPUT_TOKENS))
-    reply = generator.generate_structured(
-        [Message(role="user", text=context)],
-        prompts.SummaryReply if is_summary else prompts.StageReply,
-        system_instruction=prompt,
-    )
+    with recorded_usage(layout.project_db_path, dramaturgy_id, prompts.TASK):
+        reply = generator.generate_structured(
+            [Message(role="user", text=context)],
+            prompts.SummaryReply if is_summary else prompts.StageReply,
+            system_instruction=prompt,
+        )
     places = [] if stage.kind in ("work", "characters") else [_stage_label(stage)]
     differences = [
         ComparisonDifference(**{"places": places, **d.model_dump()})

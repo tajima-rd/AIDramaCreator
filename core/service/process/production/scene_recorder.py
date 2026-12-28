@@ -31,6 +31,7 @@ from core.prompt.recording import check_english, speech_style
 from core.schema.formats.recording_setting import RecordingSetting
 from core.service.process.edit.term_reading_finder import ReadingFinder, spoken_reading_finder
 from core.service.process.genai.generator_builder import build_actor_speech_generator
+from core.service.process.genai.usage_recorder import SPEECH_TASK, recorded_usage
 
 TEXT = "text"
 TRANSLATION = "translation"
@@ -245,14 +246,17 @@ def record_scene(
     audio = AudioSegment.empty()
     name = language_name(language.code)
     finder = reading_finder(project.layout.project_db_path, language)
-    for take in takes:
-        key = (take.voice.tts_provider, take.voice.tts_model)
-        if key not in generators:
-            generators[key] = build_actor_speech_generator(project, *key, SPEECH_CONFIG)
-        text = finder.spoken(take.text) if finder else take.text
-        style = speech_style(take.cast, take.dialogue, name, profiles.get(take.cast.id, ""), common)
-        wav = generators[key].synthesize(text, voice=take.voice.voice_name, style=style)
-        audio += AudioSegment.from_wav(io.BytesIO(wav)) + _pause(take.dialogue)
+    db_path = project.layout.project_db_path
+    with recorded_usage(db_path, dramaturgy.id, SPEECH_TASK, scene.id, language.code, calls=0) as usage:
+        for take in takes:
+            key = (take.voice.tts_provider, take.voice.tts_model)
+            if key not in generators:
+                generators[key] = build_actor_speech_generator(project, *key, SPEECH_CONFIG)
+            text = finder.spoken(take.text) if finder else take.text
+            style = speech_style(take.cast, take.dialogue, name, profiles.get(take.cast.id, ""), common)
+            usage.calls += 1
+            wav = generators[key].synthesize(text, voice=take.voice.voice_name, style=style)
+            audio += AudioSegment.from_wav(io.BytesIO(wav)) + _pause(take.dialogue)
     out = io.BytesIO()
     audio.export(out, format="mp3")
     return out.getvalue()

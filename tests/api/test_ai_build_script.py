@@ -316,3 +316,88 @@ def test_long_lines_are_split_at_sentences(client, ctx, fake):
     assert "140字程度を単位" in fake["generator"].calls[-1]["system"]
     assert _action(client, ctx, message["id"], "apply").status_code == 200
     assert [line[1] for line in _lines(client, ctx, 1)] == ["西谷", "西谷", "西谷", "客"]
+
+
+def _set_shares(client, ctx, scene_index, shares):
+    """シーンの話す割合を、人物の名前→%で決める。"""
+    content = parse_yaml(client.get(f"{ctx['base']}/content"))
+    names = {c["key"]: c["name"] for c in content["characters"]}
+    dramaturgy = content["dramaturgies"][0]
+    keys = {names[c["character"]["ref"]]: c["key"] for c in dramaturgy["casts"]}
+    value = [{"cast": {"ref": keys[name]}, "percent": percent} for name, percent in shares.items()]
+    scene = {"id": ctx["scene_ids"][scene_index], "speech_shares": value}
+    patch = {"dramaturgies": [{"id": ctx["dramaturgy_id"], "acts": [{"id": dramaturgy["acts"][0]["id"], "scenes": [scene]}]}]}
+    resp = client.post(f"{ctx['base']}/edit", content=yaml.safe_dump(patch))
+    assert resp.status_code == 200, resp.text
+
+
+def test_speech_shares_in_request(client, ctx, fake):
+    """話す割合を文字数に換算して渡す。空欄はおまかせ、話せる人物が1人なら100%。全員0%は断る。"""
+    fake["generator"] = _FakeGenerator(_reply(has_proposal=False))
+
+    def request_text(shares):
+        _set_shares(client, ctx, 1, shares)
+        assert _send_scene(client, ctx, "one_shot", 1).status_code == 200
+        return fake["generator"].calls[-1]["messages"][-1].text
+
+    assert "話す割合の目安" not in request_text({})
+    text = request_text({"西谷": 70, "客": 30})
+    assert "* 西谷: 70%(約245字)" in text and "* 客: 30%(約105字)" in text
+    text = request_text({"西谷": 70})
+    assert "* 客: おまかせ" in text and "残りの30%" in text
+    text = request_text({"西谷": 20, "客": 0})  # 1人だけなら、指定にかかわらず100%
+    assert "* 西谷: 100%(約350字)" in text
+    assert "* このシーンに登場しない人物: 客" in text
+    speakers = text.split("# 話せる人物(配役)")[1].split("# このシーンの今の台詞")[0]
+    assert "西谷" in speakers and "客" not in speakers
+    text = request_text({"西谷": 30, "客": 30})  # 合計が100%に満たなければ、比を保って直す
+    assert "* 西谷: 50%" in text and "* 客: 50%" in text
+
+    _set_shares(client, ctx, 1, {"西谷": 0, "客": 0})
+    resp = _send_scene(client, ctx, "one_shot", 1)
+    assert resp.status_code == 400 and "話せる人物がいません" in resp.text
+
+
+def test_absent_character_lines_are_removed(client, ctx, fake):
+    """0%の人物の新しい台詞は外す。今ある台詞は、対話でそのまま返ってくれば残す。"""
+    _set_shares(client, ctx, 1, {"客": 0})
+    fake["generator"] = _FakeGenerator(_reply([LineDraft(speaker="西谷", text="ようこそ"), LineDraft(speaker="客", text="はい")]))
+    message = parse_yaml(_send_scene(client, ctx, "one_shot", 1))
+    assert [line["speaker"] for line in message["proposal"]["lines"]] == ["西谷"]
+    assert any("登場しない" in warning for warning in message["warnings"])
+
+    fake["generator"] = _FakeGenerator(
+        _reply(
+            [
+                LineDraft(speaker="西谷", text="古い台詞1!"),
+                LineDraft(speaker="客", text="古い台詞2"),
+                LineDraft(speaker="客", text="新しい台詞"),
+            ]
+        )
+    )
+    message = parse_yaml(_send_scene(client, ctx, "dialogue", 1, "直して"))
+    assert [line["text"] for line in message["proposal"]["lines"]] == ["古い台詞1!", "古い台詞2"]
+
+    # 提案を作った後に割合が変わったら、反映を断る
+    _set_shares(client, ctx, 1, {"西谷": 0})
+    assert _action(client, ctx, message["id"], "apply").status_code == 400
+
+
+def test_single_cast_is_always_100_percent(client, ctx, fake):
+    """配役が1人だけの作品では、割合の指定(0%でも)にかかわらず100%。"""
+    content = parse_yaml(client.get(f"{ctx['base']}/content"))
+    dramaturgy = content["dramaturgies"][0]
+    guest = dramaturgy["casts"][1]
+    scenes = [
+        {"id": s["id"], "script": {"lines": [{"id": line["id"], "delete": True} for line in s["script"]["lines"] if line["cast"]["ref"] == guest["key"]]}}
+        for s in dramaturgy["acts"][0]["scenes"]
+        if s.get("script")
+    ]
+    patch = {"id": ctx["dramaturgy_id"], "casts": [{"id": guest["id"], "delete": True}], "acts": [{"id": dramaturgy["acts"][0]["id"], "scenes": scenes}]}
+    assert client.post(f"{ctx['base']}/edit", content=yaml.safe_dump({"dramaturgies": [patch]})).status_code == 200
+    fake["generator"] = _FakeGenerator(_reply(has_proposal=False))
+    for shares in ({}, {"西谷": 0}, {"西谷": 40}):
+        _set_shares(client, ctx, 1, shares)
+        assert _send_scene(client, ctx, "one_shot", 1).status_code == 200
+        text = fake["generator"].calls[-1]["messages"][-1].text
+        assert "* 西谷: 100%(約350字)" in text and "登場しない人物" not in text

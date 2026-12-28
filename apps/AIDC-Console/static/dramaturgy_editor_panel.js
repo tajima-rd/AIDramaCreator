@@ -1059,7 +1059,8 @@ customElements.define(
                 <label for="dz_synopsis_${a}_${i}">${escapeHtml(t("common.field.synopsis"))}</label>
                 <textarea id="dz_synopsis_${a}_${i}">${escapeHtml(scene.synopsis || "")}</textarea>
               </div>
-              ${SceneDuration.fieldHtml(`dz_duration_${a}_${i}`, scene.expected_minutes)}`;
+              ${SceneDuration.fieldHtml(`dz_duration_${a}_${i}`, scene.expected_minutes)}
+              ${this.speechShareHtml(`dz_share_${a}_${i}`, scene)}`;
             })
             .join("");
           return fields;
@@ -1085,6 +1086,7 @@ customElements.define(
         </div>
       `;
       SceneDuration.wire(body);
+      SpeechShare.wire(body);
       body.querySelector("#dz_save").addEventListener("click", (ev) =>
         this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveSceneSynopsis(acts))
       );
@@ -1107,13 +1109,18 @@ customElements.define(
       }
     }
 
-    // scene_synopsisの欄の値で、すべてのシーンの題・あらすじ・想定再生時間を書く部分YAML(acts[]。空の欄はその属性を消す)。
-    // 想定再生時間に正しくない値があれば、知らせてnullを返す
+    // scene_synopsisの欄の値で、すべてのシーンの題・あらすじ・想定再生時間・話す割合を書く部分YAML(acts[]。空の欄はその属性を消す)。
+    // 想定再生時間・話す割合に正しくない値があれば、知らせてnullを返す
     sceneSynopsisPatch(acts) {
       const body = this.querySelector("#de-body");
       const wrong = [...body.querySelectorAll("[data-duration] input")].find((el) => SceneDuration.parse(el) === undefined);
       if (wrong) {
         SceneDuration.read(body, wrong.id);
+        return null;
+      }
+      const wrongShare = [...body.querySelectorAll("[data-speech-share]")].find((el) => SpeechShare.check(el).error);
+      if (wrongShare) {
+        SpeechShare.read(body, wrongShare.dataset.speechShare);
         return null;
       }
       const value = (id) => body.querySelector(`#${id}`).value.trim() || null; // nullはその属性を消す
@@ -1128,6 +1135,7 @@ customElements.define(
               title: value(`dz_title_${a}_${i}`),
               synopsis: value(`dz_synopsis_${a}_${i}`),
               expected_minutes: SceneDuration.parse(body.querySelector(`#dz_duration_${a}_${i}`)),
+              speech_shares: this.speechSharePatch(SpeechShare.parse(body, `dz_share_${a}_${i}`)),
             })),
           };
         });
@@ -1158,6 +1166,7 @@ customElements.define(
       return acts.flatMap((act, a) =>
         orderedScenes(act).filter((scene, i) =>
           SceneDuration.parse(body.querySelector(`#dz_duration_${a}_${i}`)) !== (scene.expected_minutes ?? null) ||
+          SpeechShare.changed(body, `dz_share_${a}_${i}`, this.dramaturgy.casts || [], scene) ||
           [
             [`dz_title_${a}_${i}`, scene.title],
             [`dz_synopsis_${a}_${i}`, scene.synopsis],
@@ -1197,17 +1206,19 @@ customElements.define(
 
     // 台詞の行の編集(AI EditorのScriptの工程・ScenesタブのScript)。原稿のある行は、文言が原稿と食い違えば示す
     renderScriptEditor(container, entry) {
-      // 想定再生時間は台詞とは別に保存する(台詞の行を足すたびに描き直す所の外に置く)
+      // 想定再生時間と話す割合は、台詞とは別に保存する(台詞の行を足すたびに描き直す所の外に置く)
       container.innerHTML = `
         <div class="panel-form">${SceneDuration.fieldHtml(
           "dt_duration",
-          entry.scene.expected_minutes,
-          `<button type="button" class="btn" id="dt_duration_save">${iconLabel("save", escapeHtml(t("sceneDuration.save")))}</button>`
-        )}</div>
+          entry.scene.expected_minutes
+        )}
+        ${this.speechShareHtml("dt_share", entry.scene)}
+        <div><button type="button" class="btn" id="dt_duration_save">${iconLabel("save", escapeHtml(t("sceneDuration.save")))}</button></div></div>
         <div data-script-body></div>`;
       SceneDuration.wire(container);
+      SpeechShare.wire(container);
       container.querySelector("#dt_duration_save").addEventListener("click", (ev) =>
-        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveSceneDuration(entry, SceneDuration.read(container, "dt_duration")))
+        this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveSceneTargets(entry, container))
       );
       const body = container.querySelector("[data-script-body]");
       const casts = this.dramaturgy.casts || [];
@@ -1229,6 +1240,7 @@ customElements.define(
         body.innerHTML = `
           <div class="panel-form">
             <div class="ab-script-total" data-script-total></div>
+            <div class="ab-share-actual" data-script-shares></div>
             ${casts.length ? "" : `<p class="field-hint">${escapeHtml(this.embedded ? t("dramaturgyEditor.noCastsEmbedded") : t("dramaturgyEditor.noCasts"))}</p>`}
             ${dialogues.size ? `<p class="field-hint">${escapeHtml(this.embedded ? t("dramaturgyEditor.script.hasDirectionEmbedded") : t("dramaturgyEditor.script.hasDirection"))}</p>` : ""}
             <div class="ab-script-lines">
@@ -1270,15 +1282,20 @@ customElements.define(
         // 文字数と、読み上げの時間の目安(行ごとと、シーン全体)。入力のたびに直す
         const showLength = () => {
           let total = 0;
+          const spoken = new Map(); // 配役のid → 台詞の文字数
           body.querySelectorAll("[data-line-text]").forEach((el) => {
             const count = scriptLength(el.value);
             total += count;
+            const speaker = body.querySelector(`[data-line-cast="${el.dataset.lineText}"]`).value;
+            spoken.set(speaker, (spoken.get(speaker) || 0) + count);
             body.querySelector(`[data-line-length="${el.dataset.lineText}"]`).textContent = scriptLengthLabel(count);
           });
           body.querySelector("[data-script-total]").innerHTML =
             `${escapeHtml(t("dramaturgyEditor.script.sceneTotal"))} <b>${escapeHtml(scriptLengthLabel(total))}</b> · ${escapeHtml(t("sceneDuration.target", { count: SceneDuration.targetChars(entry.scene.expected_minutes) }))} <span class="field-hint">${escapeHtml(t("dramaturgyEditor.script.lengthHint", { count: SCRIPT_CHARS_PER_MINUTE }))}</span>`;
+          body.querySelector("[data-script-shares]").innerHTML = this.actualSharesHtml(entry.scene, spoken, total);
         };
         showLength();
+        body.querySelectorAll("[data-line-cast]").forEach((el) => el.addEventListener("input", showLength));
         body.querySelectorAll("[data-line-text]").forEach((el) => el.addEventListener("input", showLength));
         body.querySelectorAll("[data-line-cast], [data-line-text]").forEach((el) => el.addEventListener("input", changed));
         body.querySelectorAll("[data-line-delete]").forEach((btn) =>
@@ -1303,10 +1320,38 @@ customElements.define(
       draw();
     }
 
-    async saveSceneDuration({ act, scene }, minutes) {
+    speechShareHtml(id, scene) {
+      return SpeechShare.fieldHtml(id, this.dramaturgy.casts || [], scene, (cast) => this.characterName(cast.character.ref));
+    }
+
+    speechSharePatch(value) {
+      return SpeechShare.patch(this.dramaturgy.casts || [], value);
+    }
+
+    // 人物ごとの、今の台詞の割合(文字数)と指定。登場しない(0%の)人物に台詞が残っていれば目立たせる
+    actualSharesHtml(scene, spoken, total) {
+      const casts = this.dramaturgy.casts || [];
+      if (!total || !casts.length) return "";
+      const targets = SpeechShare.targets(casts, scene);
+      const items = casts
+        .filter((c) => spoken.get(c.id) || targets.get(c.id))
+        .map((c) => {
+          const target = targets.get(c.id);
+          const values = { name: this.characterName(c.character.ref), actual: Math.round(((spoken.get(c.id) || 0) * 100) / total), target };
+          const text = escapeHtml(target === null ? t("speechShare.actual", values) : t("speechShare.actualTarget", values));
+          return target === 0 ? `<span class="field-warning">${text}</span>` : `<span>${text}</span>`;
+        });
+      return `${escapeHtml(t("speechShare.actualLabel"))} ${items.join(" · ")}`;
+    }
+
+    // Scriptの上の、想定再生時間と話す割合を保存する
+    async saveSceneTargets({ act, scene }, container) {
+      const minutes = SceneDuration.read(container, "dt_duration");
       if (minutes === undefined) return;
+      const shares = SpeechShare.read(container, "dt_share");
+      if (shares === undefined) return;
       try {
-        await this.editDramaturgy({ acts: [{ id: act.id, scenes: [{ id: scene.id, expected_minutes: minutes }] }] });
+        await this.editDramaturgy({ acts: [{ id: act.id, scenes: [{ id: scene.id, expected_minutes: minutes, speech_shares: this.speechSharePatch(shares) }] }] });
         showToast(t("draft.savedToDraft"), "ok");
       } catch (e) {
         showApiError(e);
@@ -2431,14 +2476,23 @@ customElements.define(
       }
     }
 
-    // 配役と、その演者を消す(台詞が配役を使っていれば、参照切れとして断られる)
+    // 配役と、その演者・シーンごとの話す割合を消す(台詞が配役を使っていれば、参照切れとして断られる)
     async deleteCast(cast) {
       const name = this.characterName(cast.character.ref);
       if (!confirm(t("dramaturgyEditor.cast.confirmDelete", { name }))) return;
       const actor = this.actorOf(cast);
+      const acts = this.acts()
+        .map((act) => ({
+          id: act.id,
+          scenes: (act.scenes || [])
+            .filter((scene) => (scene.speech_shares || []).some((s) => s.cast.ref === cast.key))
+            .map((scene) => ({ id: scene.id, speech_shares: scene.speech_shares.filter((s) => s.cast.ref !== cast.key) })),
+        }))
+        .filter((act) => act.scenes.length);
       try {
         await this.editDramaturgy({
           casts: [{ id: cast.id, delete: true }],
+          ...(acts.length ? { acts } : {}),
           ...(actor ? { agents: { actors: [{ id: actor.id, delete: true }] } } : {}),
         });
         this.selectedCastId = null;
@@ -2950,6 +3004,7 @@ customElements.define(
             <div class="field-hint">${escapeHtml(t("location.sceneSynopsisHint"))}</div>
           </div>
           ${SceneDuration.fieldHtml("ds_duration", scene.expected_minutes)}
+          ${this.speechShareHtml("ds_share", scene)}
           <div class="field">
             <label for="ds_location">${escapeHtml(t("location.location"))}</label>
             <select id="ds_location">${options
@@ -2964,6 +3019,7 @@ customElements.define(
         ${sceneOrderSectionHtml("ds")}
       `;
       SceneDuration.wire(detail);
+      SpeechShare.wire(detail);
       detail.querySelector("#ds_save").addEventListener("click", (ev) =>
         this.withButtonBusy(ev.currentTarget, t("common.saving"), () => this.saveScene(act, scene))
       );
@@ -2993,6 +3049,8 @@ customElements.define(
       const location = detail.querySelector("#ds_location").value;
       const minutes = SceneDuration.read(detail, "ds_duration");
       if (minutes === undefined) return;
+      const shares = SpeechShare.read(detail, "ds_share");
+      if (shares === undefined) return;
       try {
         await this.editDramaturgy({
           acts: [
@@ -3004,6 +3062,7 @@ customElements.define(
                   title: value("ds_title"),
                   synopsis: value("ds_synopsis"),
                   expected_minutes: minutes,
+                  speech_shares: this.speechSharePatch(shares),
                   location: location ? { ref: location } : null,
                 },
               ],

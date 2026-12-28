@@ -12,6 +12,7 @@ from core.project.project import Project
 from core.prompt import recording_setting as prompts
 from core.schema.formats.recording_setting import CastVoiceProfile, RecordingSetting
 from core.service.process.genai.generator_builder import build_task_text_generator
+from core.service.process.genai.usage_recorder import recorded_usage
 
 MAX_OUTPUT_TOKENS = 8192
 
@@ -30,11 +31,12 @@ def suggest_recording_setting(project: Project, dramaturgy: Dramaturgy, current:
     generator = build_task_text_generator(project, prompts.TASK, TextConfig(max_output_tokens=MAX_OUTPUT_TOKENS))
     # 提案の無い配役は、今の値を残す
     profiles = {c.cast_id: c.profile for c in current.casts}
-    reply = generator.generate_structured(
-        [Message(role="user", text=prompts.suggestion_context(dramaturgy, casts, current.common, profiles))],
-        prompts.RecordingSettingReply,
-        system_instruction=prompts.suggestion_prompt(),
-    )
+    with recorded_usage(project.layout.project_db_path, dramaturgy.id, prompts.TASK):
+        reply = generator.generate_structured(
+            [Message(role="user", text=prompts.suggestion_context(dramaturgy, casts, current.common, profiles))],
+            prompts.RecordingSettingReply,
+            system_instruction=prompts.suggestion_prompt(),
+        )
     warnings = [w for w in reply.warnings if w.strip()]
     suggested = set()
     for item in reply.casts:

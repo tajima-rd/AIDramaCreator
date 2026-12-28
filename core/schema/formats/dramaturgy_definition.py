@@ -35,6 +35,7 @@ Character・CharacterGroup・Relationship)は、dramaturgyと並ぶ最上位の�
                                                                                                                 # billingはlead(主役)・supporting(脇役)・minor(端役)
       acts: [{id, key, order, title, synopsis,
               scenes: [{id, key, order, title, synopsis, expected_minutes, period, location,   # expected_minutesは想定再生時間(分。任意)
+                        speech_shares: [{cast, percent}],   # 配役ごとの話す割合(台詞の文字数の%。整数。0は登場しない。書かない配役はおまかせ)
                         situation: {location, description, time_of_day, environment},
                         script: {lines: [{id, key, order, cast, text}]},
                         elements: [{type: dialogue, id, key, order, line, cast, text, direction,
@@ -319,6 +320,11 @@ ScriptElementSpec = Annotated[
 ]
 
 
+class SpeechShareSpec(_Spec):
+    cast: Ref  # Castへの参照(同じ配役は1つ)
+    percent: int = Field(ge=0, le=100)  # 話す割合(%)。0はそのシーンに登場しない
+
+
 class SceneSpec(_Spec):
     id: Optional[str] = None
     key: Optional[str] = None
@@ -326,6 +332,7 @@ class SceneSpec(_Spec):
     title: Optional[str] = None
     synopsis: Optional[str] = None
     expected_minutes: Optional[float] = Field(default=None, gt=0, le=60)  # 想定再生時間(分)
+    speech_shares: list[SpeechShareSpec] = []  # 配役ごとの話す割合。合計は100以下
     period: Optional[Ref] = None  # TemporalNodeへの参照
     location: Optional[Ref] = None  # Locationへの参照
     situation: Optional[SituationSpec] = None

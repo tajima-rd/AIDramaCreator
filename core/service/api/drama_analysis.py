@@ -9,17 +9,39 @@
 from typing import Optional
 
 from core.infra.store.project_registry_store import resolve_layout
-from core.schema import AnalysisActInfo, AnalysisSceneInfo, AnalysisTotalsInfo, DramaAnalysisResult
+from core.schema import (
+    AnalysisActInfo,
+    AnalysisSceneInfo,
+    AnalysisTotalsInfo,
+    DramaAnalysisResult,
+    ProductionTimeInfo,
+    ProductionTimeItemInfo,
+)
 from core.service.process.edit import drama_draft_editor
 from core.service.process.edit.script_pdf_exporter import CHARS_PER_MINUTE
-from core.service.process.production import drama_analyzer, scene_recorder
+from core.service.process.production import (
+    drama_analyzer,
+    production_time_estimator,
+    scene_recorder,
+)
 
 _SCENE_FIELDS = list(AnalysisSceneInfo.model_fields)
 _TOTAL_FIELDS = list(AnalysisTotalsInfo.model_fields)
+_TIME_FIELDS = list(ProductionTimeItemInfo.model_fields)
 
 
 def _totals(totals: drama_analyzer.Totals) -> AnalysisTotalsInfo:
     return AnalysisTotalsInfo(**{name: getattr(totals, name) for name in _TOTAL_FIELDS})
+
+
+def _production_time(time: production_time_estimator.ProductionTime) -> ProductionTimeInfo:
+    return ProductionTimeInfo(
+        measured_since=time.measured_since,
+        measured_seconds=time.measured_seconds,
+        estimated_seconds=time.estimated_seconds,
+        total_seconds=time.total_seconds,
+        items=[ProductionTimeItemInfo(**{name: getattr(item, name) for name in _TIME_FIELDS}) for item in time.items],
+    )
 
 
 def analyze(project_id: str, dramaturgy_id: str, draft_id: Optional[str] = None, language: str = "") -> DramaAnalysisResult:
@@ -48,4 +70,5 @@ def analyze(project_id: str, dramaturgy_id: str, draft_id: Optional[str] = None,
             for scene in act.scenes
         ],
         totals=_totals(analysis.totals),
+        production_time=_production_time(production_time_estimator.estimate(layout, dramaturgy, languages)),
     )

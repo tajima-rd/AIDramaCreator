@@ -14,7 +14,7 @@ from core.model.drama.location import Location
 from core.model.drama.premise import Premise
 from core.model.drama.proposal import Proposal, ProposalCharacter
 from core.model.drama.relationship import Relationship
-from core.model.drama.scene import Scene
+from core.model.drama.scene import Scene, SpeechShare
 from core.model.drama.script import Line, Script
 from core.model.drama.script_element import (
     Atmosphere,
@@ -70,6 +70,7 @@ __all__ = [
     "SiteFlowDirection",
     "Situation",
     "SoundEffect",
+    "SpeechShare",
     "SpeechStyle",
     "StringDateType",
     "TemporalEdge",

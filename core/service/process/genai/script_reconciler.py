@@ -40,6 +40,7 @@ from core.service.process.genai.ai_builder import (
     role_agent,
 )
 from core.service.process.genai.generator_builder import build_task_text_generator
+from core.service.process.genai.usage_recorder import recorded_usage
 
 STAGE_KEYS = ["scenes", "synopsis", "check", "casting", "characters", "groups", "relationships", "proposal"]
 # 人物系はプロジェクト全体のもの(ほかの作品も使う)なので、画面は利用者が明示して選んだときだけApplyする
@@ -252,9 +253,10 @@ def propose(
     request = "\n".join(
         [*prompts.request_header(intent, notes, points), stage.context(project, model, dramaturgy, scene_ids)]
     )
-    reply = generator.generate_structured(
-        [Message(role="user", text=request)], stage.schema, system_instruction=stage.prompt(agent)
-    )
+    with recorded_usage(project.layout.project_db_path, dramaturgy_id, stage.task_code):
+        reply = generator.generate_structured(
+            [Message(role="user", text=request)], stage.schema, system_instruction=stage.prompt(agent)
+        )
     warnings = [w for w in reply.warnings if w.strip()]
     if stage.patch is None:  # check
         findings = [f.model_dump() for f in reply.findings]

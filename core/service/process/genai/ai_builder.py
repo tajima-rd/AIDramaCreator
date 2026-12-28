@@ -37,6 +37,7 @@ from core.prompt.ai_build import scene_synopsis as scene_synopsis_prompts
 from core.prompt.ai_build import script as script_prompts
 from core.prompt.ai_build import synopsis as synopsis_prompts
 from core.prompt.ai_build.common import BuildMode
+from core.prompt.ai_build.speech_share import absent_names
 from core.prompt.ai_build.step import BuildStep, find_step
 from core.service.process.edit import drama_draft_editor
 from core.service.process.genai import voice_catalog
@@ -52,6 +53,7 @@ from core.service.process.genai.ai_build_patch import (
     world_patch,
 )
 from core.service.process.genai.generator_builder import build_task_text_generator
+from core.service.process.genai.usage_recorder import recorded_usage
 
 # 応答の長さの上限。生成AIが同じ語を繰り返す状態に陥っても、上限で止めて「途中で切れた」と知らせる(上限が無いと、
 # Gemmaで10分以上止まらなかった。2026-10-02)。企画書の応答は数千字なので、十分に余裕がある
@@ -116,12 +118,13 @@ def send_message(
 
     request = _request_text(handler.context(project, model, dramaturgy, scene_id, **scope), reference_text, mode, text)
     messages = [*_history_messages(step.key, history), Message(role="user", text=request)]
-    reply = generator.generate_structured(
-        messages,
-        handler.schema,
-        system_instruction=handler.prompt(agent, step.task_code, mode),
-        attachments=attachments,
-    )
+    with recorded_usage(db_path, dramaturgy_id, step.task_code, scene_id, language):
+        reply = generator.generate_structured(
+            messages,
+            handler.schema,
+            system_instruction=handler.prompt(agent, step.task_code, mode),
+            attachments=attachments,
+        )
     content = _draft_content(db_path, draft_id)
     outcome = handler.patch(project, content, dramaturgy, scene_id, step.task_code, reply, mode, **scope)
     stored_reply: dict[str, Any] = {
@@ -196,6 +199,12 @@ def clear_messages(
     scene_id = _scene_id(step, scene_id)
     key = _record_key(step, _language(step, language))
     return ai_build_store.clear_messages(project.layout.project_db_path, dramaturgy_id, key, scene_id)
+
+
+def _absent_names(dramaturgy: Dramaturgy, scene_id: str) -> list[str]:
+    """シーンに登場しない(話す割合が0%の)人物の名前。"""
+    scene = next(s for act in dramaturgy.acts for s in act.scenes if s.id == scene_id)
+    return absent_names(dramaturgy, scene)
 
 
 def _max_output_tokens(step: BuildStep, dramaturgy: Dramaturgy, scene_id: Optional[str]) -> int:
@@ -343,7 +352,9 @@ def _scene_fingerprint(content: dict[str, Any], dramaturgy_id: str, scene_id: st
         for e in scene.get("elements") or []
     ]
     casts = [[c.get("id"), c.get("key")] for c in dramaturgy.get("casts", [])]
-    return json.dumps([lines, elements, casts], ensure_ascii=False, sort_keys=True)
+    # 話す割合は、あるときだけ入れる(割合の無いシーンの、前に作った提案も反映できるように)
+    shares = [[ref(s, "cast"), s.get("percent")] for s in scene.get("speech_shares") or []]
+    return json.dumps([lines, elements, casts, *([shares] if shares else [])], ensure_ascii=False, sort_keys=True)
 
 
 def _draft_content(db_path: str, draft_id: str) -> dict[str, Any]:
@@ -448,7 +459,14 @@ _HANDLERS: dict[str, _StepHandler] = {
         lambda project, content, dramaturgy, scene_id, code, reply, mode: (
             PatchOutcome(None, [], [])
             if mode is BuildMode.DIALOGUE and not reply.has_proposal
-            else script_patch(content, dramaturgy.id, scene_id, reply.lines, revising=mode is BuildMode.DIALOGUE)
+            else script_patch(
+                content,
+                dramaturgy.id,
+                scene_id,
+                reply.lines,
+                revising=mode is BuildMode.DIALOGUE,
+                absent=_absent_names(dramaturgy, scene_id),
+            )
         ),
         lambda reply: {"lines": [line.model_dump() for line in reply.lines]},
     ),

@@ -23,7 +23,7 @@ from core.model.drama.location import Location
 from core.model.drama.premise import Premise
 from core.model.drama.proposal import Proposal
 from core.model.drama.relationship import Relationship
-from core.model.drama.scene import Scene
+from core.model.drama.scene import Scene, SpeechShare
 from core.model.drama.script import Line, Script
 from core.model.drama.script_element import (
     Atmosphere,
@@ -232,8 +232,11 @@ def build_scene(
     script: Optional[Script] = None,
     elements: Optional[list[ScriptElement]] = None,
     expected_minutes: Optional[float] = None,
+    speech_shares: Optional[list[SpeechShare]] = None,
 ) -> Scene:
-    return Scene(order, title, synopsis, period, location, situation, script, elements, expected_minutes)
+    return Scene(
+        order, title, synopsis, period, location, situation, script, elements, expected_minutes, speech_shares
+    )
 
 
 @_keeps_id

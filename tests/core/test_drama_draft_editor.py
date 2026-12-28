@@ -467,3 +467,56 @@ def test_expected_minutes_on_db_without_column(tmp_path):
     editor.edit_draft(db, fourth, patch("null"))
     editor.confirm_draft(db, fourth)
     assert minutes() == [None, None]
+
+
+def test_speech_shares_round_trip_and_checks(tmp_path):
+    """シーンの話す割合を、表の無い(前に作った)DBでも保存して読める。範囲外・合計の超過・配役の重なりは断る。nullで消える。"""
+    db = str(tmp_path / "project.db")
+    world = """
+characters: [{key: a, name: 甲}, {key: b, name: 乙}]
+dramaturgy:
+  title: 作品
+  characters: [{ref: a}, {ref: b}]
+  casts: [{key: cast_a, character: {ref: a}}, {key: cast_b, character: {ref: b}}]
+  acts: [{order: 0, scenes: [{order: 0, title: 一}]}]
+"""
+    first = editor.create_draft(db, "最初").id
+    editor.import_yaml(db, first, world)
+    editor.confirm_draft(db, first)
+    conn = sqlite3.connect(db)
+    conn.execute("DROP TABLE scene_speech_share")
+    conn.commit()
+    conn.close()
+
+    def shares():
+        scene = editor.load_model(db).dramaturgies[0].acts[0].scenes[0]
+        return [(share.cast.character.name, share.percent) for share in scene.speech_shares]
+
+    assert shares() == []
+    second = editor.create_draft(db, "割合").id
+    dramaturgy = editor.load_draft_model(db, second).dramaturgies[0]
+    act = dramaturgy.acts[0]
+
+    def edit(value):
+        scene = f"{{id: {act.scenes[0].id}, speech_shares: {value}}}"
+        editor.edit_draft(db, second, f"dramaturgies: [{{id: {dramaturgy.id}, acts: [{{id: {act.id}, scenes: [{scene}]}}]}}]")
+
+    one = "{{cast: {{ref: {}}}, percent: {}}}".format
+    for wrong in (
+        f"[{one('cast_001', 101)}]",
+        f"[{one('cast_001', -1)}]",
+        f"[{one('cast_001', 60)}, {one('cast_002', 41)}]",
+        f"[{one('cast_001', 10)}, {one('cast_001', 10)}]",
+        f"[{one('cast_999', 10)}]",
+    ):
+        with pytest.raises(ValueError):
+            edit(wrong)
+    edit(f"[{one('cast_001', 30)}, {one('cast_002', 70)}]")
+    edit(f"[{one('cast_002', 0)}]")  # 一覧は丸ごと置き換わる
+    editor.confirm_draft(db, second)
+    assert shares() == [("乙", 0)]
+
+    second = editor.create_draft(db, "消す").id
+    edit("null")
+    editor.confirm_draft(db, second)
+    assert shares() == []

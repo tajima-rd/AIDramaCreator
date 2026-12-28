@@ -39,6 +39,27 @@ class AnalysisActInfo(BaseModel):
     totals: AnalysisTotalsInfo
 
 
+class ProductionTimeItemInfo(BaseModel):
+    """作業の種類ごとの、生成AIを呼んだ時間。countは送信の数。"""
+
+    category: str  # production_time_estimator.CATEGORIES
+    measured_count: int
+    measured_seconds: float
+    estimated_count: int
+    estimated_seconds: float
+    total_seconds: float
+
+
+class ProductionTimeInfo(BaseModel):
+    """制作時間の概算(生成AIを呼んだ時間の合計。手作業の時間を含まない)。measuredは記録、estimatedは記録の無い分の推定。"""
+
+    measured_since: Optional[str] = None  # 記録を始めた日時(ISO 8601。まだ無ければNone)
+    measured_seconds: float
+    estimated_seconds: float
+    total_seconds: float
+    items: list[ProductionTimeItemInfo]
+
+
 class DramaAnalysisResult(BaseModel):
     source: Literal["draft", "confirmed"]  # 読んだ作品(編集用の下書き・確定した最新の版)
     chars_per_minute: int
@@ -47,3 +68,4 @@ class DramaAnalysisResult(BaseModel):
     acts: list[AnalysisActInfo]
     scenes: list[AnalysisSceneInfo]
     totals: AnalysisTotalsInfo
+    production_time: ProductionTimeInfo

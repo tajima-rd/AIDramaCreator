@@ -26,6 +26,7 @@ from core.project.project import Project
 from core.prompt import character_import as prompts
 from core.service.process.edit import drama_draft_editor
 from core.service.process.genai.generator_builder import build_task_text_generator
+from core.service.process.genai.usage_recorder import recorded_usage
 
 # 新しい人物を、同じ部分YAMLの中で作品から参照するためのkey(参照は重ねた後のkeyで解決する。docs/database_design.md)
 NEW_CHARACTER_KEY = "proposal_import_character"
@@ -85,11 +86,12 @@ def check_conflict(project: Project, db_path: str, draft_id: str, dramaturgy_id:
     if target.registered is None:
         raise ValueError(f"「{target.name}」はまだ登録されていません。")
     generator = build_task_text_generator(project, prompts.CONFLICT_TASK)
-    response = generator.generate_structured(
-        prompts.conflict_request(target.dramaturgy.proposal, target.proposal_character, target.registered),
-        prompts.CharacterConflictResponse,
-        system_instruction=prompts.conflict_prompt(target.scriptwriter),
-    )
+    with recorded_usage(db_path, dramaturgy_id, prompts.CONFLICT_TASK):
+        response = generator.generate_structured(
+            prompts.conflict_request(target.dramaturgy.proposal, target.proposal_character, target.registered),
+            prompts.CharacterConflictResponse,
+            system_instruction=prompts.conflict_prompt(target.scriptwriter),
+        )
     reasons = [r.strip() for r in response.reasons if r.strip()]
     return ConflictCheckOutcome(target.registered.id, response.conflict or bool(reasons), reasons)
 
@@ -112,7 +114,8 @@ def import_character(
     else:
         request = prompts.sketch_request(proposal, target.proposal_character)
         instruction = prompts.sketch_prompt(target.scriptwriter)
-    sketch = generator.generate_structured(request, prompts.CharacterSketch, system_instruction=instruction)
+    with recorded_usage(db_path, dramaturgy_id, prompts.IMPORT_TASK):
+        sketch = generator.generate_structured(request, prompts.CharacterSketch, system_instruction=instruction)
 
     content = _draft_content(db_path, draft_id)
     if mode is ImportMode.CREATE:

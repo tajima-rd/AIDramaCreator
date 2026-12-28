@@ -165,6 +165,19 @@ def list_messages(
         conn.close()
 
 
+def list_reply_times(db_path: str, dramaturgy_id: str) -> list[tuple[str, str]]:
+    """作品のすべての工程の、生成AIの返事の(工程の名前, 日時)(古い順)。"""
+    conn = _connect(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT step, created_at FROM ai_build_message WHERE dramaturgy_id = ? AND role = 'assistant' ORDER BY id",
+            (dramaturgy_id,),
+        ).fetchall()
+        return [(row["step"], row["created_at"]) for row in rows]
+    finally:
+        conn.close()
+
+
 def get_message(db_path: str, message_id: int) -> StoredMessage:
     """発言(無ければKeyError)。"""
     conn = _connect(db_path)

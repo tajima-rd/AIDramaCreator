@@ -46,6 +46,8 @@ from .drama_analysis import (
     AnalysisSceneInfo,
     AnalysisTotalsInfo,
     DramaAnalysisResult,
+    ProductionTimeInfo,
+    ProductionTimeItemInfo,
 )
 from .drama_draft import (
     DramaDraftChangeResult,
@@ -249,6 +251,8 @@ __all__ = [
     "AnalysisSceneInfo",
     "AnalysisTotalsInfo",
     "DramaAnalysisResult",
+    "ProductionTimeInfo",
+    "ProductionTimeItemInfo",
     "ProposalComparisonBaselineInfo",
     "ProposalComparisonOptions",
     "ProposalComparisonRecordItem",

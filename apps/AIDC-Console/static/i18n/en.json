@@ -359,8 +359,25 @@
     "hint": "Target length of the lines: about {{count}} characters ({{perMinute}} characters per minute). Save it empty to remove the setting.",
     "defaultHint": "If empty, scripts are written at the default length (about {{count}} characters).",
     "invalid": "Enter an expected duration greater than 0 and up to {{max}} minutes.",
-    "save": "Save Duration",
+    "save": "Save Duration and Shares",
     "target": "Target: about {{count}} characters"
+  },
+  "speechShare": {
+    "add": "Set Speaking Shares",
+    "label": "Speaking Shares (by characters of the lines)",
+    "auto": "Auto",
+    "hint": "Empty means automatic. A character at 0% does not appear in this scene.",
+    "fixed": "Fixed at 100%: the only speaker",
+    "absent": "Does not appear in this scene",
+    "absentWithLines": "Set not to appear, but lines remain: {{count}}",
+    "total": "Total: {{total}}%",
+    "totalRest": "Total: {{total}}% (the remaining {{rest}}% is divided among the automatic ones)",
+    "invalid": "Enter speaking shares as whole numbers from 0 to 100.",
+    "over": "The speaking shares add up to more than 100% (now {{total}}%).",
+    "notFull": "When every share is set, they must add up to 100% (now {{total}}%).",
+    "actualLabel": "Shares in the current lines:",
+    "actual": "{{name}} {{actual}}%",
+    "actualTarget": "{{name}} {{actual}}% (target {{target}}%)"
   },
   "draft": {
     "staleConfirm": "The editing draft is based on an old version (v{{base}}), so it cannot be confirmed. Discard the unconfirmed changes ({{count}}) and reopen from the current version (v{{current}})?",
@@ -1673,7 +1690,8 @@
     "sourceConfirmed": "Analyzing the confirmed version",
     "tab": {
       "scenes": "By Scene",
-      "acts": "By Act"
+      "acts": "By Act",
+      "production": "Production Time"
     },
     "chart": {
       "chars": "Script length (characters)",
@@ -1701,6 +1719,35 @@
       "difference": "{{time}} vs. estimate",
       "noLanguage": "The work has no language set"
     },
-    "tableHint": "Characters exclude spaces and line breaks; the estimate uses the script in the production language. A mark like (2/5) means the total covers only the scenes that have a value. The difference is omitted from totals with missing recordings."
+    "tableHint": "Characters exclude spaces and line breaks; the estimate uses the script in the production language. A mark like (2/5) means the total covers only the scenes that have a value. The difference is omitted from totals with missing recordings.",
+    "production": {
+      "total": "Production time (approx.)",
+      "totalHint": "Total AI processing time (h:min:sec). Manual work is not included",
+      "measured": "Measured",
+      "since": "Recorded since {{date}}",
+      "notStarted": "Nothing recorded yet",
+      "estimated": "Estimated",
+      "estimatedHint": "Unrecorded work, calculated from the average time per request",
+      "breakdown": "Breakdown by type of work",
+      "work": "Work",
+      "measuredCount": "Measured requests",
+      "estimatedCount": "Estimated requests",
+      "hint": "Measured time includes waiting for AI rate limits, failed requests and retakes. The estimate covers only the AI Editor conversations and recordings that still exist, so it runs short: cleared conversations, replaced recordings and reconciliation cannot be counted. Recording requests are counted per line.",
+      "empty": "No AI work has been recorded for this work yet.",
+      "category": {
+        "proposal": "Proposal",
+        "characters": "Characters and relationships",
+        "casting": "Casting",
+        "synopsis": "Synopsis",
+        "script": "Script",
+        "direction": "Direction",
+        "translation": "Translation",
+        "recording": "Recording",
+        "review": "Reconciliation and comparison",
+        "report": "Production report",
+        "terms": "Term collection",
+        "other": "Other"
+      }
+    }
   }
 }

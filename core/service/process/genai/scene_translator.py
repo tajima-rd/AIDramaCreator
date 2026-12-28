@@ -18,6 +18,7 @@ from core.prompt.ai_build.direction import ordered_lines, remove_unknown_tags
 from core.service.process.edit import drama_draft_editor
 from core.service.process.genai.ai_builder import role_agent
 from core.service.process.genai.generator_builder import build_task_text_generator
+from core.service.process.genai.usage_recorder import recorded_usage
 
 MAX_OUTPUT_TOKENS = 8192
 
@@ -76,11 +77,12 @@ def translate_scene(
         prompts.translation_note(dramaturgy, language),
     )
     generator = build_task_text_generator(project, prompts.TASK, TextConfig(max_output_tokens=MAX_OUTPUT_TOKENS))
-    reply = generator.generate_structured(
-        [Message(role="user", text=context)],
-        prompts.SceneTranslationReply,
-        system_instruction=prompts.translation_prompt(role_agent(project, dramaturgy, "stage_manager")),
-    )
+    with recorded_usage(project.layout.project_db_path, dramaturgy_id, prompts.TASK, scene_id, language):
+        reply = generator.generate_structured(
+            [Message(role="user", text=context)],
+            prompts.SceneTranslationReply,
+            system_instruction=prompts.translation_prompt(role_agent(project, dramaturgy, "stage_manager")),
+        )
 
     warnings = [w for w in reply.warnings if w.strip()]
     texts: dict[int, str] = {}

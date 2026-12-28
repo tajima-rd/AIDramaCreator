@@ -18,6 +18,7 @@ import pytest
 import yaml
 from pydub import AudioSegment
 
+from core.infra.store import genai_usage_store
 from core.prompt.recording_setting import CastProfileDraft, RecordingSettingReply
 from core.service.process.genai import recording_setting_suggester
 from core.service.process.production import scene_recorder
@@ -407,3 +408,10 @@ def test_suggest_common_setting_from_casts(client, ctx, monkeypatch):
         assert text in context, text
     # 保存はしない
     assert _setting(client, ctx)["common"] == ""
+
+
+def test_record_scene_keeps_the_time_spent(client, ctx, speech, project):
+    assert _record(client, ctx, 0, "ja").status_code == 200
+    (usage,) = genai_usage_store.list_usages(project.layout.project_db_path)
+    assert (usage.dramaturgy_id, usage.scene_id, usage.language) == (ctx["dramaturgy_id"], ctx["scene_ids"][0], "ja")
+    assert (usage.task, usage.calls, usage.succeeded) == ("speech", 2, True)

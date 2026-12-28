@@ -177,6 +177,9 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
   [architecture.md](architecture.md) 8節「生成AIの処理中のロック」「生成AIを呼ぶボタン」。
 - シーンの想定再生時間(2026-12-16): 任意の設定。AI EditorのScriptの台詞の長さの目安になる([architecture.md](architecture.md) 10節)。列の無いDBでも動く。
   テストは`tests/core/test_drama_draft_editor.py`・`tests/api/test_ai_build_script.py`・`tests/gui`。
+- シーンの話す割合(2026-12-28): 配役ごとに台詞の量の割合(%)を決められる(任意)。0%の人物はそのシーンに登場しない。話せる人物が1人なら100%に固定。
+  Scriptに指定と実際の割合を出す。[architecture.md](architecture.md) 10節。テストは`tests/core/test_drama_draft_editor.py`・`tests/api/test_ai_build_script.py`・
+  `tests/gui/test_console_speech_share.py`(生成AIは偽物。本物の生成AIでは未確認)。
 - AI EditorのScriptの工程(読み上げ台本。2026-10-05): Scriptwriterの`write_dialogue`で、選んだ1シーンの台詞の全体を書く(話者は配役済みの人物だけ。
   演出付きの原稿があるシーン・配役の無い作品は断る)。会話はシーンごと(`ai_build_message.scene_id`、APIの`scene_id`)。右側はシーンの選択と、
   Dramaturgy Editorの埋め込み専用の`script`(行の話者・台詞の編集、追加・削除)。[architecture.md](architecture.md) 10節。
@@ -188,6 +191,8 @@ APIサーバー(`scripts/server/start.sh`)とWeb GUI(`apps/AIDC-Console`)によ�
 - UIの多言語化の第1段階(2026-12-12): `static/i18n.js`と翻訳ファイル(`static/i18n/en.json`・`ja.json`・`index.json`)、右上の言語の切り替え、メニュー・ダイアログ・Tree・Report Editorを英語と日本語で出す。抜けの検査`tests/core/test_console_i18n.py`、画面のテストを両方の言語で。[architecture.md](architecture.md) 8節「画面の言語」。
 - モデル定義YAMLの取り込み(2026-12-12): メニューImport > Model Definition YAML...(Editの隣)。keyが既存の要素と重なれば、取り込む前に要素ごとにYAML優先・DB優先を選ぶ(`tests/core/test_model_definition_patch.py`・`tests/api/test_drama_draft.py`・`tests/gui`)。[architecture.md](architecture.md) 7節。
 - Web GUIの動作確認のテスト(2026-12-12): `tests/gui`。playwrightとChromeで、主なパネルとタブを開いてJSのエラーが無いことを確かめる(`AIDC_GUI_SCREENSHOT_DIR`で画面の写真を残せる)。[architecture.md](architecture.md) 8節「GUIの動作確認」。
+- 制作時間の概算(2026-12-28): 作品の分析のProduction Timeタブ。生成AIを呼んだ時間(手作業を除く)を作業の種類ごとに、実測(`project.db`の`genai_usage`に残す)と
+  記録を始める前の分の推定に分けて出す。[architecture.md](architecture.md) 14節。テストは`tests/api/test_drama_analysis.py`・`tests/core/test_usage_recorder.py`・`tests/gui`。
 - 作品の分析(2026-12-16): Tools > Analyze Dramaturgy。シーン・幕ごとと作品全体の文字数・目安の時間・想定再生時間・音声の実再生時間を、数値とグラフで見せる。
   [architecture.md](architecture.md) 14節。テストは`tests/api/test_drama_analysis.py`・`tests/gui`。
 - 企画書と今の作品の比較(2026-12-16): Report EditorのChange LogのCompare with Proposal...で、Researcherがシーン(1シーンずつ)→作品のあらすじ→幕→登場人物の順に
